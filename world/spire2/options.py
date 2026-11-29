@@ -300,7 +300,8 @@ class ShopRemoveSlots(Toggle):
 
 class ShopSanityCosts(Choice):
     """Controls the price paid for location checks on the AP shop page. Normal shop-item prices are
-    unaffected. Tiered modes first calculate a vanilla-style baseline for the AP card, relic, or potion.
+    unaffected. Tiered modes start from the item's card-style baseline, in any slot: 150 gold for
+    progression, 75 for useful, 50 for filler or traps.
 
     Fixed: 15 gold per AP check.
     Super Discount Tiered: 20 percent of the calculated baseline.
@@ -897,31 +898,31 @@ class TrapWeight(Choice):
 
 
 class WeakTrapWeight(TrapWeight):
-    """Applies 1 Weak, reducing damage dealt by the player for 1 turn."""
+    """Applies 3 Weak, reducing damage dealt by the player for 3 turns."""
     display_name = "Weak Trap Weight"
     default = TrapWeight.option_high
 
 
 class FrailTrapWeight(TrapWeight):
-    """Applies 1 Frail, reducing Block gained for one turn."""
+    """Applies 3 Frail, reducing Block gained for 3 turns."""
     display_name = "Frail Trap Weight"
     default = TrapWeight.option_high
 
 
 class VulnerableTrapWeight(TrapWeight):
-    """Applies 1 Vulnerable, increasing attack damage taken for one turn."""
+    """Applies 3 Vulnerable, increasing attack damage taken for 3 turns."""
     display_name = "Vulnerable Trap Weight"
     default = TrapWeight.option_high
 
 
 class NoDrawTrapWeight(TrapWeight):
-    """Blocks extra card draws for the turn"""
+    """Blocks extra card draws for this turn and the next."""
     display_name = "No Draw Trap Weight"
     default = TrapWeight.option_medium
 
 
 class TangledTrapWeight(TrapWeight):
-    """Attack cards cost 1 more energy for the turn."""
+    """Attack cards cost 1 more energy for this turn and the next."""
     display_name = "Tangled Trap Weight"
     default = TrapWeight.option_medium
 
@@ -939,13 +940,13 @@ class ConfusedTrapWeight(TrapWeight):
 
 
 class SlothTrapWeight(TrapWeight):
-    """Applies a six-card limit per turn for the rest of combat."""
+    """Applies a four-card limit per turn for the rest of combat."""
     display_name = "Sloth Trap Weight"
     default = TrapWeight.option_low
 
 
 class DazedTrapWeight(TrapWeight):
-    """Shuffles two Dazed into your combat draw pile."""
+    """Shuffles four Dazed into your combat draw pile."""
     display_name = "Dazed Trap Weight"
     default = TrapWeight.option_medium
 

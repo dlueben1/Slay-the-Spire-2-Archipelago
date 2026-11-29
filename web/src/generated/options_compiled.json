@@ -12,7 +12,7 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "d6cd690a759aefffd4376675a566909e02af09e65c70a13ccc3edd901b2c1c8b"
+      "sha256": "8713f0755295ab3ca361112b957d9e67212141b129471c9808d4def45e53de9c"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
@@ -2142,7 +2142,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Shop Sanity Costs",
-      "description": "Controls the price paid for location checks on the AP shop page. Normal shop-item prices are\nunaffected. Tiered modes first calculate a vanilla-style baseline for the AP card, relic, or potion.\n\nFixed: 15 gold per AP check.\nSuper Discount Tiered: 20 percent of the calculated baseline.\nDiscount Tiered: 50 percent of the calculated baseline.\nTiered: the full calculated baseline.\n\nSomewhat accounted for in logic.",
+      "description": "Controls the price paid for location checks on the AP shop page. Normal shop-item prices are\nunaffected. Tiered modes start from the item's card-style baseline, in any slot: 150 gold for\nprogression, 75 for useful, 50 for filler or traps.\n\nFixed: 15 gold per AP check.\nSuper Discount Tiered: 20 percent of the calculated baseline.\nDiscount Tiered: 50 percent of the calculated baseline.\nTiered: the full calculated baseline.\n\nSomewhat accounted for in logic.",
       "default": "Discount_Tiered",
       "raw_default": 2,
       "visibility": {
@@ -4169,7 +4169,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Weak Trap Weight",
-      "description": "Applies 1 Weak, reducing damage dealt by the player for 1 turn.",
+      "description": "Applies 3 Weak, reducing damage dealt by the player for 3 turns.",
       "default": "high",
       "raw_default": 5,
       "visibility": {
@@ -4215,7 +4215,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Frail Trap Weight",
-      "description": "Applies 1 Frail, reducing Block gained for one turn.",
+      "description": "Applies 3 Frail, reducing Block gained for 3 turns.",
       "default": "high",
       "raw_default": 5,
       "visibility": {
@@ -4261,7 +4261,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Vulnerable Trap Weight",
-      "description": "Applies 1 Vulnerable, increasing attack damage taken for one turn.",
+      "description": "Applies 3 Vulnerable, increasing attack damage taken for 3 turns.",
       "default": "high",
       "raw_default": 5,
       "visibility": {
@@ -4307,7 +4307,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "No Draw Trap Weight",
-      "description": "Blocks extra card draws for the turn",
+      "description": "Blocks extra card draws for this turn and the next.",
       "default": "medium",
       "raw_default": 3,
       "visibility": {
@@ -4353,7 +4353,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Tangled Trap Weight",
-      "description": "Attack cards cost 1 more energy for the turn.",
+      "description": "Attack cards cost 1 more energy for this turn and the next.",
       "default": "medium",
       "raw_default": 3,
       "visibility": {
@@ -4491,7 +4491,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Sloth Trap Weight",
-      "description": "Applies a six-card limit per turn for the rest of combat.",
+      "description": "Applies a four-card limit per turn for the rest of combat.",
       "default": "low",
       "raw_default": 1,
       "visibility": {
@@ -4537,7 +4537,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Dazed Trap Weight",
-      "description": "Shuffles two Dazed into your combat draw pile.",
+      "description": "Shuffles four Dazed into your combat draw pile.",
       "default": "medium",
       "raw_default": 3,
       "visibility": {
