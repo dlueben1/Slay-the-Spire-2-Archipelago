@@ -364,11 +364,11 @@ namespace StS2AP
         private static readonly TimeSpan LoginTimeout = TimeSpan.FromSeconds(60);
 
         /// <summary>
-        /// A game name no world can have, requested after the SDK's data package requests so its
-        /// empty reply marks the end of the download. An empty list would ask for nothing on stock
+        /// A game name no world uses, requested after the SDK's data package requests so its empty
+        /// reply marks the end of the download. An empty list would ask for nothing on stock
         /// servers, but some hosts (seen on trackz.dev) answer it with every game in the room.
         /// </summary>
-        private const string EndOfDownloadMarker = "\0StS2AP end of download";
+        private const string EndOfDownloadMarker = "StS2AP end of download";
 
         private static ReaderWriterLock ConnectionLock { get; } = new ReaderWriterLock();
         private static TaskCompletionSource<bool>? _pendingConnectionWarning;
