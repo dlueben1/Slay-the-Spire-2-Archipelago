@@ -230,6 +230,8 @@ Slay the Spire II:
   shop_remove_slots: false    # card removal, unlocked progressively per act
 
   # Price of checks on the Archipelago shop page (normal shop prices are unaffected).
+  # The vanilla-style price depends on the item, not the slot: 150 gold for progression,
+  # 75 for useful, 50 for filler or traps.
   #   fixed                  - 15 gold each
   #   super_discount_tiered  - 20% of a vanilla-style price
   #   discount_tiered        - 50% of a vanilla-style price
@@ -334,15 +336,15 @@ Slay the Spire II:
   trap_chance: 0
 
   # How often each trap is picked: none, low, medium or high
-  weak_trap_weight: "high"        # 1 Weak for one turn
-  frail_trap_weight: "high"       # 1 Frail for one turn
-  vulnerable_trap_weight: "high"  # 1 Vulnerable for one turn
-  no_draw_trap_weight: "medium"   # No extra card draw for the turn
-  tangled_trap_weight: "medium"   # Attacks cost 1 more energy for the turn
+  weak_trap_weight: "high"        # 3 Weak for 3 turns
+  frail_trap_weight: "high"       # 3 Frail for 3 turns
+  vulnerable_trap_weight: "high"  # 3 Vulnerable for 3 turns
+  no_draw_trap_weight: "medium"   # No extra card draw for 2 turns
+  tangled_trap_weight: "medium"   # Attacks cost 1 more energy for 2 turns
   vakuu_trap_weight: "medium"     # Vakuu plays your hand on one turn (turn 2 or later)
   confused_trap_weight: "low"     # Random card costs for the rest of combat
-  sloth_trap_weight: "low"        # Only play 6 cards per turn for the rest of combat
-  dazed_trap_weight: "medium"     # Two Dazed shuffled into your draw pile
+  sloth_trap_weight: "low"        # Only play 4 cards per turn for the rest of combat
+  dazed_trap_weight: "medium"     # Four Dazed shuffled into your draw pile
 
   ################
   # Filler Items #
