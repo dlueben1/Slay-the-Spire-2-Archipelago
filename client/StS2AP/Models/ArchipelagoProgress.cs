@@ -529,8 +529,8 @@ namespace StS2AP.Models
         internal int UniversalBuffsConvertedToGold { get; set; }
 
         /// <summary>
-        /// Per character, the raw GoldReceived totals at which each Combat, Elite and Boss Gold
-        /// item ends, in receipt order. A claim counts each one as a separate gold gain. Built
+        /// Per character, the raw GoldReceived totals at which each Combat, Elite, Chest and Boss
+        /// Gold item ends, in receipt order. A claim counts each one as a separate gold gain. Built
         /// alongside GoldReceived; not saved.
         /// </summary>
         internal Dictionary<long, List<int>> GoldGainItemEnds { get; set; } = new();
