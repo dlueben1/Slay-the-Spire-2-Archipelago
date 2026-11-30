@@ -214,7 +214,7 @@ Slay the Spire II:
   # Shuffles the ability to rest and smith in each act, and adds campfire locations.
   campfire_sanity: true
 
-  # Replaces combat, elite, boss and chest gold rewards with locations (30 per character).
+  # Replaces combat, elite, boss and chest gold rewards with locations (32 per character).
   gold_sanity: true
 
   # Replaces potion rewards with locations (9 per character).

@@ -173,14 +173,14 @@ assert ({region for region in REGIONS if " Elite " in region}
     "REGIONS needs exactly one elite row per elite in ELITES_PER_ACT"
 
 
-# Each of a run's first five elites also sends a bonus Elite Gold check, on top of the Combat Gold
-# check its gold reward already is. They stop at Act 2's elites: runs tend to dodge Act 3's, so
-# anything placed there would often wait until the player's goal.
+# Each expected elite also sends a bonus Elite Gold check, on top of the Combat Gold check its gold
+# reward already is, so Elite Gold N shares its region with Elite Relic N. The item pool keeps its
+# gold, and filler fills the extra locations.
 ELITE_GOLD_REGIONS = dict(enumerate(
-    (f"Act {act} Elite {number}" for act in (1, 2) for number in range(1, ELITES_PER_ACT[act - 1] + 1)),
+    (f"Act {act} Elite {number}" for act in (1, 2, 3) for number in range(1, ELITES_PER_ACT[act - 1] + 1)),
     start=1,
 ))
-assert len(ELITE_GOLD_REGIONS) == 5, "the client counts five Elite Gold checks"
+assert len(ELITE_GOLD_REGIONS) == 7, "the client counts seven Elite Gold checks"
 
 
 def last_elite(act: int) -> str:

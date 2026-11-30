@@ -224,6 +224,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Late Act 3', config,
                                                   [
                                                       *relics('Late Act 3'),
+                                                      *elite_gold('Late Act 3'),
                                                       "Potion Drop 9",
                                                       *_create_floor_check(44, 47),
                                                       *_create_combat_check(19, 20),
@@ -245,7 +246,7 @@ LEGACY_RELIC_LOCATIONS = {
     "Elite Relic 3": "Mid Act 2", "Elite Relic 4": "Late Act 2",
     "Elite Relic 5": "Mid Act 3", "Elite Relic 6": "Late Act 3", "Elite Relic 7": "Late Act 3",
 }
-LEGACY_ELITE_GOLD_REGIONS = {number: LEGACY_RELIC_LOCATIONS[f"Elite Relic {number}"] for number in range(1, 6)}
+LEGACY_ELITE_GOLD_REGIONS = {number: LEGACY_RELIC_LOCATIONS[f"Elite Relic {number}"] for number in range(1, 8)}
 
 
 def _create_floor_check(start: int, end: int) -> List[str]:

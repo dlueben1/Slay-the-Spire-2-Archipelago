@@ -94,10 +94,10 @@ namespace StS2AP.Data
             GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxRelicRewards ? 26 + rewardNumber : -1);
 
         internal static long GetChestRelicLocation(Player player, int rewardNumber) =>
-            GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxChestRelicRewards ? 158 + rewardNumber : -1);
+            GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxChestRelicRewards ? 160 + rewardNumber : -1);
 
         internal static long GetEliteRelicLocation(Player player, int rewardNumber) =>
-            GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxEliteRelicRewards ? 161 + rewardNumber : -1);
+            GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxEliteRelicRewards ? 163 + rewardNumber : -1);
 
         internal static long GetCardRewardLocation(Player player, int rewardNumber) =>
             GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxCardRewards ? rewardNumber : -1);
@@ -112,7 +112,7 @@ namespace StS2AP.Data
             GetLocationForPlayer(player, act is >= 1 and <= ArchipelagoProgress._maxBossGoldRewards ? 98 + act : -1);
 
         internal static long GetChestGoldLocation(Player player, int act) =>
-            GetLocationForPlayer(player, act is >= 1 and <= ArchipelagoProgress._maxChestGoldRewards ? 168 + act : -1);
+            GetLocationForPlayer(player, act is >= 1 and <= ArchipelagoProgress._maxChestGoldRewards ? 170 + act : -1);
 
         internal static long GetEliteGoldLocation(Player player, int rewardNumber) =>
             GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxEliteGoldRewards ? 153 + rewardNumber : -1);

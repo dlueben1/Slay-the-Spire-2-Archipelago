@@ -61,10 +61,10 @@ namespace StS2AP.Models
         public const int _maxBossGoldRewards = 2;
 
         /// <summary>
-        /// Bonus Elite Gold locations: each of a run's first five elites sends one on top of its
-        /// numbered Combat Gold location. Matches the APWorld's 5 locations per character.
+        /// Bonus Elite Gold locations: each of a run's first seven elites sends one on top of its
+        /// numbered Combat Gold location. Matches the APWorld's 7 locations per character.
         /// </summary>
-        public const int _maxEliteGoldRewards = 5;
+        public const int _maxEliteGoldRewards = 7;
 
         /// <summary>
         /// Chest Gold locations, one for each act's treasure chest. GoldSanity sends one instead

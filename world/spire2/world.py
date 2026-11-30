@@ -22,13 +22,21 @@ from .constants import NUM_CUSTOM, ASCENSION_LIST, CHAR_OFFSET, GENERIC_CHARACTE
 from .items import (item_table, chars_to_items, bonus_item_table, ItemType, base_event_item_pairs, ItemData,
                     item_groups, BONUS_ENCHANTMENT_TIERS, BONUS_ENCHANTMENT_VALUES, BONUS_MAX_HP_LIMIT,
                     normalize_bonus_enchantment, parse_bonus_card_pool, SIGHTS)
-from .locations import location_table, MAX_CARD_REWARDS, loc_ids_to_data, LocationData, LocationType
+from .locations import (location_table, MAX_CARD_REWARDS, loc_ids_to_data, LocationData, LocationType,
+                        create_location_data)
 from .options import Spire2Options
 
 COMBAT_GOLD_ITEM_COUNT = COMBAT_GOLD_ITEMS
 CHEST_GOLD_ITEM_COUNT = CHEST_GOLD_ITEMS
 ELITE_GOLD_ITEM_COUNT = 9
 BOSS_GOLD_ITEM_COUNT = 2
+# Gold Sanity has more locations than gold items (Elite Gold 6 and 7 have no gold of their own).
+# Filler takes the rest, so the gold budget stays the same.
+GOLD_SANITY_FILLER_COUNT = (
+    sum(1 for data in create_location_data() if data.type == LocationType.Gold)
+    - (COMBAT_GOLD_ITEM_COUNT + ELITE_GOLD_ITEM_COUNT + CHEST_GOLD_ITEM_COUNT + BOSS_GOLD_ITEM_COUNT)
+)
+assert GOLD_SANITY_FILLER_COUNT >= 0, "Gold Sanity has more gold items than locations"
 
 SPARSE_SHOP_ITEM_TYPES = {ItemType.SHOP_CARD, ItemType.SHOP_NEUTRAL, ItemType.SHOP_RELIC, ItemType.SHOP_POTION,
                           ItemType.SHOP_REMOVE}
@@ -650,6 +658,8 @@ class SlayTheSpire2World(World):
                 )
                 filler_num = remaining_checks - progressive_starter_items
                 filler_counts.append((config, filler_num))
+            if self.options.gold_sanity.value and GOLD_SANITY_FILLER_COUNT:
+                filler_counts.append((config, GOLD_SANITY_FILLER_COUNT))
             # Pair up our event locations with our event items
             for base_event, base_item in base_event_item_pairs.items():
                 event = f"{config.name} {base_event}"

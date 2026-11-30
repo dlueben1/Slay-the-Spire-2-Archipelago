@@ -12,7 +12,7 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "cd49dfd0628b4eeecf740a86205303d50957559409f22e87b703c61bbbafebbe"
+      "sha256": "6969c39509b399233c5612159a1bf946864ff86a5bd7348b8591728232014025"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
@@ -1900,7 +1900,7 @@
       "module": "worlds.spire2.options",
       "kind": "toggle",
       "display_name": "Gold Sanity",
-      "description": "Whether to replace combat, elite, boss, and chest gold rewards with AP locations. Adds 30 locations per character.\n    ",
+      "description": "Whether to replace combat, elite, boss, and chest gold rewards with AP locations. Adds 32 locations per character.\n    ",
       "default": true,
       "raw_default": 1,
       "visibility": {
