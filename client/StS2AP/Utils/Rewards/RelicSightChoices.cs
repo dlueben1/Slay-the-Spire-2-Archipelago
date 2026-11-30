@@ -14,8 +14,7 @@ namespace StS2AP.Utils;
 /// player keeps one. Each extra relic is taken from the player's relic pool like a normal reward,
 /// and every relic left behind goes back to the end of the pool for its rarity, so a run spends
 /// one relic per reward just as without the bonus and does not run out sooner. Singleplayer only.
-/// Covers relics paired with an AP Relic: Elite and Black Star rewards, treasure chests and the AP
-/// menu.
+/// Covers relics paired with an AP Relic: Elite relic rewards, treasure chests and the AP menu.
 /// </summary>
 internal static class RelicSightChoices
 {
@@ -31,9 +30,9 @@ internal static class RelicSightChoices
     internal static int AssignmentChoiceCount => RelicSight.HasChoiceBonus ? RelicSight.ChoiceCount : 1;
 
     /// <summary>
-    /// Turns a native relic reward (an Elite or Black Star relic paired with an AP Relic) into a
-    /// choice between its relic and extras of the same rarity. Leaves the reward alone when the
-    /// bonus is off or the pool has nothing else to offer.
+    /// Turns a native relic reward (an Elite's relic paired with an AP Relic) into a choice between
+    /// its relic and extras of the same rarity. Leaves the reward alone when the bonus is off or
+    /// the pool has nothing else to offer.
     /// </summary>
     internal static void OfferNativeChoice(List<Reward> rewards, RelicReward native, Player player)
     {
