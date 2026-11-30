@@ -22,8 +22,11 @@ public sealed class BingoSquareInfo
 
     public long LocationId { get; set; }
 
-    /// <summary>"E", "M" or "H": roughly the act by which the square is doable.</summary>
-    public string Tier { get; set; } = string.Empty;
+    /// <summary>The deepest act a run needs to reach for it: 1, 2, or 3 for the Act 3 boss or a win.</summary>
+    public int Act { get; set; }
+
+    /// <summary>1 (Very Easy) to 5 (Very Hard), shown as pips on the board.</summary>
+    public int Difficulty { get; set; }
 
     /// <summary>Player-facing wording, prefixed with the character for character squares.</summary>
     public string Text { get; set; } = string.Empty;
@@ -111,7 +114,8 @@ public sealed class BingoBoard
             {
                 Key = squareObject.Value<string>("key") ?? string.Empty,
                 LocationId = squareObject.Value<long?>("location") ?? -1,
-                Tier = squareObject.Value<string>("tier") ?? string.Empty,
+                Act = squareObject.Value<int?>("act") ?? 0,
+                Difficulty = squareObject.Value<int?>("difficulty") ?? 0,
                 Text = squareObject.Value<string>("text") ?? string.Empty,
             };
             if (string.IsNullOrWhiteSpace(square.Key) || !ArchipelagoIdCodec.IsBingoLocationId(square.LocationId))

@@ -12,7 +12,7 @@ namespace StS2AP.UI;
 /// <summary>
 /// The bingo board: the slot's squares in a size-by-size grid. Done squares get a daub, full
 /// lines a gold stroke, and a square that would finish a line glows gold. Each square shows its
-/// tier as one to three pips and, for a character's own squares, that character's icon.
+/// difficulty as one to five pips and, for a character's own squares, that character's icon.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -605,16 +605,22 @@ internal sealed partial class BingoBoardUI : Control
     }
 }
 
-/// <summary>One square of the board: tier pips, an optional character icon, the text, and a daub once done.</summary>
+/// <summary>One square of the board: difficulty pips, an optional character icon, the text, and a daub once done.</summary>
 internal sealed partial class BingoCellView : PanelContainer
 {
-    // Tier colors run cool to hot; the pip count says the same for colorblind players.
-    private static readonly Color EasyTier = new("#7CC4FA");
-    private static readonly Color MediumTier = new("#F5A524");
-    private static readonly Color HardTier = new("#E5484D");
+    // Difficulty colors run cool to hot, Very Easy to Very Hard; the pip count says the same for
+    // colorblind players.
+    private static readonly Color[] DifficultyColors =
+    [
+        new("#7CC4FA"),
+        new("#C3E06B"),
+        new("#F5A524"),
+        new("#F2703A"),
+        new("#E5484D"),
+    ];
     private static readonly Color DoneFill = Card.Lerp(Claim, 0.16f);
     // Broken streaks: pink comes back next fight, violet next act, red only next run. Kept apart
-    // from the tier pips' amber and from the done teal so neither reads as the other.
+    // from the difficulty pips' amber and from the done teal so neither reads as the other.
     internal static readonly Color BrokenThisFightColor = new("#F472B6");
     internal static readonly Color BrokenThisActColor = new("#A78BFA");
     internal static readonly Color BrokenThisRunColor = new("#F0525A");
@@ -671,20 +677,16 @@ internal sealed partial class BingoCellView : PanelContainer
             });
         }
         topRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
-        // Best so far on a "reach a number" square, beside the tier pips: small, since the bar
+        // Best so far on a "reach a number" square, beside the difficulty pips: small, since the bar
         // under the text already shows how far along it is.
         _progressText = Label("", 13, TextMuted, bold: true);
         _progressText.VerticalAlignment = VerticalAlignment.Center;
         _progressText.Visible = false;
         topRow.AddChild(_progressText);
-        topRow.AddChild(new TierPips(square.Tier switch
+        int difficulty = Math.Clamp(square.Difficulty, 1, DifficultyColors.Length);
+        topRow.AddChild(new DifficultyPips(difficulty, DifficultyColors[difficulty - 1])
         {
-            "M" => (2, MediumTier),
-            "H" => (3, HardTier),
-            _ => (1, EasyTier),
-        })
-        {
-            CustomMinimumSize = new Vector2(40f, TopRowHeight),
+            CustomMinimumSize = new Vector2(DifficultyPips.WidthFor(DifficultyColors.Length), TopRowHeight),
             MouseFilter = MouseFilterEnum.Ignore,
         });
         stack.AddChild(topRow);
@@ -939,28 +941,36 @@ internal sealed partial class BingoProgressBar : Control
     }
 }
 
-/// <summary>One to three pips in the tier's color, in a square's top-right corner.</summary>
-internal sealed partial class TierPips : Control
+/// <summary>One to five pips in the difficulty's color, in a square's top-right corner.</summary>
+internal sealed partial class DifficultyPips : Control
 {
+    // Five pips have to fit beside the progress text on a 6x6 board's narrow cells.
+    private const float Radius = 3.5f;
+    private const float Gap = 3f;
+    private const float Outline = 1.5f;
+    private const float RightMargin = 2f;
     private readonly int _count;
     private readonly Color _color;
 
-    public TierPips((int Count, Color Color) tier)
+    public DifficultyPips(int count, Color color)
     {
-        (_count, _color) = tier;
+        _count = count;
+        _color = color;
         Draw += DrawPips;
     }
 
+    /// <summary>The width that holds <paramref name="count"/> pips, so every cell reserves the same space.</summary>
+    internal static float WidthFor(int count) =>
+        RightMargin + (count * 2 * (Radius + Outline)) + ((count - 1) * (Gap - (2 * Outline)));
+
     private void DrawPips()
     {
-        const float radius = 4.5f;
-        const float gap = 4f;
         float y = Size.Y / 2f;
         for (int i = 0; i < _count; i++)
         {
-            float x = Size.X - radius - 2f - (i * ((2 * radius) + gap));
-            DrawCircle(new Vector2(x, y), radius + 1.5f, Ink);
-            DrawCircle(new Vector2(x, y), radius, _color);
+            float x = Size.X - Radius - Outline - RightMargin - (i * ((2 * Radius) + Gap));
+            DrawCircle(new Vector2(x, y), Radius + Outline, Ink);
+            DrawCircle(new Vector2(x, y), Radius, _color);
         }
     }
 }

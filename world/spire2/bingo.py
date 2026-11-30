@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Sequence
 from BaseClasses import ItemClassification, LocationProgressType, Region
 from Options import OptionError
 from rule_builder.rules import Has, HasAny, Rule
-from .bingo_squares import BINGO_CONFLICTS, BINGO_SQUARES, BingoSquare
+from .bingo_squares import BINGO_CONFLICTS, BINGO_SQUARES, DIFFICULTIES, DIFFICULTY_NAMES, BingoSquare
 from .items import ItemData, ItemType
 from .options import BlitzMerchantChance, ShopCardSlots, ShopNeutralSlots, ShopPotionSlots, ShopRelicSlots
 
@@ -18,13 +18,11 @@ BINGO_REGION = "Bingo Board"
 BINGO_LINE_ITEM = "Bingo Line"
 BINGO_LINE_ITEM_DATA = ItemData(None, ItemType.EVENT, ItemClassification.progression, True)
 
-TIERS = ("E", "M", "H")
-
-# A square is in logic once a character who can do it beats the boss of the square's deepest act.
-TIER_EVENTS: Dict[str, str] = {
-    "E": "Beat Act 1 Boss",
-    "M": "Beat Act 2 Boss",
-    "H": "Victory",
+# A square is in logic once a character who can do it beats the boss of the square's act.
+ACT_EVENTS: Dict[int, str] = {
+    1: "Beat Act 1 Boss",
+    2: "Beat Act 2 Boss",
+    3: "Victory",
 }
 
 # Each placement attempt reshuffles the board, and a failed one swaps out the square it could not place.
@@ -125,35 +123,40 @@ def candidate_squares(world: 'SlayTheSpire2World') -> List[BingoSquare]:
             if roster_can_do(square, world.characters) and requirement_met(square.requires, world)]
 
 
-def tier_weights(world: 'SlayTheSpire2World') -> Dict[str, float]:
-    """Each tier's share of the board, from the player's tier weight options."""
-    weights = {"E": world.options.bingo_easy_weight.value,
-               "M": world.options.bingo_medium_weight.value,
-               "H": world.options.bingo_hard_weight.value}
+def difficulty_weights(world: 'SlayTheSpire2World') -> Dict[int, float]:
+    """Each difficulty's share of the board, from the player's difficulty weight options."""
+    options = world.options
+    weights = {1: options.bingo_very_easy_weight.value,
+               2: options.bingo_easy_weight.value,
+               3: options.bingo_medium_weight.value,
+               4: options.bingo_hard_weight.value,
+               5: options.bingo_very_hard_weight.value}
     total = sum(weights.values())
     if total == 0:
-        raise OptionError(f"Slay the Spire II player {world.player_name}: the bingo Easy, Medium and Hard "
-                          f"weights are all 0, so no square can be dealt. Give at least one a weight.")
-    return {tier: weight / total for tier, weight in weights.items()}
+        raise OptionError(f"Slay the Spire II player {world.player_name}: every bingo difficulty weight is 0, "
+                          f"so no square can be dealt. Give at least one a weight.")
+    return {difficulty: weight / total for difficulty, weight in weights.items()}
 
 
-def tier_counts(cells: int, available: Dict[str, int], weights: Dict[str, float]) -> Dict[str, int]:
-    """Squares per tier: the weights rounded by largest remainder, then any tier's shortfall moved
-    to the other tiers in weight order (a tier weighted 0 still fills a gap nothing else can)."""
-    exact = {tier: cells * weight for tier, weight in weights.items()}
-    counts = {tier: int(share) for tier, share in exact.items()}
-    by_remainder = sorted(weights, key=lambda tier: exact[tier] - counts[tier], reverse=True)
-    for tier in by_remainder[:cells - sum(counts.values())]:
-        counts[tier] += 1
-    shortfall = 0
-    for tier in weights:
-        if counts[tier] > available.get(tier, 0):
-            shortfall += counts[tier] - available.get(tier, 0)
-            counts[tier] = available.get(tier, 0)
-    for tier in sorted(weights, key=weights.get, reverse=True):
-        extra = min(shortfall, available.get(tier, 0) - counts[tier])
-        counts[tier] += extra
-        shortfall -= extra
+def difficulty_counts(cells: int, available: Dict[int, int], weights: Dict[int, float]) -> Dict[int, int]:
+    """Squares per difficulty: the weights rounded by largest remainder, then each difficulty's
+    shortfall filled from the nearest difficulties that have squares to spare, the higher-weighted
+    side first on a tie (a difficulty weighted 0 still fills a gap nothing nearer can)."""
+    exact = {difficulty: cells * weight for difficulty, weight in weights.items()}
+    counts = {difficulty: int(share) for difficulty, share in exact.items()}
+    by_remainder = sorted(weights, key=lambda difficulty: exact[difficulty] - counts[difficulty], reverse=True)
+    for difficulty in by_remainder[:cells - sum(counts.values())]:
+        counts[difficulty] += 1
+    shortfalls = {}
+    for difficulty in weights:
+        if counts[difficulty] > available.get(difficulty, 0):
+            shortfalls[difficulty] = counts[difficulty] - available.get(difficulty, 0)
+            counts[difficulty] = available.get(difficulty, 0)
+    for short, missing in shortfalls.items():
+        for difficulty in sorted(weights, key=lambda other: (abs(other - short), -weights[other])):
+            extra = min(missing, available.get(difficulty, 0) - counts[difficulty])
+            counts[difficulty] += extra
+            missing -= extra
     return counts
 
 
@@ -167,16 +170,17 @@ def deal_board(world: 'SlayTheSpire2World', size: int) -> List[BingoSquare]:
     if len(candidates) < cells:
         raise OptionError(f"Slay the Spire II player {world.player_name}: only {len(candidates)} bingo squares fit "
                           f"this roster and these settings, too few for a {size}x{size} board.")
-    by_tier: Dict[str, List[BingoSquare]] = {tier: [] for tier in TIERS}
+    by_difficulty: Dict[int, List[BingoSquare]] = {difficulty: [] for difficulty in DIFFICULTIES}
     for square in candidates:
-        by_tier[square.tier].append(square)
-    counts = tier_counts(cells, {tier: len(squares) for tier, squares in by_tier.items()}, tier_weights(world))
+        by_difficulty[square.difficulty].append(square)
+    counts = difficulty_counts(cells, {difficulty: len(squares) for difficulty, squares in by_difficulty.items()},
+                               difficulty_weights(world))
     chosen: List[BingoSquare] = []
-    spares: Dict[str, List[BingoSquare]] = {}
-    for tier, squares in by_tier.items():
+    spares: Dict[int, List[BingoSquare]] = {}
+    for difficulty, squares in by_difficulty.items():
         shuffled = random.sample(squares, len(squares))
-        chosen += shuffled[:counts[tier]]
-        spares[tier] = shuffled[counts[tier]:]
+        chosen += shuffled[:counts[difficulty]]
+        spares[difficulty] = shuffled[counts[difficulty]:]
 
     lines_of_cell: List[List[Tuple[int, ...]]] = [[] for _ in range(cells)]
     for _, line in board_lines(size):
@@ -187,16 +191,16 @@ def deal_board(world: 'SlayTheSpire2World', size: int) -> List[BingoSquare]:
         board, unplaced = place_squares(random, chosen, size, lines_of_cell)
         if board is not None:
             return board
-        # Swap the square that found no cell for a spare, preferring one of its tier with no
+        # Swap the square that found no cell for a spare, preferring one of its difficulty with no
         # conflict on the board.
         chosen_keys = {square.key for square in chosen}
-        pool = spares[unplaced.tier] or [square for tier_spares in spares.values() for square in tier_spares]
+        pool = spares[unplaced.difficulty] or [square for others in spares.values() for square in others]
         if not pool:
             continue
         clean = [square for square in pool if not CONFLICTS_BY_KEY[square.key] & chosen_keys]
         replacement = random.choice(clean or pool)
-        spares[replacement.tier].remove(replacement)
-        spares[unplaced.tier].append(unplaced)
+        spares[replacement.difficulty].remove(replacement)
+        spares[unplaced.difficulty].append(unplaced)
         chosen[chosen.index(unplaced)] = replacement
     raise OptionError(f"Slay the Spire II player {world.player_name}: could not deal a {size}x{size} bingo board "
                       "without conflicting squares in a line.")
@@ -204,7 +208,7 @@ def deal_board(world: 'SlayTheSpire2World', size: int) -> List[BingoSquare]:
 
 def deal_test_board(world: 'SlayTheSpire2World', cells: int) -> List[BingoSquare]:
     """For testing squares in the game: the listed squares in order, then usual candidates in
-    random order for any cells left. Tiers, roster and conflicts are ignored for the listed ones."""
+    random order for any cells left. Difficulty, roster and conflicts are ignored for the listed ones."""
     keys = list(dict.fromkeys(world.options.bingo_test_squares.value))
     if len(keys) > cells:
         raise OptionError(f"Slay the Spire II player {world.player_name}: {len(keys)} bingo test squares "
@@ -275,7 +279,7 @@ def create_bingo_region(world: 'SlayTheSpire2World', origin: Region) -> None:
 
 
 def square_rule(square: BingoSquare, world: 'SlayTheSpire2World') -> Rule:
-    event = TIER_EVENTS[square.tier]
+    event = ACT_EVENTS[square.act]
     return HasAny(*(f"{config.name} {event}" for config in roster_can_do(square, world.characters)))
 
 
@@ -298,7 +302,8 @@ def bingo_slot_data(world: 'SlayTheSpire2World') -> Dict[str, Any]:
         "size": world.options.bingo_size.value,
         "lines": world.options.bingo_lines.value,
         "squares": [
-            {"key": square.key, "location": square.location_id, "tier": square.tier, "text": board_text(square)}
+            {"key": square.key, "location": square.location_id, "act": square.act, "difficulty": square.difficulty,
+             "text": board_text(square)}
             for square in world.bingo_board
         ],
     }
@@ -309,5 +314,6 @@ def spoiler_board(world: 'SlayTheSpire2World') -> List[str]:
     lines = [f"Bingo board ({size}x{size}, {world.options.bingo_lines.value} lines needed):"]
     for row in range(size):
         squares = world.bingo_board[row * size:(row + 1) * size]
-        lines.append("  " + " | ".join(f"[{square.tier}] {board_text(square)}" for square in squares))
+        lines.append("  " + " | ".join(f"[{DIFFICULTY_NAMES[square.difficulty]}] {board_text(square)}"
+                                       for square in squares))
     return lines

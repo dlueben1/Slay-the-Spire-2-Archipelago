@@ -51,12 +51,19 @@ Slay the Spire II:
   # Bingo goal only: complete lines (rows, columns, diagonals) needed. 1-14; capped at 2 x size + 2.
   bingo_lines: 2
 
-  # Bingo goal only: how often squares are Easy (Act 1), Medium (Act 2) or Hard (Act 3 or a win),
-  # weighed against each other. 0-100 each; 0 leaves that tier out, e.g. 0/100/0 for an all-Medium
-  # board. A tier your characters and settings can't fill is topped up from the others.
-  bingo_easy_weight: 40
-  bingo_medium_weight: 40
-  bingo_hard_weight: 20
+  # Bingo goal only: how often squares of each difficulty are dealt, weighed against each other.
+  # 0-100 each; 0 leaves that difficulty out, e.g. only medium_weight above 0 for an all-Medium board.
+  #   very_easy - happen in most runs, such as "Have 200 gold at once"
+  #   easy      - need a little attention, such as a route choice
+  #   medium    - steer a run toward them; plain wins are here
+  #   hard      - need a dedicated build or a strong run
+  #   very_hard - a specific build, a restricted win or real luck
+  # A difficulty your characters and settings can't fill is topped up from the nearest ones.
+  bingo_very_easy_weight: 20
+  bingo_easy_weight: 30
+  bingo_medium_weight: 30
+  bingo_hard_weight: 15
+  bingo_very_hard_weight: 5
 
   # Whether characters must be unlocked by "Unlock <Character>" items.
   #   unlocked       - every character is available from the start

@@ -102,7 +102,7 @@ public sealed partial class ApBingoCmd : AbstractConsoleCmd
             {
                 BingoSquareInfo square = board.SquareAt(row, column);
                 string state = BingoState.IsDone(square) ? "done" : BingoState.IsOpen(square.Key) ? "open" : "blocked";
-                lines.Add($"R{row + 1}C{column + 1} {square.Key} ({square.Tier}, {state}, location {square.LocationId}): {square.Text}");
+                lines.Add($"R{row + 1}C{column + 1} {square.Key} (act {square.Act}, difficulty {square.Difficulty}, {state}, location {square.LocationId}): {square.Text}");
             }
         }
         string result = string.Join("\n", lines);

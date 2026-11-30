@@ -88,34 +88,52 @@ class BingoLines(Range):
     range_end = 14
     default = 2
 
-class BingoEasyWeight(Range):
-    """How often bingo squares are Easy (doable in Act 1), weighed against the Medium and Hard
-    weights. 0 leaves Easy squares out. Only used with the bingo goal."""
-    display_name = "Bingo Easy Weight"
-    range_start = 0
-    range_end = 100
-    default = 40
-
-class BingoMediumWeight(Range):
-    """How often bingo squares are Medium (doable by the end of Act 2), weighed against the Easy and
-    Hard weights. 0 leaves Medium squares out. Only used with the bingo goal."""
-    display_name = "Bingo Medium Weight"
-    range_start = 0
-    range_end = 100
-    default = 40
-
-class BingoHardWeight(Range):
-    """How often bingo squares are Hard (Act 3 or a win), weighed against the Easy and Medium
-    weights. 0 leaves Hard squares out. If your characters and settings don't have enough squares
-    of a tier, the board is filled from the others. Only used with the bingo goal."""
-    display_name = "Bingo Hard Weight"
+class BingoVeryEasyWeight(Range):
+    """How often bingo squares are Very Easy, weighed against the other difficulty weights. Very
+    Easy squares happen in most runs, such as "Have 200 gold at once". 0 leaves them out. Only used
+    with the bingo goal."""
+    display_name = "Bingo Very Easy Weight"
     range_start = 0
     range_end = 100
     default = 20
 
+class BingoEasyWeight(Range):
+    """How often bingo squares are Easy (need a little attention), weighed against the other
+    difficulty weights. 0 leaves them out. Only used with the bingo goal."""
+    display_name = "Bingo Easy Weight"
+    range_start = 0
+    range_end = 100
+    default = 30
+
+class BingoMediumWeight(Range):
+    """How often bingo squares are Medium (steer a run toward them; plain wins are here), weighed
+    against the other difficulty weights. 0 leaves them out. Only used with the bingo goal."""
+    display_name = "Bingo Medium Weight"
+    range_start = 0
+    range_end = 100
+    default = 30
+
+class BingoHardWeight(Range):
+    """How often bingo squares are Hard (need a dedicated build or a strong run), weighed against
+    the other difficulty weights. 0 leaves them out. Only used with the bingo goal."""
+    display_name = "Bingo Hard Weight"
+    range_start = 0
+    range_end = 100
+    default = 15
+
+class BingoVeryHardWeight(Range):
+    """How often bingo squares are Very Hard (a specific build, a restricted win or real luck),
+    weighed against the other difficulty weights. 0 leaves them out. If your characters and settings
+    don't have enough squares of a difficulty, the board is filled from the nearest ones. Only used
+    with the bingo goal."""
+    display_name = "Bingo Very Hard Weight"
+    range_start = 0
+    range_end = 100
+    default = 5
+
 class BingoTestSquares(OptionList):
     """Developer testing only: square keys (such as C-IR-M6) placed on the bingo board first, row
-    by row, ignoring the roster, tier weights and conflicts. Any cells left over are dealt as usual."""
+    by row, ignoring the roster, difficulty weights and conflicts. Any cells left over are dealt as usual."""
     display_name = "Bingo Test Squares"
     visibility = Visibility.none
     valid_keys = [square.key for square in BINGO_SQUARES]
@@ -1176,9 +1194,11 @@ class Spire2Options(PerGameCommonOptions):
     goal: Goal
     bingo_size: BingoSize
     bingo_lines: BingoLines
+    bingo_very_easy_weight: BingoVeryEasyWeight
     bingo_easy_weight: BingoEasyWeight
     bingo_medium_weight: BingoMediumWeight
     bingo_hard_weight: BingoHardWeight
+    bingo_very_hard_weight: BingoVeryHardWeight
     bingo_test_squares: BingoTestSquares
     lock_characters: LockCharacters
     unlocked_character: UnlockedCharacter
