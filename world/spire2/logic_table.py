@@ -370,6 +370,7 @@ def normal_run_gold(act: int) -> int:
 
 
 def gold_sanity_run_gold(act: int, elite_gold_items: int, boss_gold_items: int) -> int:
-    """Gold a Gold Sanity run has for an act's shops, with every Combat Gold assumed held."""
+    """Gold a Gold Sanity run has for an act's shops, with every Combat Gold and each act's Chest
+    Gold assumed held."""
     return (STARTING_GOLD + CHEST_GOLD_ITEM * act + COMBAT_GOLD * COMBAT_GOLD_ITEMS
             + ELITE_GOLD * elite_gold_items + BOSS_GOLD * boss_gold_items)

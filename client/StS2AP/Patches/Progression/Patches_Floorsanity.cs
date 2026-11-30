@@ -104,8 +104,9 @@ namespace StS2AP.Patches
         {
             // IMPORTANT: The APWorld intentionally retains the singleplayer location counts.
             // Multiplayer automatically contributes missing card, combat-gold, and potion checks
-            // at the Act 1/2 bosses, plus the last Elite Relic and Elite Gold at the Act 3 boss, so every replica advances
-            // the same numbered cursors at deterministic boundaries.
+            // at the Act 1/2 bosses, plus the last Elite Relic and Elite Gold (Relic 10 for older
+            // slots) at the Act 3 boss, so every replica advances the same numbered cursors at
+            // deterministic boundaries.
             if (act is 1 or 2)
             {
                 QueueSyntheticCardCheck(player, settings);
@@ -144,7 +145,7 @@ namespace StS2AP.Patches
             {
                 // Relic attempts also authorize and bank incoming relic rewards. This is only an
                 // outgoing location replacement, so send the final Act 3 check without touching
-                // RelicRewardsAttempted or BankedRelicRewards.
+                // the relic reward counters or BankedRelicRewards.
                 // Older slots number all relics together, so their last check is Relic 10.
                 if (LocationData.UsesLegacyLocations(player))
                 {

@@ -54,8 +54,8 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
         return ([f"Act {act} Chest"] if act > 1 else []) + [f"Act {act} Elite 1"]
 
     def create_elite_track(act: int) -> None:
-        """One region per relic: the act's chest after the previous act's elites, then each elite in
-        turn, entered from the one before."""
+        """One region per relic: the act's chest, then each elite in turn, entered from the one
+        before."""
         if not is_new_logic:
             return
         if act > 1:
