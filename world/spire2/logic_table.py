@@ -125,8 +125,9 @@ REGIONS: dict[str, PowerCheck] = {
 }
 
 # Chests and elites count separately: Chest Relic N is the run's Nth chest, and Elite Relic N its
-# Nth elite or Black Star reward. Elite-ready runs are expected to fight three elites in Act 1 and
-# two in Acts 2 and 3, which makes the seven Elite Relic checks.
+# Nth elite; Black Star's extra relic stays a normal relic with no check. Elite-ready runs are
+# expected to fight three elites in Act 1 and two in Acts 2 and 3, which makes the seven Elite
+# Relic checks.
 # A strong run takes extra Act 1 elites easily, while Act 3 is the final act, where losing costs
 # the whole run, so runs tend to dodge its elites. A port of the game's map generator, with the
 # Swarming Elites that the relic checks assume, finds a path past three elites in 98%, 96% and

@@ -29,6 +29,8 @@ public static class Patches_ChestGold
             if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.CombatRewardLocations)
                 || !MultiplayerLocationChecks.TryGetCheckSettings(player, out ArchipelagoSettings settings)
                 || !settings.GoldSanity
+                // Slots before CompatFlag 4 have no Chest Gold checks and keep the chest's gold.
+                || !settings.HasCompat4Locations()
                 // An empty chest, such as one under Silver Crucible, pays nothing in vanilla either.
                 || !Hook.ShouldGenerateTreasure(player.RunState, player))
             {

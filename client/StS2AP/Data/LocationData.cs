@@ -79,6 +79,20 @@ namespace StS2AP.Data
             return id;
         }
 
+        /// <summary>
+        /// Whether this player's slot predates CompatFlag 4, and so uses the shared Relic 1-10
+        /// checks and has no Elite Gold or Chest Gold checks.
+        /// </summary>
+        internal static bool UsesLegacyLocations(Player player) =>
+            ApPlayerContextResolver.TryGetRewardSettings(player, out ArchipelagoSettings settings)
+            && !settings.HasCompat4Locations();
+
+        /// <summary>
+        /// Relic 1-10 of a slot before CompatFlag 4, numbering chest and elite relics together.
+        /// </summary>
+        internal static long GetLegacyRelicLocation(Player player, int rewardNumber) =>
+            GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxRelicRewards ? 26 + rewardNumber : -1);
+
         internal static long GetChestRelicLocation(Player player, int rewardNumber) =>
             GetLocationForPlayer(player, rewardNumber is >= 1 and <= ArchipelagoProgress._maxChestRelicRewards ? 158 + rewardNumber : -1);
 
@@ -171,6 +185,9 @@ namespace StS2AP.Data
         /// <returns>A list of location IDs for the specified character's Relic Rewards.</returns>
         public static List<long> GetRelicRewardLocations(CharacterModel character)
         {
+            if (ArchipelagoClient.Settings?.HasCompat4Locations() == false)
+                return GetLocationsByPattern($"{character.APName()} Relic #", ArchipelagoProgress._maxRelicRewards);
+
             var locations = GetLocationsByPattern($"{character.APName()} Chest Relic #", ArchipelagoProgress._maxChestRelicRewards);
             locations.AddRange(GetLocationsByPattern($"{character.APName()} Elite Relic #", ArchipelagoProgress._maxEliteRelicRewards));
             return locations;
@@ -201,8 +218,11 @@ namespace StS2AP.Data
         public static List<long> GetGoldsanityLocations(CharacterModel character)
         {
             var locations = GetLocationsByPattern($"{character.APName()} Combat Gold #", ArchipelagoProgress._maxGoldRewards);
-            locations.AddRange(GetLocationsByPattern($"{character.APName()} Elite Gold #", ArchipelagoProgress._maxEliteGoldRewards));
-            locations.AddRange(GetLocationsByPattern($"{character.APName()} Chest Gold #", ArchipelagoProgress._maxChestGoldRewards));
+            if (ArchipelagoClient.Settings?.HasCompat4Locations() != false)
+            {
+                locations.AddRange(GetLocationsByPattern($"{character.APName()} Elite Gold #", ArchipelagoProgress._maxEliteGoldRewards));
+                locations.AddRange(GetLocationsByPattern($"{character.APName()} Chest Gold #", ArchipelagoProgress._maxChestGoldRewards));
+            }
             locations.AddRange(GetLocationsByPattern($"{character.APName()} Boss Gold #", ArchipelagoProgress._maxBossGoldRewards));
             return locations;
         }

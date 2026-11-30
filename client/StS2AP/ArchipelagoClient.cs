@@ -42,6 +42,13 @@ namespace StS2AP
         /// </summary>
         public const int SupportedCompatFlag = 4;
 
+        /// <summary>
+        /// The oldest CompatFlag this client still plays without a warning. CompatFlag 3 slots
+        /// keep their shared Relic 1-10 checks and vanilla chest gold; see
+        /// <see cref="ArchipelagoSettings.HasCompat4Locations"/>.
+        /// </summary>
+        public const int OldestSupportedCompatFlag = 3;
+
         private const string ModManifestResourceName = "StS2AP.Archipelago.json";
         private const string ApWorldManifestResourceName = "StS2AP.Spire2Archipelago.json";
         private static readonly Lazy<System.Version> ModManifestVersion =
@@ -874,6 +881,7 @@ namespace StS2AP
                 try
                 {
                     preparedSettings = GetPlayerSettings(apWorldVersion);
+                    preparedSettings.CompatFlag = apWorldCompatFlag ?? 0;
                 }
                 catch (Exception ex)
                 {
@@ -902,7 +910,8 @@ namespace StS2AP
                 bool apWorldMajorMinorDiffers =
                     apWorldVersion.Major != bundledApWorldVersion.Major
                     || apWorldVersion.Minor != bundledApWorldVersion.Minor;
-                bool compatFlagDiffers = apWorldCompatFlag != SupportedCompatFlag;
+                bool compatFlagDiffers = apWorldCompatFlag is not int flag
+                    || flag < OldestSupportedCompatFlag || flag > SupportedCompatFlag;
                 if (apWorldMajorMinorDiffers || compatFlagDiffers)
                 {
                     LogUtility.Warn(

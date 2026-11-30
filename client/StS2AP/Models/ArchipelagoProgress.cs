@@ -43,7 +43,7 @@ namespace StS2AP.Models
         public const int _maxChestRelicRewards = ApRunProgressState.MaxChestRelicRewards;
 
         /// <summary>
-        /// Elite Relic locations: the first Elite and Black Star rewards of a run that send a
+        /// Elite Relic locations: the first Elite relic rewards of a run that send a
         /// check and earn a claim.
         /// </summary>
         public const int _maxEliteRelicRewards = ApRunProgressState.MaxEliteRelicRewards;
@@ -116,7 +116,7 @@ namespace StS2AP.Models
         public int RareCardRewardsAttempted { get; set; } = 0;
 
         /// <summary>
-        /// Elite, chest, and Black Star rewards this run that earned a claim on an AP Relic item.
+        /// Elite and chest rewards this run that earned a claim on an AP Relic item.
         /// All of them share this one pool, however they were earned.
         /// </summary>
         public int RelicRewardsAttempted { get; set; } = 0;
@@ -128,7 +128,7 @@ namespace StS2AP.Models
         public int ChestRelicRewardsAttempted { get; set; } = 0;
 
         /// <summary>
-        /// Elite and Black Star relic rewards this run, including those past the Elite Relic
+        /// Elite relic rewards this run, including those past the Elite Relic
         /// locations, which keep their natural relic.
         /// </summary>
         public int EliteRelicRewardsAttempted { get; set; } = 0;
@@ -182,7 +182,7 @@ namespace StS2AP.Models
 
         /// <summary>
         /// Maps an Archipelago Relic item's index to the choices pre-pulled from the RelicFactory for it.
-        /// Only AP-menu rewards use this; native Elite, chest, and Black Star rewards never do.
+        /// Only AP-menu rewards use this; native Elite, chest, and Black Star relics never do.
         /// This ensures that reopening or loading the AP menu shows the same choice.
         /// Cleared on each new run via <see cref="ResetTrackers"/>.
         /// </summary>

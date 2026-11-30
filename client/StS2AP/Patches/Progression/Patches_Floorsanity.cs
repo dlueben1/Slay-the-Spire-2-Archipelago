@@ -145,6 +145,17 @@ namespace StS2AP.Patches
                 // Relic attempts also authorize and bank incoming relic rewards. This is only an
                 // outgoing location replacement, so send the final Act 3 check without touching
                 // RelicRewardsAttempted or BankedRelicRewards.
+                // Older slots number all relics together, so their last check is Relic 10.
+                if (LocationData.UsesLegacyLocations(player))
+                {
+                    MultiplayerLocationChecks.QueueCheck(
+                        player,
+                        $"{player.APName()} Relic {ArchipelagoProgress._maxRelicRewards}",
+                        LocationData.GetLegacyRelicLocation(player, ArchipelagoProgress._maxRelicRewards)
+                    );
+                    return;
+                }
+
                 MultiplayerLocationChecks.QueueCheck(
                     player,
                     $"{player.APName()} Elite Relic {ArchipelagoProgress._maxEliteRelicRewards}",

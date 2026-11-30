@@ -959,6 +959,7 @@ public static class MultiplayerSupport
                 ? local.DeathLinkPercentDamage
                 : source.DeathLinkDamagePercent,
             APWorldVersion = source.APWorldVersion,
+            CompatFlag = source.CompatFlag,
         };
 
         foreach ((string key, CharacterConfig config) in source.Characters)

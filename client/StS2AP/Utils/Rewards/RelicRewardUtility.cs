@@ -1,4 +1,5 @@
 using MegaCrit.Sts2.Core.Entities.Players;
+using StS2AP.Data;
 using StS2AP.Extensions;
 using static StS2AP.Data.ItemTable;
 using StS2AP.Utils.RunGraph;
@@ -13,7 +14,7 @@ namespace StS2AP.Utils
         /// <summary>An opened chest with a relic.</summary>
         Chest,
 
-        /// <summary>An Elite's relic reward, or the extra one Black Star adds.</summary>
+        /// <summary>An Elite's relic reward. Black Star's extra relic is not counted.</summary>
         Elite,
     }
 
@@ -46,10 +47,16 @@ namespace StS2AP.Utils
         /// <summary>
         /// Records one eligible natural relic source. Every attempt is counted, but only those
         /// within its source's locations create an AP check and a bank that can be paired with a
-        /// Relic receipt. Returns the reward's number within its source.
+        /// Relic receipt. Returns the reward's number within its source, and its number among all
+        /// relic rewards that earned a claim this run, which older slots use for their checks.
         /// </summary>
-        public static bool RecordEligibleReward(Player player, RelicRewardSource source, out int rewardNumber)
+        public static bool RecordEligibleReward(
+            Player player,
+            RelicRewardSource source,
+            out int rewardNumber,
+            out int sharedNumber)
         {
+            sharedNumber = 0;
             bool localOwner = MultiplayerLocationChecks.IsLocalProgressOwner(player);
             ApRunProgressState? replicated = null;
             if (MultiplayerSupport.IsRealMultiplayerRun
@@ -85,12 +92,12 @@ namespace StS2AP.Utils
 
             if (usesLocalProgress)
             {
-                ArchipelagoClient.Progress.RelicRewardsAttempted++;
+                sharedNumber = ++ArchipelagoClient.Progress.RelicRewardsAttempted;
                 ArchipelagoClient.Progress.BankedRelicRewards++;
             }
             else
             {
-                replicated!.RelicRewardsAttempted++;
+                sharedNumber = ++replicated!.RelicRewardsAttempted;
                 replicated.BankedRelicRewards++;
             }
             if (localOwner)
@@ -368,8 +375,13 @@ namespace StS2AP.Utils
         }
 
         /// <summary>Opening order must not renumber the host's frozen chest check.</summary>
-        public static void RecordFrozenChestReward(Player player, int rewardNumber)
+        /// <returns>
+        /// The chest's number among all relic rewards that earned a claim this run, which older
+        /// slots use for their checks, or 0 when this replica has no progress for the player.
+        /// </returns>
+        public static int RecordFrozenChestReward(Player player, int rewardNumber)
         {
+            int sharedNumber = 0;
             bool local = MultiplayerLocationChecks.IsLocalProgressOwner(player);
             if (local)
             {
@@ -378,6 +390,7 @@ namespace StS2AP.Utils
                 progress.BankedRelicRewards += earned;
                 progress.RelicRewardsAttempted += earned;
                 progress.ChestRelicRewardsAttempted = Math.Max(progress.ChestRelicRewardsAttempted, rewardNumber);
+                sharedNumber = progress.RelicRewardsAttempted;
                 RelicCoupons.RefreshCounter(player);
             }
             else if (MultiplayerLocationChecks.TryGetRemoteProgress(player, out var progress))
@@ -386,8 +399,28 @@ namespace StS2AP.Utils
                 progress.BankedRelicRewards += earned;
                 progress.RelicRewardsAttempted += earned;
                 progress.ChestRelicRewardsAttempted = Math.Max(progress.ChestRelicRewardsAttempted, rewardNumber);
+                sharedNumber = progress.RelicRewardsAttempted;
             }
             MultiplayerLocationChecks.PublishLocalProgress(player);
+            return sharedNumber;
+        }
+
+        /// <summary>
+        /// The check a counted relic reward sends. CompatFlag 4 slots number chests and elites
+        /// separately; older slots number every relic reward together as Relic 1-10.
+        /// </summary>
+        public static (long Id, string Name) GetRelicCheck(
+            Player player,
+            RelicRewardSource source,
+            int rewardNumber,
+            int sharedNumber)
+        {
+            if (LocationData.UsesLegacyLocations(player))
+                return (LocationData.GetLegacyRelicLocation(player, sharedNumber), $"{player.APName()} Relic {sharedNumber}");
+
+            return source == RelicRewardSource.Chest
+                ? (LocationData.GetChestRelicLocation(player, rewardNumber), $"{player.APName()} Chest Relic {rewardNumber}")
+                : (LocationData.GetEliteRelicLocation(player, rewardNumber), $"{player.APName()} Elite Relic {rewardNumber}");
         }
 
         private static int NewlyEarnedChestRewards(int rewardNumber, int chestsAlreadyCounted) =>
