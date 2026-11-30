@@ -21,12 +21,8 @@ public static class Patches_ForcedPotionRewards
     /// Takes the normal-odds roll made for a forced potion in the reward being built. Returns
     /// false when the player's potion was not forced.
     /// </summary>
-    public static bool TryTakeNaturalRoll(Player player, out bool potionDropped)
-    {
-        if (!NaturalRolls.Remove(player, out potionDropped))
-            return false;
-        return true;
-    }
+    public static bool TryTakeNaturalRoll(Player player, out bool potionDropped) =>
+        NaturalRolls.Remove(player, out potionDropped);
 
     [HarmonyPatch(typeof(PotionRewardOdds), nameof(PotionRewardOdds.Roll))]
     private static class RollNormallyForForcedPotions
