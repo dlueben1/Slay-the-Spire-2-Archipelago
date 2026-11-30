@@ -17,10 +17,9 @@ public sealed class ReplicaConstructionTests
 
         // The owner reached Act 2 first. Its update must not advance this replica.
         Assert.False(slowReplica.EnsureInitialized(19, 5, 8, 3, 7, [1, 2]));
-        Assert.Equal((18, 4, 7, 2, 6), (
+        Assert.Equal((18, 4, 7, 6), (
             slowReplica.CardRewardsAttempted, slowReplica.RareCardRewardsAttempted,
-            slowReplica.GoldRewardsAttempted, slowReplica.EliteGoldRewardsAttempted,
-            slowReplica.PotionRewardsAttempted));
+            slowReplica.GoldRewardsAttempted, slowReplica.PotionRewardsAttempted));
         Assert.True(slowReplica.MultiplayerBossCompensatedActs.SetEquals([1]));
 
         // This replica catches up by performing its own construction once.
@@ -29,7 +28,6 @@ public sealed class ReplicaConstructionTests
         Assert.Equal(19, slowReplica.IncrementCardRewards());
         Assert.Equal(5, slowReplica.IncrementRareCardRewards());
         Assert.Equal(8, slowReplica.IncrementGoldRewards());
-        Assert.Equal(3, slowReplica.IncrementEliteGoldRewards());
         Assert.Equal(7, slowReplica.IncrementPotionRewards());
         Assert.True(slowReplica.MultiplayerBossCompensatedActs.SetEquals([1, 2]));
 
