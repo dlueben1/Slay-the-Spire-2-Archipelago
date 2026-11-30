@@ -7,6 +7,12 @@ namespace StS2AP.Persistence;
 /// </summary>
 public sealed class ApRunProgressState
 {
+    /// <summary>Chest Relic locations: a run's first chests with a relic send one each.</summary>
+    public const int MaxChestRelicRewards = 3;
+
+    /// <summary>Elite Relic locations: a run's first Elite relic rewards send one each.</summary>
+    public const int MaxEliteRelicRewards = 7;
+
     [JsonPropertyName("ancient_settings_for_run")]
     public AncientRewardSettings? AncientSettingsForRun { get; set; }
     // Singleplayer only; multiplayer advances ApPlayerRunState independently on each replica.
@@ -26,9 +32,6 @@ public sealed class ApRunProgressState
     public int ChestRelicRewardsAttempted { get; set; }
     [JsonPropertyName("elite_relic_rewards_attempted")]
     public int EliteRelicRewardsAttempted { get; set; }
-
-    public const int MaxChestRelicRewards = 3;
-    public const int MaxEliteRelicRewards = 7;
     [JsonPropertyName("banked_relic_rewards")]
     public int BankedRelicRewards { get; set; }
     [JsonPropertyName("relic_rewards_available_anytime_for_run")]
