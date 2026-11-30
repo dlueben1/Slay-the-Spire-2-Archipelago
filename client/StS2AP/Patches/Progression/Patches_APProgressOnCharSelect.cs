@@ -60,60 +60,36 @@ namespace StS2AP.Patches
                 {
                     return;
                 }
-                // Update Card Locations
-                var cardLocations = LocationData.GetCardRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.CardChecks, cardLocations, ArchipelagoProgress._maxCardRewards / (settings.ShouldShuffleAllCards ? 1 : 2));
-
-                // Update Rare Card Locations
-                var rareCardLocations = LocationData.GetRareCardRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.RareCardChecks, rareCardLocations, ArchipelagoProgress._maxRareCardRewards);
-
-                // Update Relic Locations
-                var relicLocations = LocationData.GetRelicRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.RelicChecks, relicLocations, ArchipelagoProgress._maxRelicRewards);
-                
-                // Update Ancient Locations
-                var ancientLocations = LocationData.GetAncientRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.AncientChecks, ancientLocations, ArchipelagoProgress.MaxConfiguredAncients);
+                // Each list holds the character's locations that the slot has, so its length is
+                // the total to show.
+                SetCheckedLocation(ArchipelagoCharTrackerUI.CardChecks, LocationData.GetCardRewardLocations(character));
+                SetCheckedLocation(ArchipelagoCharTrackerUI.RareCardChecks, LocationData.GetRareCardRewardLocations(character));
+                SetCheckedLocation(ArchipelagoCharTrackerUI.RelicChecks, LocationData.GetRelicRewardLocations(character));
+                SetCheckedLocation(ArchipelagoCharTrackerUI.AncientChecks, LocationData.GetAncientRewardLocations(character));
 
 
                 // Update Floorsanity Locations
                 if (settings.Floorsanity)
                 {
-                    var floorLocations = LocationData.GetFloorsanityLocations(character);
-                    SetCheckedLocation(
-                        ArchipelagoCharTrackerUI.FloorsanityChecks,
-                        floorLocations,
-                        floorLocations.Count
-                    );
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.FloorsanityChecks, LocationData.GetFloorsanityLocations(character));
                 }
 
                 // Update Campfiresanity Locations
                 if (settings.CampfireSanity)
                 {
-                    var campfireLocations = LocationData.GetCampfiresanityLocations(character);
-                    SetCheckedLocation(ArchipelagoCharTrackerUI.CampfiresanityChecks, campfireLocations, ArchipelagoProgress._maxCampfireChecks);
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.CampfiresanityChecks, LocationData.GetCampfiresanityLocations(character));
                 }
 
                 // Update Goldsanity Locations
                 if (settings.GoldSanity)
                 {
-                    var goldLocations = LocationData.GetGoldsanityLocations(character);
-                    SetCheckedLocation(
-                        ArchipelagoCharTrackerUI.GoldsanityChecks,
-                        goldLocations,
-                        settings.HasCompat4Locations()
-                            ? ArchipelagoProgress._maxGoldRewards + ArchipelagoProgress._maxEliteGoldRewards
-                                + ArchipelagoProgress._maxChestGoldRewards + ArchipelagoProgress._maxBossGoldRewards
-                            : ArchipelagoProgress._maxGoldRewards + ArchipelagoProgress._maxBossGoldRewards
-                    );
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.GoldsanityChecks, LocationData.GetGoldsanityLocations(character));
                 }
 
                 // Update Potionsanity Locations
                 if (settings.PotionSanity)
                 {
-                    var potionLocations = LocationData.GetPotionsanityLocations(character);
-                    SetCheckedLocation(ArchipelagoCharTrackerUI.PotionsanityChecks, potionLocations, ArchipelagoProgress._maxPotionRewards);
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.PotionsanityChecks, LocationData.GetPotionsanityLocations(character));
                 }
 
                 // Update Press Start State
@@ -127,20 +103,19 @@ namespace StS2AP.Patches
 
                 if (settings.ShopSanity)
                 {
-                    var shopLocations = LocationData.GetShopsanityLocations(character);
-                    SetCheckedLocation(ArchipelagoCharTrackerUI.ShopsanityChecks, shopLocations, shopLocations.Count);
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.ShopsanityChecks, LocationData.GetShopsanityLocations(character));
                 }
             }
 
             /// <summary>
             /// Updates the text of the given ItemCountLabel to show how many of the given locations have
-            /// been checked off by the player, out of the total number of those locations for this character.
+            /// been checked off by the player, out of all of them.
             /// </summary>
             /// <param name="component">The UI component to update.</param>
-            /// <param name="locations">The list of locations to check against what we've found so far.</param>
-            /// <param name="totalCount">The total number of locations for this character.</param>
-            private static void SetCheckedLocation(ItemCountLabel? component, List<long> locations, int totalCount)
+            /// <param name="locations">The character's locations of this kind that the slot has.</param>
+            private static void SetCheckedLocation(ItemCountLabel? component, List<long> locations)
             {
+                int totalCount = locations.Count;
                 var checkedLocations = ArchipelagoClient.CheckedLocations.Intersect(locations).ToList();
                 var label = $"({checkedLocations.Count} / {totalCount})";
 
