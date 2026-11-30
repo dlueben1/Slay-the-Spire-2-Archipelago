@@ -122,7 +122,7 @@ namespace StS2AP.UI
             _counterLabel.Text =
                 $"Relic receipts waiting: {receiptCount}\n" +
                 $"Banked relics: {progress.BankedRelicRewards}\n" +
-                $"Relic reward attempts: {progress.RelicRewardsAttempted}\n" +
+                $"Relic rewards earned: {progress.RelicRewardsAttempted}\n" +
                 $"Relics received: {receivedCount}";
         }
     }
