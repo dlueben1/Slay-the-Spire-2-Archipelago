@@ -283,7 +283,7 @@ public static class MultiplayerSupport
         {
             APItem.Unlock => MultiplayerFeature.CharacterUnlocks,
             APItem.OneGold or APItem.FiveGold or APItem.CombatGold or APItem.EliteGold
-                or APItem.BossGold => MultiplayerFeature.GoldRewards,
+                or APItem.BossGold or APItem.ChestGold => MultiplayerFeature.GoldRewards,
             APItem.CardReward or APItem.RareCardReward => MultiplayerFeature.CardRewards,
             APItem.Relic => MultiplayerFeature.RelicRewards,
             APItem.Potion => MultiplayerFeature.PotionRewards,

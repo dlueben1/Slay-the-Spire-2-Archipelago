@@ -67,6 +67,12 @@ namespace StS2AP.Models
         public const int _maxEliteGoldRewards = 5;
 
         /// <summary>
+        /// Chest Gold locations, one for each act's treasure chest. GoldSanity sends one instead
+        /// of the chest's gold. Matches the APWorld's 3 locations per character.
+        /// </summary>
+        public const int _maxChestGoldRewards = 3;
+
+        /// <summary>
         /// The maximum possible number of Potion Rewards that a player could have replaced with AP locations.
         /// Only used if PotionSanity is on. Matches the APWorld's 9 locations per character.
         /// </summary>

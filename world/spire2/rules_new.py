@@ -9,10 +9,10 @@ from rule_builder.options import OptionFilter
 from rule_builder.rules import Rule, True_, CanReachRegion, Has, HasFromListUnique
 from .characters import CharacterConfig, DEFAULT_STARTER_POWER, character_registry
 from .logic_table import (
-    ANCIENT_POWER_BY_TIER, BOSS_GOLD, COMBAT_GOLD, ELITE_GOLD, ELITE_RELIC_REWARDS, FULL_SHOP_PAGE_VALUE,
-    PATH_RELIC_REWARDS, RARE_CARD_POWER, REGIONS, RELIC_POWER, REST_POWER_BY_ACT, REST_SHARE_WHILE_SMITHING,
-    SHOP_GOLD_BY_COST_MODE, SHOP_REMOVE_POWER_BY_TIER, SHOP_SLOT_VALUES, SIGHT_BONUS_FIRST_ACT,
-    SIGHT_BONUS_POWER, SMITH_POWER_BY_TIER,
+    ANCIENT_POWER_BY_TIER, BOSS_GOLD, CHEST_GOLD_ITEM, COMBAT_GOLD, ELITE_GOLD, ELITE_RELIC_REWARDS,
+    FULL_SHOP_PAGE_VALUE, PATH_RELIC_REWARDS, RARE_CARD_POWER, REGIONS, RELIC_POWER, REST_POWER_BY_ACT,
+    REST_SHARE_WHILE_SMITHING, SHOP_GOLD_BY_COST_MODE, SHOP_REMOVE_POWER_BY_TIER, SHOP_SLOT_VALUES,
+    SIGHT_BONUS_FIRST_ACT, SIGHT_BONUS_POWER, SMITH_POWER_BY_TIER,
     PowerCheck, card_reward_strength, card_reward_table, gold_sanity_run_gold, last_elite, normal_run_gold,
 )
 from .items import SIGHTS
@@ -439,7 +439,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
             return lines
 
 
-GOLD_ITEMS = (("Combat Gold", COMBAT_GOLD), ("Elite Gold", ELITE_GOLD), ("Boss Gold", BOSS_GOLD))
+GOLD_ITEMS = (("Combat Gold", COMBAT_GOLD), ("Chest Gold", CHEST_GOLD_ITEM), ("Elite Gold", ELITE_GOLD),
+              ("Boss Gold", BOSS_GOLD))
 
 
 @dataclasses.dataclass()

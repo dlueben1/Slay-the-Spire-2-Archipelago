@@ -12,8 +12,8 @@ from worlds.AutoWorld import World
 from .regions import create_regions
 from .rules import FALLBACK_REASON, is_sparse, select_logic, set_rules
 from . import rules_old
-from .logic_table import (COMBAT_GOLD_ITEMS, PATH_RELIC_REWARDS, REGIONS, RELIC_POWER, SMITH_POWER_BY_TIER,
-                          card_reward_strength, card_reward_table, card_rewards_needed)
+from .logic_table import (CHEST_GOLD_ITEMS, COMBAT_GOLD_ITEMS, PATH_RELIC_REWARDS, REGIONS, RELIC_POWER,
+                          SMITH_POWER_BY_TIER, card_reward_strength, card_reward_table, card_rewards_needed)
 from .web_world import SlayTheSpire2Web
 from .characters import (CharacterConfig, character_list, vanilla_character_ids, character_registry,
                          registered_character_blocks, unique_character_ids, character_identity,
@@ -26,6 +26,7 @@ from .locations import location_table, MAX_CARD_REWARDS, loc_ids_to_data, Locati
 from .options import Spire2Options
 
 COMBAT_GOLD_ITEM_COUNT = COMBAT_GOLD_ITEMS
+CHEST_GOLD_ITEM_COUNT = CHEST_GOLD_ITEMS
 ELITE_GOLD_ITEM_COUNT = 9
 BOSS_GOLD_ITEM_COUNT = 2
 
@@ -476,10 +477,10 @@ class SlayTheSpire2World(World):
             # New logic counts Elite and Boss Gold only with Gold Sanity, for shop choices and each
             # act's shop gold; legacy boss gates still need it.
             classification = ItemClassification.useful
-        elif (self.effective_logic == 'new' and name.endswith(' Combat Gold')
+        elif (self.effective_logic == 'new' and name.endswith((' Combat Gold', ' Chest Gold'))
               and self.options.gold_sanity and self.options.shop_sanity):
-            # Each act's shop gold counts Combat Gold too. Many small items can meet it, so none
-            # needs balancing or a priority location.
+            # Each act's shop gold counts Combat and Chest Gold too. Many small items can meet it, so
+            # none needs balancing or a priority location.
             classification = ItemClassification.progression_deprioritized_skip_balancing
         return SlayTheSpire2Item(data, name, classification, item_id, self.player)
 
@@ -605,6 +606,8 @@ class SlayTheSpire2World(World):
                     if self.options.gold_sanity.value != 0:
                         if 'Combat Gold' in name:
                             amount = COMBAT_GOLD_ITEM_COUNT
+                        elif 'Chest Gold' in name:
+                            amount = CHEST_GOLD_ITEM_COUNT
                         elif 'Elite Gold' in name:
                             amount = ELITE_GOLD_ITEM_COUNT
                         elif 'Boss Gold' in name:

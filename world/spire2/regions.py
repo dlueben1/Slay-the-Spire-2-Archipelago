@@ -42,6 +42,11 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     def elite_gold(region: str) -> List[str]:
         return [f"Elite Gold {number}" for number, name in elite_gold_regions.items() if name == region]
 
+    def chest_gold(region: str) -> List[str]:
+        """Chest Gold N is act N's chest, the same chest as Chest Relic N."""
+        return [f"Chest Gold {number}" for number in range(1, 4)
+                if relic_locations[f"Chest Relic {number}"] == region]
+
     def elite_track_entrances(act: int) -> List[str]:
         """Elite track regions entered from an act's Mid region: its chest and its first elite."""
         if not is_new_logic:
@@ -55,7 +60,8 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
             return
         if act > 1:
             chest = f"Act {act} Chest"
-            multiworld.regions.append(world.create_region(player, prefix, chest, config, relics(chest)))
+            multiworld.regions.append(world.create_region(player, prefix, chest, config,
+                                                          [*relics(chest), *chest_gold(chest)]))
         elites = ELITES_PER_ACT[act - 1]
         for number in range(1, elites + 1):
             elite = f"Act {act} Elite {number}"
@@ -114,6 +120,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
                                                   [
                                                       *relics('Mid Act 1'),
                                                       *elite_gold('Mid Act 1'),
+                                                      *chest_gold('Mid Act 1'),
                                                       "Potion Drop 2",
                                                       *first_campfire(1, "Mid"),
                                                       "Act 1 Campfire 2",
@@ -158,6 +165,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
                                                   [
                                                       *relics('Mid Act 2'),
                                                       *elite_gold('Mid Act 2'),
+                                                      *chest_gold('Mid Act 2'),
                                                       "Potion Drop 5",
                                                       *first_campfire(2, "Mid"),
                                                       "Act 2 Campfire 2",
@@ -203,6 +211,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
                                                   [
                                                       *relics('Mid Act 3'),
                                                       *elite_gold('Mid Act 3'),
+                                                      *chest_gold('Mid Act 3'),
                                                       "Potion Drop 8",
                                                       *first_campfire(3, "Mid"),
                                                       "Act 3 Campfire 2",
