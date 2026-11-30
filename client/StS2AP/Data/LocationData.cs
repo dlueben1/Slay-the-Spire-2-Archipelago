@@ -133,8 +133,8 @@ namespace StS2AP.Data
         internal static long GetBossGoldLocation(Player player, int act) =>
             GetNumberedLocation(player, FirstBossGoldBaseId, act, ArchipelagoProgress._maxBossGoldRewards);
 
-        internal static long GetChestGoldLocation(Player player, int act) =>
-            GetNumberedLocation(player, FirstChestGoldBaseId, act, ArchipelagoProgress._maxChestGoldRewards);
+        internal static long GetChestGoldLocation(Player player, int rewardNumber) =>
+            GetNumberedLocation(player, FirstChestGoldBaseId, rewardNumber, ArchipelagoProgress._maxChestGoldRewards);
 
         internal static long GetEliteGoldLocation(Player player, int rewardNumber) =>
             GetNumberedLocation(player, FirstEliteGoldBaseId, rewardNumber, ArchipelagoProgress._maxEliteGoldRewards);

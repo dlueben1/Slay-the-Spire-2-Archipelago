@@ -2,7 +2,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
-using MegaCrit.Sts2.Core.Rooms;
 #if STS2_AT_LEAST_0_113_0
 using MegaCrit.Sts2.Core.Runs;
 #endif
@@ -12,15 +11,16 @@ using StS2AP.Extensions;
 namespace StS2AP.Patches;
 
 /// <summary>
-/// With GoldSanity, an act's first treasure chest sends that act's Chest Gold check instead of
-/// giving its 42-52 gold. Everything else the chest pays still happens, such as a Spoils Map's
-/// gold.
+/// With GoldSanity, each of a run's first three chests with treasure sends a Chest Gold check
+/// instead of giving its 42-52 gold, in order like Chest Relic: Chest Gold N is the Nth chest.
+/// Later chests keep their gold. Everything else a chest pays still happens, such as a Spoils
+/// Map's gold.
 /// </summary>
 public static class Patches_ChestGold
 {
     /// <summary>
-    /// Every replica runs this for every player who opens a chest, so the decision uses only
-    /// replicated settings and run state: each copy of the run skips the same gold.
+    /// Every replica runs this for every player who opens a chest and advances that player's
+    /// replicated Chest Gold count, so each copy of the run skips the same gold.
     /// </summary>
     [HarmonyPatch(typeof(OneOffSynchronizer), nameof(OneOffSynchronizer.DoTreasureRoomRewards))]
     private static class ReplaceChestGold
@@ -34,40 +34,33 @@ public static class Patches_ChestGold
                 // Slots before CompatFlag 4 have no Chest Gold checks and keep the chest's gold.
                 || !settings.HasCompat4Locations()
                 // An empty chest, such as one under Silver Crucible, pays nothing in vanilla either.
-                || !Hook.ShouldGenerateTreasure(player.RunState, player)
-                || !IsFirstChestOfAct(player))
+                || !Hook.ShouldGenerateTreasure(player.RunState, player))
             {
                 return true;
             }
 
-            __result = OpenChestWithoutGold(__instance, player);
-            return false;
-        }
+            int rewardNumber = MultiplayerLocationChecks.IncrementChestGoldRewards(player);
+            MultiplayerLocationChecks.PublishLocalProgress(player);
+            if (rewardNumber > ArchipelagoProgress._maxChestGoldRewards)
+                return true;
 
-        /// <summary>
-        /// Whether the chest being opened is in the act's first treasure room. A ? room can turn
-        /// into a second chest in an act; that chest keeps its gold, because the act has only one
-        /// Chest Gold check. The map history is shared run state, so every replica agrees.
-        /// </summary>
-        private static bool IsFirstChestOfAct(Player player)
-        {
-            var history = player.RunState.MapPointHistory;
-            int act = player.RunState.CurrentActIndex;
-            return act >= history.Count
-                || history[act].Count(entry => entry.HasRoomOfType(RoomType.Treasure)) <= 1;
+            __result = OpenChestWithoutGold(__instance, player, rewardNumber);
+            return false;
         }
 
         /// <summary>
         /// The native chest reward minus its gold. Returns the gold the chest still paid, which
         /// the treasure room shows as falling coins.
         /// </summary>
-        private static async Task<int> OpenChestWithoutGold(OneOffSynchronizer synchronizer, Player player)
+        private static async Task<int> OpenChestWithoutGold(
+            OneOffSynchronizer synchronizer,
+            Player player,
+            int rewardNumber)
         {
-            int act = player.RunState.CurrentActIndex + 1;
             MultiplayerLocationChecks.QueueCheck(
                 player,
-                $"{player.APName()} Chest Gold {act}",
-                LocationData.GetChestGoldLocation(player, act)
+                $"{player.APName()} Chest Gold {rewardNumber}",
+                LocationData.GetChestGoldLocation(player, rewardNumber)
             );
 
 #if STS2_AT_LEAST_0_113_0

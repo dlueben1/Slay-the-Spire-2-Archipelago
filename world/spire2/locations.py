@@ -65,7 +65,7 @@ def create_location_data() -> typing.List[LocationData]:
             [LocationData(f"Shop Slot {j}", j + 36, LocationType.Shop) for j in range(1, 17)] +
             [LocationData(f"Combat Gold {j}", j + 53, LocationType.Gold) for j in range(1, 21)] +
             [LocationData(f"Elite Gold {j}", j + 153, LocationType.Gold) for j in range(1, 8)] +
-            # Chest Gold N is act N's treasure chest.
+            # Chest Gold N is the run's Nth treasure chest, like Chest Relic N.
             [LocationData(f"Chest Gold {j}", j + 170, LocationType.Gold) for j in range(1, 4)] +
             [LocationData(f"Potion Drop {j}", j + 78, LocationType.Potion) for j in range(1, 10)] +
             [LocationData('Press Start', 88, LocationType.Start),

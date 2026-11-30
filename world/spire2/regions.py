@@ -43,7 +43,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
         return [f"Elite Gold {number}" for number, name in elite_gold_regions.items() if name == region]
 
     def chest_gold(region: str) -> List[str]:
-        """Chest Gold N is act N's chest, the same chest as Chest Relic N."""
+        """Chest Gold N is the run's Nth chest, the same chest as Chest Relic N."""
         return [f"Chest Gold {number}" for number in range(1, 4)
                 if relic_locations[f"Chest Relic {number}"] == region]
 

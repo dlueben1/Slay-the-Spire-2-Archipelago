@@ -42,6 +42,8 @@ public sealed class ApRunProgressState
     public int GoldRewardsAttempted { get; set; }
     [JsonPropertyName("elite_gold_rewards_attempted")]
     public int EliteGoldRewardsAttempted { get; set; }
+    [JsonPropertyName("chest_gold_rewards_attempted")]
+    public int ChestGoldRewardsAttempted { get; set; }
     [JsonPropertyName("potion_rewards_attempted")]
     public int PotionRewardsAttempted { get; set; }
     [JsonPropertyName("boss_rewards_distributed")]

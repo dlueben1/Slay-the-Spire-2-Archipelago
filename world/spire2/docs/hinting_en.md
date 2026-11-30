@@ -63,7 +63,7 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 | `Ancient Act 1`, `2`, `3` | Reaching the Ancient at the start of that act. Act 1 is Neow. | Act 1 with **Neow Sanity**; Acts 2 and 3 always |
 | `Combat Gold 1`–`20` | The gold reward from your Nth non-boss combat of the run, hallway fights and elites alike. Gold an enemy stole and you got back doesn't count. | **Gold Sanity** |
 | `Elite Gold 1`–`7` | A bonus check from your Nth elite in the run, on top of the Combat Gold check for its gold. | **Gold Sanity** |
-| `Chest Gold 1`, `2`, `3` | Opening the first treasure chest in that act. The chest gives this check instead of its gold; a Spoils Map still pays. | **Gold Sanity** |
+| `Chest Gold 1`, `2`, `3` | Opening your Nth treasure chest in the run, the same chest as `Chest Relic N`. The chest gives this check instead of its gold; later chests keep their gold, and a Spoils Map still pays. | **Gold Sanity** |
 | `Boss Gold 1`, `2` | The gold from the Act 1 and Act 2 bosses. | **Gold Sanity** |
 | `Potion Drop 1`–`9` | Your Nth potion dropped as a combat reward in the run. | **Potion Sanity** |
 | `Act 1 Campfire 1`, `2` (and Acts 2, 3) | An extra option at a campfire. Picking it uses that campfire visit, like resting or smithing. Every campfire offers the unchecked ones for its act and earlier acts, so you can still do Act 1's in Act 3. | **Campfire Sanity** |

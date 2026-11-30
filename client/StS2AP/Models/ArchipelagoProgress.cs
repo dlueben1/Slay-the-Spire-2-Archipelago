@@ -67,8 +67,8 @@ namespace StS2AP.Models
         public const int _maxEliteGoldRewards = 7;
 
         /// <summary>
-        /// Chest Gold locations, one for each act's treasure chest. GoldSanity sends one instead
-        /// of the chest's gold. Matches the APWorld's 3 locations per character.
+        /// Chest Gold locations: each of a run's first three chests with treasure sends one instead
+        /// of its gold. Matches the APWorld's 3 locations per character.
         /// </summary>
         public const int _maxChestGoldRewards = 3;
 
@@ -156,6 +156,12 @@ namespace StS2AP.Models
         /// It's only used if the player has GoldSanity on.
         /// </summary>
         public int EliteGoldRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Chests with treasure opened this run while GoldSanity is on, including those past the
+        /// Chest Gold locations, which keep their gold. Chest Gold N is the run's Nth chest.
+        /// </summary>
+        public int ChestGoldRewardsAttempted { get; set; } = 0;
 
         /// <summary>
         /// Keeps track of the number of times the game has tried to provide a Potion Reward.
@@ -427,6 +433,7 @@ namespace StS2AP.Models
             RelicRewardsAvailableAnytimeForRun = RelicRewardUtility.EffectiveAvailableAnytime;
             GoldRewardsAttempted = 0;
             EliteGoldRewardsAttempted = 0;
+            ChestGoldRewardsAttempted = 0;
             PotionRewardsAttempted = 0;
             MultiplayerBossCompensatedActs.Clear();
             CheckedCampfireLocationIds.Clear();
@@ -742,6 +749,7 @@ namespace StS2AP.Models
                 RelicReceiptIndexesByCharacter = GetRelicReceiptIndexSnapshot(),
                 GoldRewardsAttempted = GoldRewardsAttempted,
                 EliteGoldRewardsAttempted = EliteGoldRewardsAttempted,
+                ChestGoldRewardsAttempted = ChestGoldRewardsAttempted,
                 PotionRewardsAttempted = PotionRewardsAttempted,
                 BossRewardsDistributed = BossRewardsDistributed,
                 MultiplayerBossCompensatedActs = new HashSet<int>(
@@ -858,6 +866,7 @@ namespace StS2AP.Models
                 RelicRewardsAvailableAnytimeForRun = saveData.RelicRewardsAvailableAnytimeForRun,
                 GoldRewardsAttempted = saveData.GoldRewardsAttempted,
                 EliteGoldRewardsAttempted = saveData.EliteGoldRewardsAttempted,
+                ChestGoldRewardsAttempted = saveData.ChestGoldRewardsAttempted,
                 PotionRewardsAttempted = saveData.PotionRewardsAttempted,
                 BossRewardsDistributed = saveData.BossRewardsDistributed,
                 MultiplayerBossCompensatedActs = new HashSet<int>(

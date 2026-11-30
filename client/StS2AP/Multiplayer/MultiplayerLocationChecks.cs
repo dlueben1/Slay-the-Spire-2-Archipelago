@@ -76,6 +76,9 @@ public static class MultiplayerLocationChecks
     public static int IncrementEliteGoldRewards(Player player) =>
         IncrementCounter(player, Counter.EliteGold);
 
+    public static int IncrementChestGoldRewards(Player player) =>
+        IncrementCounter(player, Counter.ChestGold);
+
     public static int IncrementPotionRewards(Player player) =>
         IncrementCounter(player, Counter.Potion);
 
@@ -119,6 +122,7 @@ public static class MultiplayerLocationChecks
                 Counter.RareCard => ++ArchipelagoClient.Progress.RareCardRewardsAttempted,
                 Counter.Gold => ++ArchipelagoClient.Progress.GoldRewardsAttempted,
                 Counter.EliteGold => ++ArchipelagoClient.Progress.EliteGoldRewardsAttempted,
+                Counter.ChestGold => ++ArchipelagoClient.Progress.ChestGoldRewardsAttempted,
                 Counter.Potion => ++ArchipelagoClient.Progress.PotionRewardsAttempted,
                 _ => throw new ArgumentOutOfRangeException(nameof(counter)),
             };
@@ -134,6 +138,7 @@ public static class MultiplayerLocationChecks
             Counter.RareCard => construction.IncrementRareCardRewards(),
             Counter.Gold => construction.IncrementGoldRewards(),
             Counter.EliteGold => construction.IncrementEliteGoldRewards(),
+            Counter.ChestGold => construction.IncrementChestGoldRewards(),
             Counter.Potion => construction.IncrementPotionRewards(),
             _ => throw new ArgumentOutOfRangeException(nameof(counter)),
         };
@@ -153,6 +158,9 @@ public static class MultiplayerLocationChecks
                     break;
                 case Counter.EliteGold:
                     ArchipelagoClient.Progress.EliteGoldRewardsAttempted = result;
+                    break;
+                case Counter.ChestGold:
+                    ArchipelagoClient.Progress.ChestGoldRewardsAttempted = result;
                     break;
                 case Counter.Potion:
                     ArchipelagoClient.Progress.PotionRewardsAttempted = result;
@@ -281,6 +289,7 @@ public static class MultiplayerLocationChecks
         RareCard,
         Gold,
         EliteGold,
+        ChestGold,
         Potion,
     }
 }
