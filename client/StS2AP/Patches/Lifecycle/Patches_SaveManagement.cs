@@ -109,9 +109,6 @@ namespace StS2AP.Patches
                     reason = "the Archipelago slot settings are unavailable";
                     return false;
                 }
-                int maxSaveAct = ArchipelagoClient.Progress.MaxProgressiveAncientLevel(
-                    GameUtility.CurrentConfig?.CharOffset ?? -1
-                );
                 int currentAct = (GameUtility.CurrentPlayer?.RunState.CurrentActIndex ?? 0) + 1;
                 MapPoint? currentMapPoint = RunManager
                     .Instance.DebugOnlyGetState()
@@ -131,26 +128,10 @@ namespace StS2AP.Patches
                     && currentMapPoint?.PointType == MapPointType.Ancient;
                 kind = isBossAutosave ? "boss" : isTreasureAutosave ? "treasure"
                     : isCampfireAutosave ? "campfire" : isAncientAutosave ? "ancient" : string.Empty;
-                AncientRelicLocation ancientRelicLocation = AncientSettingsUtility.Current.Location;
-                bool usesProgressiveAncients =
-                    settings.APWorldVersion > Constants.VERSION_0_5_3;
-                bool ancientIsLocked =
-                    usesProgressiveAncients
-                    && ancientRelicLocation == AncientRelicLocation.StartOfAct
-                    && currentAct > 1
-                    && maxSaveAct < currentAct;
-
-                LogUtility.Debug(
-                    $"Max Act: {maxSaveAct} Current Act: {currentAct} "
-                        + $"AncientRelicLocation: {ancientRelicLocation}"
-                );
-
                 if (!RunManager.Instance.ShouldSave)
                     reason = "the run is not currently saveable";
                 else if (kind.Length == 0)
                     reason = "this room is not an AP checkpoint";
-                else if (ancientIsLocked)
-                    reason = "the progressive Ancient checkpoint is locked";
                 else
                     reason = string.Empty;
                 return reason.Length == 0;

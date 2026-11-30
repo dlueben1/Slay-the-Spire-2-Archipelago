@@ -18,11 +18,10 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
 {
     private const float CheckpointHeight = 128f;
 
-    /// <summary>One checkpoint position: what is saved there, if anything, and whether it may load.</summary>
+    /// <summary>One checkpoint position: what is saved there, if anything.</summary>
     internal sealed record CheckpointChoice(
         string Key,
         SingleplayerCheckpointBank.Snapshot? Snapshot,
-        bool Allowed,
         ApSaveSummary? Summary);
 
     /// <summary>The character's checkpoint bank as the picker shows it, or why it could not be read.</summary>
@@ -64,8 +63,7 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
             var choices = SingleplayerCheckpointBank.Milestones.Select(key =>
             {
                 saved.Checkpoints.TryGetValue(key, out var snapshot);
-                bool allowed = ApSingleplayerSaves.CanLoad(key, character, snapshot?.StartOfAct ?? false);
-                return new CheckpointChoice(key, snapshot, allowed, snapshot == null ? null : ReadSummary(bank, bankKey, key));
+                return new CheckpointChoice(key, snapshot, snapshot == null ? null : ReadSummary(bank, bankKey, key));
             }).ToList();
             return new CheckpointList(bankKey, choices, null);
         }
@@ -224,9 +222,8 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
         names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         names.AddChild(Label(Title(choice.Key), 19, snapshot == null ? TextMuted : Text, bold: true));
         string detail = snapshot == null ? "Not reached yet"
-            : !choice.Allowed ? "Locked: Start of Act Ancient progression"
             : $"Floor {snapshot.Floor} · saved {FormatSaved(snapshot.SavedAt)}";
-        names.AddChild(Label(detail, 13, !choice.Allowed && snapshot != null ? DeathText : TextFaint));
+        names.AddChild(Label(detail, 13, TextFaint));
         top.AddChild(names);
         content.AddChild(top);
 
@@ -243,12 +240,11 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
             content.AddChild(stats);
         }
 
-        var card = CreateCard(content, CheckpointHeight, choice.Allowed ? Progression : PanelBorder);
-        card.Disabled = snapshot == null || !choice.Allowed;
+        var card = CreateCard(content, CheckpointHeight, Progression);
+        card.Disabled = snapshot == null;
         if (card.Disabled)
             card.FocusMode = FocusModeEnum.None;
-        card.TooltipText = !choice.Allowed ? "Start of Act Ancient progression is locked."
-            : snapshot != null ? $"Saved {snapshot.SavedAt.ToLocalTime():g}" : "No checkpoint recorded.";
+        card.TooltipText = snapshot != null ? $"Saved {snapshot.SavedAt.ToLocalTime():g}" : "No checkpoint recorded.";
         card.Pressed += () => { if (!_loading && _list.BankKey != null) _ = Load(_list.BankKey, choice.Key); };
         return card;
     }
