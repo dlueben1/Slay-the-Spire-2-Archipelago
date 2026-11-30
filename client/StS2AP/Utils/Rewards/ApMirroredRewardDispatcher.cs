@@ -996,7 +996,7 @@ public static partial class ApMirroredRewardDispatcher
                 ApGrantDispatcher.CommitGoldClaim(claim);
 
             // The single gain above already fired "after gaining gold" once. Fire it again for each
-            // further Combat, Elite or Boss Gold item, so Dragon Fruit counts them separately.
+            // further Combat, Elite, Chest or Boss Gold item, so Dragon Fruit counts them separately.
             // Every replica selects this reward from the same published menu, so all of them do
             // this. Nothing more fires when no gold arrived, for example with Ectoplasm.
             if (applied && Player.Gold > goldBefore)

@@ -420,7 +420,7 @@ class ShopPotionEventWeight(ShopCardWeight):
     default = ShopCardWeight.option_low
 
 class GoldSanity(Toggle):
-    """Whether to replace combat, elite, and boss gold rewards with AP locations. Adds 22 locations per character.
+    """Whether to replace combat, elite, boss, and chest gold rewards with AP locations. Adds 32 locations per character.
     """
     display_name = "Gold Sanity"
     default = 1

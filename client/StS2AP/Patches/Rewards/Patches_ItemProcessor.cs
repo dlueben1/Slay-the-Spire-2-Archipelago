@@ -260,6 +260,7 @@ namespace StS2AP.Patches
                 case APItem.CombatGold:
                 case APItem.EliteGold:
                 case APItem.BossGold:
+                case APItem.ChestGold:
                 {
                     // Get the IDs for storing the item
                     var charOffset = item.GetAPCharacterNumber();

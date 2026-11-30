@@ -283,7 +283,7 @@ public static class MultiplayerSupport
         {
             APItem.Unlock => MultiplayerFeature.CharacterUnlocks,
             APItem.OneGold or APItem.FiveGold or APItem.CombatGold or APItem.EliteGold
-                or APItem.BossGold => MultiplayerFeature.GoldRewards,
+                or APItem.BossGold or APItem.ChestGold => MultiplayerFeature.GoldRewards,
             APItem.CardReward or APItem.RareCardReward => MultiplayerFeature.CardRewards,
             APItem.Relic => MultiplayerFeature.RelicRewards,
             APItem.Potion => MultiplayerFeature.PotionRewards,
@@ -959,6 +959,7 @@ public static class MultiplayerSupport
                 ? local.DeathLinkPercentDamage
                 : source.DeathLinkDamagePercent,
             APWorldVersion = source.APWorldVersion,
+            CompatFlag = source.CompatFlag,
         };
 
         foreach ((string key, CharacterConfig config) in source.Characters)

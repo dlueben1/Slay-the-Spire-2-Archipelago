@@ -160,6 +160,7 @@ namespace StS2AP.Utils
                 case APItem.BossGold:
                 case APItem.CombatGold:
                 case APItem.EliteGold:
+                case APItem.ChestGold:
                     return @"[img]res://images/packed/sprite_fonts/gold_icon.png[/img]";
                 case APItem.CardReward:
                 case APItem.RareCardReward:
