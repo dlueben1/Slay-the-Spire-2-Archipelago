@@ -51,6 +51,7 @@ class PowerItems(NamedTuple):
     ancient: str
     shop_slots: tuple[str, ...]  # in SHOP_SLOT_VALUES order
     elite_gold: str
+    chest_gold: str
     boss_gold: str
 
     @classmethod
@@ -59,7 +60,7 @@ class PowerItems(NamedTuple):
                    "Relic", "Progressive Rest", "Progressive Smith", "Progressive Shop Remove", "Progressive Ancient")
         return cls(*(f"{char} {item}" for item in singles),
                    tuple(f"{char} {item}" for item, _ in SHOP_SLOT_VALUES),
-                   f"{char} Elite Gold", f"{char} Boss Gold")
+                   f"{char} Elite Gold", f"{char} Chest Gold", f"{char} Boss Gold")
 
 
 def sight_bonus_power(options: 'Spire2Options', act: int) -> tuple[tuple[str, float], ...]:
@@ -332,7 +333,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
                     if ledger is not None:
                         ledger.adjustments["Missing shop choices"] = ledger.shop["Missing shop choices"] = missing
                 if self.gold_sanity:
-                    gold = gold_sanity_run_gold(self.act, held[items.elite_gold], held[items.boss_gold])
+                    gold = gold_sanity_run_gold(held[items.elite_gold], held[items.chest_gold],
+                                                held[items.boss_gold])
                     needed = normal_run_gold(self.act)
                     if gold < needed:
                         offered = FULL_SHOP_PAGE_VALUE - missing_choices

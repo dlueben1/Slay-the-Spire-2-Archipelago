@@ -355,12 +355,11 @@ SHOP_GOLD_BY_COST_MODE = (
 
 # A shop turns gold into power. With Gold Sanity, whose checks replace vanilla fight gold, shop
 # choices count only as far as a run's gold reaches a normal run's by that act's Late region,
-# walking around elites. A run counts its starting gold, Elite and Boss Gold, every Combat Gold,
-# and one Chest Gold per act: Combat Gold is small and plentiful, and counting it or Chest Gold
-# would make 19 more items per character progression in worlds without Shop Sanity. Chest Gold
-# stands in for the chest gold that Gold Sanity takes out of each act's chest.
+# walking around elites. A run counts its starting gold, the Elite, Chest and Boss Gold it holds,
+# and every Combat Gold: Combat Gold is small and plentiful, and counting it would make 16 more
+# items per character progression in worlds without Shop Sanity.
 COMBAT_GOLD_ITEMS = 16  # in a Gold Sanity item pool
-CHEST_GOLD_ITEMS = 3    # one per act's chest
+CHEST_GOLD_ITEMS = 3    # one per Chest Gold location
 
 
 def normal_run_gold(act: int) -> int:
@@ -369,8 +368,7 @@ def normal_run_gold(act: int) -> int:
     return STARTING_GOLD + COMBAT_GOLD * fights + CHEST_GOLD * act + BOSS_GOLD * (act - 1)
 
 
-def gold_sanity_run_gold(act: int, elite_gold_items: int, boss_gold_items: int) -> int:
-    """Gold a Gold Sanity run has for an act's shops, with every Combat Gold and each act's Chest
-    Gold assumed held."""
-    return (STARTING_GOLD + CHEST_GOLD_ITEM * act + COMBAT_GOLD * COMBAT_GOLD_ITEMS
-            + ELITE_GOLD * elite_gold_items + BOSS_GOLD * boss_gold_items)
+def gold_sanity_run_gold(elite_gold_items: int, chest_gold_items: int, boss_gold_items: int) -> int:
+    """Gold a Gold Sanity run has for its shops, with every Combat Gold assumed held."""
+    return (STARTING_GOLD + COMBAT_GOLD * COMBAT_GOLD_ITEMS + ELITE_GOLD * elite_gold_items
+            + CHEST_GOLD_ITEM * chest_gold_items + BOSS_GOLD * boss_gold_items)
