@@ -147,7 +147,7 @@ namespace StS2AP.Patches
                 // outgoing location replacement, so send the final Act 3 check without touching
                 // the relic reward counters or BankedRelicRewards.
                 // Older slots number all relics together, so their last check is Relic 10.
-                if (LocationData.UsesLegacyLocations(player))
+                if (!settings.HasCompat4Locations())
                 {
                     MultiplayerLocationChecks.QueueCheck(
                         player,
