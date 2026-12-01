@@ -30,6 +30,41 @@ public static class Patches_NoScriptedRuns
     }
 
     /// <summary>
+    /// In singleplayer, a run always gets an alternative act (Underdocks) until the profile has
+    /// finished a run that reached it. AP unlocks Underdocks, so a new profile got it as Act 1 in
+    /// every run. Treating every act as a default one makes Act 1 a random pick.
+    /// </summary>
+    [HarmonyPatch(typeof(ActModel), nameof(ActModel.GetRandomList))]
+    private static class NoForcedNewAct
+    {
+        private static readonly MethodInfo IsDefaultGetter =
+            AccessTools.PropertyGetter(typeof(ActModel), nameof(ActModel.IsDefault));
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            int replaced = 0;
+            foreach (CodeInstruction instruction in instructions)
+            {
+                if (instruction.Calls(IsDefaultGetter))
+                {
+                    replaced++;
+                    yield return new CodeInstruction(OpCodes.Call,
+                        AccessTools.Method(typeof(NoForcedNewAct), nameof(TreatAsDefault)))
+                        .MoveLabelsFrom(instruction);
+                    continue;
+                }
+                yield return instruction;
+            }
+
+            if (replaced == 0)
+                LogUtility.Warn("Found no new-act check in ActModel.GetRandomList.");
+        }
+
+        // Takes the act the original call would have read.
+        private static bool TreatAsDefault(ActModel _) => true;
+    }
+
+    /// <summary>
     /// On the profile's first run, the first two unknown rooms are events and the third is a fight.
     /// </summary>
     [HarmonyPatch(typeof(UnknownMapPointOdds), nameof(UnknownMapPointOdds.Roll))]
