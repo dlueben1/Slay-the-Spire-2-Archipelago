@@ -653,9 +653,14 @@ namespace StS2AP
                 TaskCreationOptions.RunContinuationsAsynchronously);
             var loginAnswered = new TaskCompletionSource<LoginResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            // Games whose data package the SDK asked for, counted from the socket's send thread.
+            // OnPacket runs on the socket's receive thread and OnPacketsSent on its send thread.
+            // Each updates the counts below and then checks the other's, so both do it under
+            // this lock; otherwise each could miss the other's update and neither would end
+            // the download.
+            var downloadCountLock = new object();
+            // Games whose data package the SDK asked for.
             int gamesRequested = 0;
-            // Written only by OnPacket, which the SDK calls from one thread; also read when sending.
+            // Games whose data package has arrived.
             int gamesReceived = 0;
             // Set once the end marker has been written. The SDK queues its requests before the
             // marker, so from then on gamesRequested is final.
@@ -671,11 +676,11 @@ namespace StS2AP
                 RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress(status));
             // Every game the SDK asked for has arrived, so the download is over even if the
             // marker's reply never comes. Called from both the receive and the send thread, as
-            // the marker's send can be reported after the last reply has arrived.
+            // the marker's send can be reported after the last reply has arrived. Call it with
+            // downloadCountLock held.
             void EndDownloadIfAllReceived()
             {
-                if (Volatile.Read(ref markerSent)
-                    && Volatile.Read(ref gamesReceived) >= Volatile.Read(ref gamesRequested))
+                if (markerSent && gamesReceived >= gamesRequested)
                     downloadEnded.TrySetResult(null);
             }
             void OnPacket(ArchipelagoPacketBase packet)
@@ -701,14 +706,19 @@ namespace StS2AP
                         // the download has ended; don't let them replace "Logging in...".
                         if (downloadEnded.Task.IsCompleted)
                             break;
-                        Volatile.Write(ref gamesReceived, gamesReceived + games.Count);
-                        EndDownloadIfAllReceived();
+                        int received, requested;
+                        lock (downloadCountLock)
+                        {
+                            gamesReceived += games.Count;
+                            EndDownloadIfAllReceived();
+                            received = gamesReceived;
+                            // The SDK's sends are reported after they are written, so a reply
+                            // can arrive first; never show more received than requested.
+                            requested = Math.Max(gamesRequested, gamesReceived);
+                        }
                         if (downloadEnded.Task.IsCompleted)
                             break;
-                        // The SDK's sends are reported after they are written, so a reply can
-                        // arrive first; never show more received than requested.
-                        int requested = Math.Max(Volatile.Read(ref gamesRequested), gamesReceived);
-                        ShowProgress($"Downloading game data ({gamesReceived} of {requested})...");
+                        ShowProgress($"Downloading game data ({received} of {requested})...");
                         break;
                     case ConnectedPacket or ConnectionRefusedPacket:
                         loginAnswered.TrySetResult(LoginResult.FromPacket(packet));
@@ -717,16 +727,19 @@ namespace StS2AP
             }
             void OnPacketsSent(ArchipelagoPacketBase[] packets)
             {
-                foreach (var packet in packets)
+                lock (downloadCountLock)
                 {
-                    if (packet is not GetDataPackagePacket { Games: { } games })
-                        continue;
-                    // Our own end marker is not a game the SDK downloads.
-                    Interlocked.Add(ref gamesRequested, games.Count(game => game != EndOfDownloadMarker));
-                    if (games.Contains(EndOfDownloadMarker))
-                        Volatile.Write(ref markerSent, true);
+                    foreach (var packet in packets)
+                    {
+                        if (packet is not GetDataPackagePacket { Games: { } games })
+                            continue;
+                        // Our own end marker is not a game the SDK downloads.
+                        gamesRequested += games.Count(game => game != EndOfDownloadMarker);
+                        if (games.Contains(EndOfDownloadMarker))
+                            markerSent = true;
+                    }
+                    EndDownloadIfAllReceived();
                 }
-                EndDownloadIfAllReceived();
             }
             void OnClosed(string reason) => Fail("The Archipelago connection closed during login.");
             // A failed read may report only this error, but a bad packet leaves the socket usable.
