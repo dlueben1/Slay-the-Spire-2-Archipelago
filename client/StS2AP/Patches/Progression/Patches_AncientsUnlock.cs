@@ -2,6 +2,7 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Unlocks;
 
 namespace StS2AP.Patches
 {
@@ -79,6 +80,24 @@ namespace StS2AP.Patches
                 ))
                 return;
             __result = __instance.AllAncients;
+        }
+    }
+
+    /// <summary>
+    /// The Ancients any later act can draw from. The game leaves out Darv until the profile
+    /// reveals the Darv epoch, which AP blocks.
+    /// </summary>
+    [HarmonyPatch(typeof(UnlockState), nameof(UnlockState.SharedAncients), MethodType.Getter)]
+    public static class Patches_AncientsUnlock_Shared
+    {
+        [HarmonyPostfix]
+        static void UnlockAllSharedAncients(ref IEnumerable<AncientEventModel> __result)
+        {
+            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
+                    MultiplayerFeature.Ancients
+                ))
+                return;
+            __result = ModelDb.AllSharedAncients;
         }
     }
 
