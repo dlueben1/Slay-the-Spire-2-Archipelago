@@ -436,7 +436,8 @@ public static class ArchipelagoRewardUI
             priority: useLargePresentation
                 ? NotificationUtility.NotificationPriority.High
                 : NotificationUtility.NotificationPriority.Normal,
-            includeInDevConsole: includeInDevConsole
+            includeInDevConsole: includeInDevConsole,
+            staleAfter: NotificationUtility.ActionResponseStaleAfter
         );
     }
 

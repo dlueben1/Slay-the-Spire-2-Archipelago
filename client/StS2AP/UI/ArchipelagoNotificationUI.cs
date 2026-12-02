@@ -3,25 +3,35 @@ using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Nodes.Debug;
 using StS2AP.Utils;
 using STS2RitsuLib;
-using static StS2AP.Utils.NotificationUtility;
 
 namespace StS2AP.UI
 {
     /// <summary>
     /// Static class that creates and manages the Archipelago notification UI.
-    /// Displays notifications in the upper left corner with a speaker icon and speech bubble.
+    /// Displays a stack of notifications in the upper left corner beside a speaker icon.
     /// </summary>
     public static class ArchipelagoNotificationUI
     {
         private static Control? _rootPanel;
         private static CanvasLayer? _canvasLayer;
         private static HBoxContainer? _notificationContainer;
-        private static PanelContainer? _bubblePanel;
-        private static MegaRichTextLabel? _messageLabel;
+        private static Control? _speakerContainer;
+        private static Control? _dialogueTail;
         private static TextureRect? _speakerIcon;
-        private static System.Threading.Timer? _displayTimer;
-        private static Tween? _fadeTween;
         private static SceneTree? _sceneTree;
+        private static readonly List<ToastSlot> _slots = new();
+
+        /// <summary>
+        /// A reusable bubble. These are built once because every MegaRichTextLabel that enters
+        /// the tree logs a theme-font complaint, and a long session would otherwise add hundreds.
+        /// </summary>
+        private sealed class ToastSlot(PanelContainer panel, MegaRichTextLabel label)
+        {
+            public PanelContainer Panel { get; } = panel;
+            public MegaRichTextLabel Label { get; } = label;
+            public long? ToastId { get; set; }
+            public string Text { get; set; } = "";
+        }
 
         // UI Constants
         private const float IconSize = 64f;
@@ -31,6 +41,8 @@ namespace StS2AP.UI
         private const int FontSize = 24;
         private const float TailWidth = 16f;
         private const float BubbleWidth = 480f;
+        private const float BubbleGap = 6f;
+        private const float SlideSpeed = 14f;
         private const int MaxDevConsoleParagraphs = 1000;
 
         /// <summary>
@@ -102,27 +114,16 @@ namespace StS2AP.UI
         {
             StopProcessing();
 
-            if (_fadeTween != null)
-            {
-                _fadeTween.Kill();
-                _fadeTween = null;
-            }
-
-            if (_displayTimer != null)
-            {
-                _displayTimer.Dispose();
-                _displayTimer = null;
-            }
-
             if (_canvasLayer != null && IsInstanceValid(_canvasLayer))
             {
                 _canvasLayer.QueueFree();
                 _canvasLayer = null;
                 _rootPanel = null;
                 _notificationContainer = null;
-                _bubblePanel = null;
-                _messageLabel = null;
+                _speakerContainer = null;
+                _dialogueTail = null;
                 _speakerIcon = null;
+                _slots.Clear();
             }
         }
 
@@ -202,78 +203,74 @@ namespace StS2AP.UI
         #endregion
 
         /// <summary>
-        /// Shows the notification UI by dequeuing the next message and displaying it with a fade-in animation
-        /// </summary>
-        public static void ShowMessage(ArchipelagoNotification notification)
-        {
-            Control? rootPanel = _rootPanel;
-            if (rootPanel == null || !IsInstanceValid(rootPanel))
-            {
-                LogUtility.Warn("Cannot show an Archipelago notification before its UI is available");
-                return;
-            }
-
-            // Set the message text
-            SetMessage(notification.Message);
-
-            // Cancel any existing fade tween
-            if (_fadeTween != null)
-            {
-                _fadeTween.Kill();
-            }
-
-            // Fade in
-            rootPanel.Modulate = new Color(1, 1, 1, 0); // Start transparent
-            rootPanel.Visible = true;
-            _fadeTween = rootPanel.CreateTween();
-            _fadeTween.TweenProperty(rootPanel, "modulate", new Color(1, 1, 1, 1), 0.3);
-
-            ResetTimer(notification.DisplayDuration);
-        }
-
-        public static void ResetTimer(double timeout)
-        {
-            // Dispose of previous timer if it exists
-            _displayTimer?.Dispose();
-
-            // Create a one-time timer to display the message for the specified duration
-            _displayTimer = new System.Threading.Timer(
-                OnDisplayTimerTimeout,
-                null,
-                TimeSpan.FromSeconds(timeout),
-                Timeout.InfiniteTimeSpan
-            );
-        }
-
-        /// <summary>
-        /// Called when the display timer times out
-        /// </summary>
-        private static void OnDisplayTimerTimeout(object? state)
-        {
-            Callable.From(Hide).CallDeferred(); // FIX WILL DO A BETTER COMMENT LATER
-        }
-
-        /// <summary>
-        /// Checks for notifications to process from the queues.
+        /// Draws the current toasts and forwards dev console messages. Runs every frame.
         /// </summary>
         public static void CheckAndHandleNotification()
         {
             if (_rootPanel == null || !IsInstanceValid(_rootPanel))
                 return;
-            if (!IsVisible)
+
+            RenderToasts(_rootPanel, NotificationUtility.AdvanceToasts());
+
+            string? devMessage = NotificationUtility.DequeueDevNotification();
+            if (devMessage != null)
             {
-                var notif = NotificationUtility.DequeueNotification();
-                if (notif != null)
+                WriteToDevConsole(devMessage);
+            }
+        }
+
+        private static void RenderToasts(Control rootPanel, IReadOnlyList<VisibleToast> toasts)
+        {
+            foreach (ToastSlot slot in _slots)
+            {
+                if (slot.ToastId is long id && !toasts.Any(toast => toast.Id == id))
                 {
-                    ShowMessage(notif);
+                    slot.ToastId = null;
+                    slot.Panel.Visible = false;
                 }
             }
 
-            var devNotification = NotificationUtility.DequeueDevNotification();
-            if (devNotification != null)
+            rootPanel.Visible = toasts.Count > 0;
+
+            float slideWeight = Mathf.Min(1f, (float)rootPanel.GetProcessDeltaTime() * SlideSpeed);
+            float targetY = 0f;
+            float strongestOpacity = 0f;
+            foreach (VisibleToast toast in toasts)
             {
-                WriteToDevConsole(devNotification.Message);
+                ToastSlot slot = _slots.Find(candidate => candidate.ToastId == toast.Id)
+                    ?? OccupyFreeSlot(toast.Id, targetY);
+
+                if (slot.Text != toast.Text)
+                {
+                    slot.Text = toast.Text;
+                    slot.Label.Text = toast.Text;
+                }
+
+                // A free child of a plain Control grows to fit but never shrinks by itself.
+                slot.Panel.Size = slot.Panel.GetCombinedMinimumSize();
+                slot.Panel.Modulate = new Color(1, 1, 1, toast.Opacity);
+                slot.Panel.Position = new Vector2(0, Mathf.Lerp(slot.Panel.Position.Y, targetY, slideWeight));
+
+                targetY += slot.Panel.Size.Y + BubbleGap;
+                strongestOpacity = Mathf.Max(strongestOpacity, toast.Opacity);
             }
+
+            var announcerColor = new Color(1, 1, 1, strongestOpacity);
+            if (_speakerContainer != null)
+                _speakerContainer.Modulate = announcerColor;
+            if (_dialogueTail != null)
+                _dialogueTail.Modulate = announcerColor;
+        }
+
+        private static ToastSlot OccupyFreeSlot(long toastId, float y)
+        {
+            // NotificationBoard never shows more toasts than there are slots.
+            ToastSlot slot = _slots.First(candidate => candidate.ToastId == null);
+            slot.ToastId = toastId;
+            slot.Text = "";
+            slot.Panel.Position = new Vector2(0, y);
+            slot.Panel.Visible = true;
+            return slot;
         }
 
         /// <summary>
@@ -323,51 +320,6 @@ namespace StS2AP.UI
         }
 
         /// <summary>
-        /// Hides the notification UI with a fade-out animation
-        /// </summary>
-        public static void Hide()
-        {
-            if (_rootPanel == null || !IsInstanceValid(_rootPanel))
-                return;
-
-            // Stop the display timer if it exists
-            _displayTimer?.Dispose();
-            _displayTimer = null;
-
-            // Cancel any existing fade tween
-            if (_fadeTween != null)
-            {
-                _fadeTween.Kill();
-            }
-
-            // Fade out
-            _fadeTween = _rootPanel.CreateTween();
-            _fadeTween.TweenProperty(_rootPanel, "modulate", new Color(1, 1, 1, 0), 0.3);
-            _fadeTween.TweenCallback(
-                Callable.From(() =>
-                {
-                    if (_rootPanel != null && IsInstanceValid(_rootPanel))
-                    {
-                        _rootPanel.Visible = false;
-                    }
-                })
-            );
-        }
-
-        /// <summary>
-        /// Sets the notification message text
-        /// </summary>
-        public static void SetMessage(string message)
-        {
-            if (_messageLabel == null || !IsInstanceValid(_messageLabel))
-            {
-                return;
-            }
-
-            _messageLabel.Text = message;
-        }
-
-        /// <summary>
         /// Checks if a GodotObject instance is valid (not null and not freed)
         /// </summary>
         /// <param name="obj">The GodotObject instance to check</param>
@@ -399,12 +351,28 @@ namespace StS2AP.UI
             root.AddChild(_notificationContainer);
 
             // Speaker icon container (left side)
-            var iconContainer = CreateSpeakerIcon();
-            _notificationContainer.AddChild(iconContainer);
+            _speakerContainer = CreateSpeakerIcon();
+            _notificationContainer.AddChild(_speakerContainer);
 
-            // Speech bubble with tail (right side)
-            var speechBubble = CreateSpeechBubble();
-            _notificationContainer.AddChild(speechBubble);
+            // Tail pointing from the oldest message to the speaker
+            _dialogueTail = CreateDialogueTail();
+            _notificationContainer.AddChild(_dialogueTail);
+
+            // Toasts are placed by hand so they can slide up as older ones leave
+            var bubbleColumn = new Control();
+            bubbleColumn.Name = "ArchipelagoBubbleColumn";
+            bubbleColumn.CustomMinimumSize = new Vector2(BubbleWidth, IconSize);
+            bubbleColumn.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+            bubbleColumn.MouseFilter = Control.MouseFilterEnum.Ignore;
+            _notificationContainer.AddChild(bubbleColumn);
+
+            _slots.Clear();
+            for (int index = 0; index < NotificationBoard.MaxVisible; index++)
+            {
+                ToastSlot slot = CreateToastSlot(index);
+                bubbleColumn.AddChild(slot.Panel);
+                _slots.Add(slot);
+            }
 
             // Start hidden until we have a message to show
             root.Visible = false;
@@ -439,27 +407,15 @@ namespace StS2AP.UI
         }
 
         /// <summary>
-        /// Creates the speech bubble with tail pointing to the speaker
+        /// Creates one hidden speech bubble
         /// </summary>
-        private static Control CreateSpeechBubble()
+        private static ToastSlot CreateToastSlot(int index)
         {
-            // Container that holds both the tail and the bubble
-            var bubbleContainer = new HBoxContainer();
-            bubbleContainer.Name = "ArchipelagoSpeechBubbleContainer";
-            bubbleContainer.AddThemeConstantOverride("separation", 0);
-            bubbleContainer.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-            bubbleContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
-
-            // Dialogue tail (pointing left toward the speaker)
-            var tail = CreateDialogueTail();
-            bubbleContainer.AddChild(tail);
-
-            // Main bubble panel
-            _bubblePanel = new PanelContainer();
-            _bubblePanel.Name = "ArchipelagoBubble";
-            _bubblePanel.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
-            _bubblePanel.CustomMinimumSize = new Vector2(BubbleWidth, IconSize);
-            _bubblePanel.MouseFilter = Control.MouseFilterEnum.Ignore;
+            var panel = new PanelContainer();
+            panel.Name = $"ArchipelagoBubble{index}";
+            panel.CustomMinimumSize = new Vector2(BubbleWidth, IconSize);
+            panel.MouseFilter = Control.MouseFilterEnum.Ignore;
+            panel.Visible = false;
 
             // Style the bubble like NAncientDialogueLine
             var bubbleStyle = new StyleBoxFlat();
@@ -470,7 +426,7 @@ namespace StS2AP.UI
             bubbleStyle.ContentMarginRight = BubblePadding;
             bubbleStyle.ContentMarginTop = BubblePadding;
             bubbleStyle.ContentMarginBottom = BubblePadding;
-            _bubblePanel.AddThemeStyleboxOverride("panel", bubbleStyle);
+            panel.AddThemeStyleboxOverride("panel", bubbleStyle);
 
             // Container for centering the text vertically
             var textContainer = new CenterContainer();
@@ -478,14 +434,14 @@ namespace StS2AP.UI
             textContainer.SizeFlagsHorizontal = Control.SizeFlags.Fill;
             textContainer.SizeFlagsVertical = Control.SizeFlags.Fill;
             textContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
-            _bubblePanel.AddChild(textContainer);
+            panel.AddChild(textContainer);
 
             // Message label using MegaRichTextLabel (the in-game rich text label with effects support)
             // MegaRichTextLabel defaults to AutoSizeEnabled=true so explicitly set it to false.
             // Notifications instead use a fixed font size and let FitContent grow only their height.
             // MegaCrit's spaghetti code forces AutoSizeEnabled to be false only if you try assign it AFTER
             // FitContent is true, very annoying.
-            _messageLabel = new MegaRichTextLabel
+            var label = new MegaRichTextLabel
             {
                 Name = "ArchipelagoNotificationLabel",
                 CustomMinimumSize = new Vector2(BubbleWidth - BubblePadding * 2, 0),
@@ -496,7 +452,7 @@ namespace StS2AP.UI
                 BbcodeEnabled = true,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
-            _messageLabel.AddThemeFontSizeOverride("normal_font_size", FontSize);
+            label.AddThemeFontSizeOverride("normal_font_size", FontSize);
 
             /// MegaRichTextLabel._Ready() calls AssertThemeFontOverride with ThemeConstants.RichTextLabel.normalFont,
             /// which is the "normal_font" theme property on RichTextLabel.
@@ -508,7 +464,7 @@ namespace StS2AP.UI
                 var font = GD.Load<Font>("res://fonts/kreon_regular.ttf");
                 if (font != null)
                 {
-                    _messageLabel.AddThemeFontOverride("normal_font", font);
+                    label.AddThemeFontOverride("normal_font", font);
                 }
                 else
                 {
@@ -521,10 +477,9 @@ namespace StS2AP.UI
             }
 
             // Attach everything together
-            textContainer.AddChild(_messageLabel);
-            bubbleContainer.AddChild(_bubblePanel);
+            textContainer.AddChild(label);
 
-            return bubbleContainer;
+            return new ToastSlot(panel, label);
         }
 
         /// <summary>
