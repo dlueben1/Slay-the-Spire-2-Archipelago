@@ -467,6 +467,8 @@ namespace StS2AP
             CheckedLocations = new();
             SlotLocationIds = new HashSet<long>();
             ScoutedLocations = new();
+            // Leaving is only allowed on the home screen with no run, so no AP reward still needs its text.
+            TextUtility.ClearRuntimeText();
             Seed = string.Empty;
             PendingCheckUtility.ClearSlotBinding();
             DeathLinkController = null;
@@ -1449,25 +1451,16 @@ namespace StS2AP
                 scoutTask.Wait(); // Block until complete. Async doesn't play well with Harmony Patches
                 var scoutedLocations = scoutTask.Result;
 
-                // Add all scouted locations to the game's localization tables so they can be shown as rewards (which require `LocString`)
-                Dictionary<string, string> locationLocalizations = new();
-                foreach (var loc in scoutedLocations)
-                {
-                    // Add the Item at this location to the localization table with the keys "AP_LOC_{LocationID}"
-                    string locKey = $"AP_LOC_{loc.Key}";
-                    string locText = $"{loc.Value.ItemDisplayName} for {loc.Value.Player.Name}";
-                    locationLocalizations.Add(locKey, locText);
-                }
                 RunForSession(session, () =>
                 {
                     ScoutedLocations = scoutedLocations;
-                    TextUtility.RegisterLocTableAtRuntime("ap", locationLocalizations);
                     LogUtility.Success($"Pre-scouted {ScoutedLocations.Count} locations successfully");
                 });
             }
             catch (Exception ex)
             {
-                LogUtility.Error($"Failed to pre-scout locations: {ex.Message}");
+                // Task.Wait wraps the server's rejection in an AggregateException.
+                LogUtility.Error($"Failed to pre-scout locations: {ex.GetBaseException().Message}");
             }
         }
 
