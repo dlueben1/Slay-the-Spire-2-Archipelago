@@ -102,27 +102,39 @@ internal sealed class NotificationBoard
         }
     }
 
-    /// <summary>Moves time forward and returns what should be on screen now.</summary>
+    /// <summary>
+    /// Moves time forward and returns what should be on screen now. The UI calls this every frame.
+    /// Toasts that arrive in the same frame age together and leave together, so a burst
+    /// is shown in groups of <see cref="MaxVisible"/> rather than as a rolling feed.
+    /// </summary>
     public IReadOnlyList<VisibleToast> Advance()
     {
+        // Messages are posted from network threads while the UI reads, so all state is behind the lock.
         lock (_gate)
         {
             double now = _clock();
             double elapsed = now - _lastAdvance;
             _lastAdvance = now;
 
+            // The usual case on almost every frame.
             if (_visible.Count == 0 && _waiting.Count == 0)
                 return Array.Empty<VisibleToast>();
 
+            // A click reply that waited too long no longer applies. Measured from the last
+            // post, so a reply that keeps being posted stays alive.
             _waiting.RemoveAll(toast =>
                 toast.Request.StaleAfter is double limit && now - toast.LastPostedAt > limit
             );
 
+            // While others wait, multiworld chatter ages faster so the backlog clears. Messages
+            // that must stay readable (file paths, warnings) always get their full duration.
             double speedUp = SpeedUpFor(_waiting.Count);
             foreach (Toast toast in _visible)
                 toast.Age += elapsed * (toast.Request.CanSpeedUp ? speedUp : 1);
             _visible.RemoveAll(toast => toast.Age >= toast.Lifetime);
 
+            // Fill free spots: an urgent message first, otherwise the oldest. A new toast
+            // starts at age 0 and fades in from the next frame.
             while (_visible.Count < MaxVisible && _waiting.Count > 0)
             {
                 int next = _waiting.FindIndex(toast => toast.Request.Urgent);
@@ -132,6 +144,7 @@ internal sealed class NotificationBoard
                 _waiting.RemoveAt(next);
             }
 
+            // Copies, so the UI never reads the lists outside the lock.
             return _visible.ConvertAll(toast => new VisibleToast(toast.Id, toast.DisplayText, toast.Opacity));
         }
     }
