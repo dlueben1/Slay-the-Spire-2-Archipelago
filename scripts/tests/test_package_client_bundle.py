@@ -40,8 +40,7 @@ class PackageClientBundleTests(unittest.TestCase):
                     (source / "data").mkdir(parents=True)
                     (source / "Archipelago.dll").write_bytes(version.encode())
                     (source / "data/relic_custom_pools.data").write_bytes(b"catalog")
-                    for name in ("StS2AP.Domain.dll", "FSharp.Core.dll", "sts2.dll",
-                                 "0Harmony.dll", "GodotSharp.dll", "STS2.RitsuLib.dll"):
+                    for name in ("sts2.dll", "0Harmony.dll", "GodotSharp.dll", "STS2.RitsuLib.dll"):
                         (source / name).write_bytes(b"dependency")
                 loader = repo / "client/StS2AP.Loader/bin/Debug/net9.0/Archipelago.Loader.dll"
                 loader.parent.mkdir(parents=True)
@@ -65,8 +64,6 @@ class PackageClientBundleTests(unittest.TestCase):
                     self.assertEqual(assembly, version.encode())
                     self.assertEqual(entry["sha256"], hashlib.sha256(assembly).hexdigest())
                 self.assertEqual((output / "Archipelago.dll").read_bytes(), b"loader")
-                self.assertTrue((output / "StS2AP.Domain.dll").is_file())
-                self.assertTrue((output / "FSharp.Core.dll").is_file())
                 self.assertEqual((output / "data/relic_custom_pools.data").read_bytes(), b"catalog")
                 self.assertEqual((output / "user-file.txt").read_text(), "keep")
                 for excluded in ("sts2.dll", "0Harmony.dll", "GodotSharp.dll", "STS2.RitsuLib.dll"):

@@ -14,7 +14,6 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Data;
-using StS2AP.DomainAdapters;
 using StS2AP.Patches;
 using StS2AP.Utils;
 using static StS2AP.Data.ItemTable;
@@ -787,16 +786,15 @@ public static class MultiplayerSupport
         _activeParticipation = PendingParticipation;
         if (ApRunData.TryGetLocalPlayerState(runState, localPlayer.NetId, out var savedPlayerState))
         {
-            var match = ParticipantAdapter.MatchReturning(
-                savedPlayerState, PendingParticipation, PreparedSlotIdentity);
-            if (match.IsOk)
+            if (ApRunData.TryMatchReturning(savedPlayerState, PendingParticipation, PreparedSlotIdentity,
+                    out ParticipantIdentity matched, out string failure))
             {
-                _activeParticipation = (ApParticipationKind)match.ResultValue.Kind.WireValue;
+                _activeParticipation = matched.Kind;
             }
             else
             {
                 ClaimsInvalidated = true;
-                LogUtility.Error($"Saved AP multiplayer identity mismatch: {match.ErrorValue.Description}");
+                LogUtility.Error($"Saved AP multiplayer identity mismatch: {failure}");
                 Callable.From(() => NotificationUtility.ShowRawText(
                     "This saved campaign belongs to a different AP participation identity. "
                         + "AP progress and rewards are disabled for this run."
@@ -825,9 +823,7 @@ public static class MultiplayerSupport
         ApPlayerRunState savedState,
         out string reason)
     {
-        var match = ParticipantAdapter.MatchReturning(savedState, PendingParticipation, PreparedSlotIdentity);
-        reason = match.IsOk ? string.Empty : match.ErrorValue.Description;
-        return match.IsOk;
+        return ApRunData.TryMatchReturning(savedState, PendingParticipation, PreparedSlotIdentity, out _, out reason);
     }
 
     public static IReadOnlyList<ItemInfo> GetPreparedReceivedItems() => _preparedReceivedItems;

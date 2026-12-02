@@ -10,7 +10,8 @@
     <Prefer32Bit>false</Prefer32Bit>
     <SelfContained>false</SelfContained>
 
-    <LangVersion>14.0</LangVersion>
+    <!-- C# 15 for union types (needs the .NET 11 SDK); the game still runs net9.0. -->
+    <LangVersion>15.0</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <WarningsAsErrors>$(WarningsAsErrors);nullable;CS8509;CS0612;CS0618;CS4014;CS0162;CS1998;CS0108;CS0114;CS1717</WarningsAsErrors>
@@ -119,7 +120,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../StS2AP.Domain/StS2AP.Domain.fsproj" />
+    <!-- Domain types, including the wire enums the client's saves and messages use. -->
+    <Using Include="StS2AP.Domain" />
     <PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1" />
     <PackageReference
       Include="Book.StS2.RefLib"
@@ -410,7 +412,7 @@ dotnet/embed_build_outputs=false
     <ItemGroup>
       <DependencyDlls
         Include="$(TargetDir)*.dll"
-        Exclude="$(TargetDir)$(TargetFileName);$(TargetDir)GodotSharp.dll;$(TargetDir)0Harmony.dll;$(TargetDir)sts2.dll;$(TargetDir)STS2.RitsuLib*.dll;$(TargetDir)STS2-RitsuLib*.dll"
+        Exclude="$(TargetDir)$(TargetFileName);$(TargetDir)GodotSharp.dll;$(TargetDir)0Harmony.dll;$(TargetDir)sts2.dll;$(TargetDir)STS2.RitsuLib*.dll;$(TargetDir)STS2-RitsuLib*.dll;$(TargetDir)FSharp.Core.dll;$(TargetDir)StS2AP.Domain.dll"
       />
     </ItemGroup>
     <Copy SourceFiles="@(DependencyDlls)" DestinationFolder="$(ModsOutputDir)" />
@@ -429,6 +431,10 @@ dotnet/embed_build_outputs=false
 
     <!-- Remove only obsolete catalog copies, including the former data/ JSON layout. -->
     <Delete Files="$(ModsOutputDir)/relic_custom_pools.json;$(ModsOutputDir)/bonus_relic_blacklist.json;$(ModsOutputDir)/data/relic_custom_pools.json;$(ModsOutputDir)/data/bonus_relic_blacklist.json" />
+
+    <!-- The domain library was a separate F# assembly; it is now compiled into the mod. Drop the
+         old DLLs; stale build output may still hold copies, which the DependencyDlls exclusion skips. -->
+    <Delete Files="$(ModsOutputDir)/FSharp.Core.dll;$(ModsOutputDir)/StS2AP.Domain.dll" />
 
     <!-- Copy the APWorld if it has already been built. -->
     <PropertyGroup>
