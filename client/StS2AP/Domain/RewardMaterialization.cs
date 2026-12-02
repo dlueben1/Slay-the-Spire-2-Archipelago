@@ -1,12 +1,8 @@
 namespace StS2AP.Domain;
 
-/// <summary>Unknown provenance for a completed card or potion assignment.</summary>
-public sealed record UnknownMaterializationStrategy(string? WireId);
-
 /// <summary>
 /// OwnerFinal shares owner-generated models; ReplicatedCard runs native generation hooks on every
-/// replica and verifies matching choices. Values come from <c>Decode</c>; the wire carries
-/// <c>StrategyId</c>, never the enum number.
+/// replica and verifies matching choices. The wire carries <c>StrategyId</c>, never the enum number.
 /// </summary>
 public enum RewardMaterialization
 {
@@ -32,13 +28,12 @@ public static class RewardMaterializationExtensions
 
     extension(RewardMaterialization)
     {
-        /// <summary>Checks the received provenance. Unknown IDs (including null) are errors.</summary>
-        public static Result<RewardMaterialization, UnknownMaterializationStrategy> Decode(string? strategyId) =>
-            strategyId switch
-            {
-                ReplicatedCardId => new Ok<RewardMaterialization>(RewardMaterialization.ReplicatedCard),
-                OwnerFinalId => new Ok<RewardMaterialization>(RewardMaterialization.OwnerFinal),
-                _ => new Error<UnknownMaterializationStrategy>(new UnknownMaterializationStrategy(strategyId)),
-            };
+        /// <summary>Reads a received strategy ID exactly. Unknown IDs, including null, give null.</summary>
+        public static RewardMaterialization? FromStrategyId(string? strategyId) => strategyId switch
+        {
+            ReplicatedCardId => RewardMaterialization.ReplicatedCard,
+            OwnerFinalId => RewardMaterialization.OwnerFinal,
+            _ => null,
+        };
     }
 }

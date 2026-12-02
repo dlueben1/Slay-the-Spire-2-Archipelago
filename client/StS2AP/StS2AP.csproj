@@ -120,10 +120,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../StS2AP.Domain/StS2AP.Domain.csproj" />
     <!-- Domain types, including the wire enums the client's saves and messages use. -->
     <Using Include="StS2AP.Domain" />
-    <Compile Include="../StS2AP.Domain/Polyfills/UnionPolyfill.cs" Link="Polyfills/UnionPolyfill.cs" />
     <PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1" />
     <PackageReference
       Include="Book.StS2.RefLib"
@@ -414,7 +412,7 @@ dotnet/embed_build_outputs=false
     <ItemGroup>
       <DependencyDlls
         Include="$(TargetDir)*.dll"
-        Exclude="$(TargetDir)$(TargetFileName);$(TargetDir)GodotSharp.dll;$(TargetDir)0Harmony.dll;$(TargetDir)sts2.dll;$(TargetDir)STS2.RitsuLib*.dll;$(TargetDir)STS2-RitsuLib*.dll;$(TargetDir)FSharp.Core.dll"
+        Exclude="$(TargetDir)$(TargetFileName);$(TargetDir)GodotSharp.dll;$(TargetDir)0Harmony.dll;$(TargetDir)sts2.dll;$(TargetDir)STS2.RitsuLib*.dll;$(TargetDir)STS2-RitsuLib*.dll;$(TargetDir)FSharp.Core.dll;$(TargetDir)StS2AP.Domain.dll"
       />
     </ItemGroup>
     <Copy SourceFiles="@(DependencyDlls)" DestinationFolder="$(ModsOutputDir)" />
@@ -434,9 +432,9 @@ dotnet/embed_build_outputs=false
     <!-- Remove only obsolete catalog copies, including the former data/ JSON layout. -->
     <Delete Files="$(ModsOutputDir)/relic_custom_pools.json;$(ModsOutputDir)/bonus_relic_blacklist.json;$(ModsOutputDir)/data/relic_custom_pools.json;$(ModsOutputDir)/data/bonus_relic_blacklist.json" />
 
-    <!-- The domain library was F# until it moved to C# unions; drop the runtime it no longer needs.
-         Stale build output may still hold a copy, which the DependencyDlls exclusion skips. -->
-    <Delete Files="$(ModsOutputDir)/FSharp.Core.dll" />
+    <!-- The domain library was a separate F# assembly; it is now compiled into the mod. Drop the
+         old DLLs; stale build output may still hold copies, which the DependencyDlls exclusion skips. -->
+    <Delete Files="$(ModsOutputDir)/FSharp.Core.dll;$(ModsOutputDir)/StS2AP.Domain.dll" />
 
     <!-- Copy the APWorld if it has already been built. -->
     <PropertyGroup>

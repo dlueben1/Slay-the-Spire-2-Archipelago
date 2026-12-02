@@ -1,7 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <!-- Keep build outputs separate when building the shared WSL checkout from Windows. -->
-    <BaseIntermediateOutputPath>obj/$(OS)/</BaseIntermediateOutputPath>
-    <BaseOutputPath>bin/$(OS)/</BaseOutputPath>
-  </PropertyGroup>
-</Project>

@@ -12,7 +12,6 @@ public sealed class PackagingTests
     public void EveryPackagedVariantLoadsDependenciesThroughTheModLoader()
     {
         string root = Path.GetFullPath(Environment.GetEnvironmentVariable("STS2AP_TEST_BUNDLE")!);
-        Assert.True(File.Exists(Path.Combine(root, "StS2AP.Domain.dll")), "Missing bundle dependency: StS2AP.Domain.dll");
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "archipelago-variants.manifest")));
         string[] variants = manifest.RootElement.GetProperty("variants").EnumerateObject()
             .Select(variant => variant.Name).ToArray();
@@ -33,7 +32,7 @@ public sealed class PackagingTests
                 context.ResolveFromBundle = resolve;
                 Assembly variant = context.LoadFromAssemblyPath(Path.Combine(root, "lib", compat, "Archipelago.dll"));
                 ValidateEmbeddedManifests(variant, root);
-                MethodInfo decode = variant.GetType("StS2AP.DomainAdapters.MirroredRewardAdapter", true)!
+                MethodInfo decode = variant.GetType("StS2AP.Domain.MirroredReward", true)!
                     .GetMethod("Decode", BindingFlags.Public | BindingFlags.Static)!;
                 Type specType = variant.GetType("StS2AP.Models.ApMirroredRewardSpec", true)!;
                 object spec = JsonSerializer.Deserialize("""
@@ -43,8 +42,8 @@ public sealed class PackagingTests
                      "SerializedModels":["{\"id\":\"CARD.A\"}"]}
                     """, specType)!;
                 object reward = decode.Invoke(null, [spec, 3])!;
-                object configuration = variant.GetType("StS2AP.DomainAdapters.MirroredRewardAdapter", true)!
-                    .GetMethod("CardConfiguration", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [spec])!;
+                object configuration = variant.GetType("StS2AP.Domain.CardRewardConfiguration", true)!
+                    .GetMethod("Decode", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [spec])!;
                 object provenance = configuration.GetType().GetProperty("Policy")!.GetValue(configuration)!;
                 // StrategyId is a C# extension property, compiled as a static getter beside the enum.
                 MethodInfo strategyId = provenance.GetType().Assembly
@@ -70,7 +69,7 @@ public sealed class PackagingTests
                 Assert.True(Newtonsoft.Json.Linq.JToken.DeepEquals(foreignPlayers,
                     Newtonsoft.Json.Linq.JToken.Parse(slotData["players"].ToString()!)));
 
-                foreach (string dependency in new[] { "StS2AP.Domain", "Archipelago.MultiClient.Net", "Newtonsoft.Json" })
+                foreach (string dependency in new[] { "Archipelago.MultiClient.Net", "Newtonsoft.Json" })
                 {
                     Assembly loaded = context.Assemblies.Single(a => a.GetName().Name == dependency);
                     if (!string.Equals(loaded.Location, Path.Combine(root, dependency + ".dll"),

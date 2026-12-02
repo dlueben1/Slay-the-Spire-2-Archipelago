@@ -7,7 +7,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using StS2AP.Extensions;
 using StS2AP.Domain;
-using StS2AP.DomainAdapters;
 
 namespace StS2AP.Utils
 {
@@ -189,16 +188,16 @@ namespace StS2AP.Utils
         {
             var progress = ArchipelagoClient.Progress;
             var state = kind.Match(
-                () => ProgressiveStarterAdapter.DecodeSingleplayer(kind, progress.ProgressiveStarterCardBaseId,
+                () => StarterProgression.DecodeSingleplayer(kind, progress.ProgressiveStarterCardBaseId,
                     progress.ProgressiveStarterCardUpgradedId, progress.ProgressiveStarterCardTier),
-                () => ProgressiveStarterAdapter.DecodeSingleplayer(kind, progress.ProgressiveStarterRelicBaseId,
+                () => StarterProgression.DecodeSingleplayer(kind, progress.ProgressiveStarterRelicBaseId,
                     progress.ProgressiveStarterRelicUpgradedId, progress.ProgressiveStarterRelicTier));
             var received = kind.Match(() => progress.ProgressiveStarterCards, () => progress.ProgressiveStarterRelics);
             var target = GetTargetTier(received, player);
             if (target == ProgressiveStarterTier.Unsupported)
                 return; // No configured AP character offset: retain the existing fail-open behavior.
             var desired = state is SupportedStarter<StarterMapping> ? target : ProgressiveStarterTier.Unsupported;
-            var plan = ProgressiveStarterAdapter.Require(StarterProgression.Plan(state, state, context, desired));
+            var plan = StarterProgression.Plan(state, state, context, desired);
 
             foreach (StarterOperation operation in plan.Operations)
             {
@@ -210,7 +209,7 @@ namespace StS2AP.Utils
                 if (!applied)
                     return; // A missing native model leaves the prior applied state unchanged.
 
-                state = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(state, operation));
+                state = StarterProgression.AfterApplied(state, operation);
                 var appliedTier = state.AppliedTier;
                 kind.Match(
                     () => progress.ProgressiveStarterCardTier = appliedTier,

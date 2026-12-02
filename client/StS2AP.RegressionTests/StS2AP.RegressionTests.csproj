@@ -24,18 +24,13 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <ProjectReference Include="..\StS2AP.Domain\StS2AP.Domain.csproj" />
+    <Compile Include="..\StS2AP\Domain\**\*.cs" Link="Domain\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\StS2AP\Polyfills\UnionPolyfill.cs" Link="Polyfills\UnionPolyfill.cs" />
     <Using Include="StS2AP.Domain" />
-    <Compile Include="..\StS2AP.Domain\Polyfills\UnionPolyfill.cs" Link="Polyfills\UnionPolyfill.cs" />
     <Compile Include="..\StS2AP\Persistence\ApCampaignCompatibility.cs" Link="Persistence\ApCampaignCompatibility.cs" />
     <Compile Include="..\StS2AP\Models\ApReceivedItemLedger.cs" Link="Models\ApReceivedItemLedger.cs" />
     <Compile Include="..\StS2AP\Models\IndexedItemInfo.cs" Link="Models\IndexedItemInfo.cs" />
-    <Compile Include="..\StS2AP\DomainAdapters\MirroredRewardAdapter.cs"
-             Link="DomainAdapters\MirroredRewardAdapter.cs" />
-    <Compile Include="..\StS2AP\DomainAdapters\ApCardRevealCodec.cs"
-             Link="DomainAdapters\ApCardRevealCodec.cs" />
-    <Compile Include="..\StS2AP\DomainAdapters\ProgressiveStarterAdapter.cs"
-             Link="DomainAdapters\ProgressiveStarterAdapter.cs" />
+    <Compile Include="..\StS2AP\Utils\Rewards\ApCardRevealCodec.cs" Link="Utils\Rewards\ApCardRevealCodec.cs" />
     <Compile Include="..\StS2AP\Persistence\ApProgressiveStarterKindState.cs"
              Link="Persistence\ApProgressiveStarterKindState.cs" />
     <Compile Include="..\StS2AP\Models\ApProgressiveStarterActionMessage.cs"

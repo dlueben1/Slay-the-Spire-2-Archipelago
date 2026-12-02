@@ -6,7 +6,7 @@ This is an xUnit project. Run it from the repository root:
 dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release
 ```
 
-The normal suite references the domain library and links production C# helpers. Each case is discoverable through xUnit.
+The normal suite links the domain code in `client/StS2AP/Domain/` and other production C# helpers. Each case is discoverable through xUnit.
 
 ## Human Note:
 I've had a look at these test cases and for the most part they look roughly correct in my eyes
@@ -24,7 +24,7 @@ some tests. There might be a few suites which I haven't looked at as intensely.
 | Noncombat admission | Idle admission and each independently unsafe state; scheduler execution is excluded |
 | Rest-site policy | Rest/Smith locks, disabled actions, safe exits, relic actions, reached-act check ordering, collected checks, independent player inputs |
 | Session identity | Server-qualified destination versus run-slot equality, validated persisted identities, missing/invalid field rejection, and existing outbox JSON/file-key compatibility |
-| Participant interop | Participation kind wire numbers, missing/null inputs, and validated identities across input mutation and fresh readiness checks; domain tests cover readiness and resume decisions |
+| Participants | Participation kind wire numbers, lobby readiness and blocker priority, receipt history validation, and resume identity matching |
 | Replica construction | Initialization, local counters, compensation, restore |
 | C# interop | Complete mirrored-reward decoding, actual wire/save DTO fixtures, immutable snapshots, save/reveal preservation and strict saved-card strategy rejection, and exception conversion |
 | Card offers | Deferred recipes, independent-offer digests, receipt/card-offer mismatch rejection, canonical JSON object order versus significant array order, refreshed models through save/progress deltas, and rejection of unsupported card contracts |
@@ -41,7 +41,7 @@ validation, and persistence helpers; they do not execute MegaCrit's card factory
 native picker, or live choice transport. Queue tests run the production async queue, but not its
 Harmony interception or the native message dispatcher. Those require a game-backed integration harness.
 
-Domain rules and their unit tests remain in `StS2AP.Domain.Tests`; client logic need not be rewritten to test it.
+Domain rules (reward decoding, progressive starters, participants) live in `client/StS2AP/Domain/` and need no game DLLs, so this suite compiles and tests them directly.
 
 Packaging tests need built artifacts. Without the corresponding environment variable,
 xUnit reports them as skipped. A supplied path that is missing or invalid fails the test.
