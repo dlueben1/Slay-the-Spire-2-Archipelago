@@ -1,4 +1,5 @@
 using System.Text.Json;
+using StS2AP.Domain;
 using StS2AP.DomainAdapters;
 using StS2AP.Persistence;
 using Xunit;
@@ -36,7 +37,7 @@ public sealed class ApCardRevealTests
         foreach (var spec in RoundTrip(menu).Rewards)
         {
             var reward = MirroredRewardAdapter.Decode(spec, 3);
-            Assert.True(reward.Match(card => card.IsDeferred, _ => false, _ => false, _ => false, _ => false, _ => false));
+            Assert.True(reward.Shape is CardRewardData { IsDeferred: true });
         }
         Assert.Throws<InvalidOperationException>(() =>
             MirroredRewardAdapter.DecodeSavedCardAssignment(42, new ApCardAssignmentState(), 123));

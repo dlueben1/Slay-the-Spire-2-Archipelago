@@ -14,6 +14,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Data;
+using StS2AP.Domain;
 using StS2AP.DomainAdapters;
 using StS2AP.Patches;
 using StS2AP.Utils;

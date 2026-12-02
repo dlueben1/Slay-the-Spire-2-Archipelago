@@ -6,6 +6,7 @@
     <RollForward>Major</RollForward>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <LangVersion>15.0</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,7 +24,8 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <ProjectReference Include="..\StS2AP.Domain\StS2AP.Domain.fsproj" />
+    <ProjectReference Include="..\StS2AP.Domain\StS2AP.Domain.csproj" />
+    <Compile Include="..\StS2AP.Domain\Polyfills\UnionPolyfill.cs" Link="Polyfills\UnionPolyfill.cs" />
     <Compile Include="..\StS2AP\Persistence\ApCampaignCompatibility.cs" Link="Persistence\ApCampaignCompatibility.cs" />
     <Compile Include="..\StS2AP\Models\ApReceivedItemLedger.cs" Link="Models\ApReceivedItemLedger.cs" />
     <Compile Include="..\StS2AP\Models\IndexedItemInfo.cs" Link="Models\IndexedItemInfo.cs" />

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.FSharp.Core;
 using StS2AP.Domain;
 using StS2AP.Persistence;
 
@@ -26,14 +25,16 @@ internal static class ProgressiveStarterAdapter
         (ProgressiveStarterTier)StarterTier.FromReceivedCount(count).WireValue;
 
     public static ProgressiveStarterTier ReceivedTarget(StarterState<CapturedStarterRecipe> state, int count) =>
-        state.Match(
-            () => throw new InvalidOperationException("A starter target requires a captured specification."),
-            () => ProgressiveStarterTier.Unsupported,
-            (_, _) => ReceivedTier(count));
+        state switch
+        {
+            UnsupportedStarter => ProgressiveStarterTier.Unsupported,
+            SupportedStarter<CapturedStarterRecipe> => ReceivedTier(count),
+            _ => throw new InvalidOperationException("A starter target requires a captured specification."),
+        };
 
     public static StarterState<StarterMapping> DecodeSingleplayer(
         StarterKind kind, string? baseId, string? upgradedId, ProgressiveStarterTier tier) =>
-        Require(StarterProgression.DecodeSingleplayer(kind, baseId!, upgradedId!, (int)tier));
+        Require(StarterProgression.DecodeSingleplayer(kind, baseId, upgradedId, (int)tier));
 
     public static StarterState<CapturedStarterRecipe> Decode(
         ApProgressiveStarterKindState dto, StarterKind kind)
@@ -41,21 +42,22 @@ internal static class ProgressiveStarterAdapter
         if (dto == null)
             throw new InvalidOperationException("Missing progressive starter state.");
         var state = Require(StarterProgression.DecodeMultiplayer(kind, dto.Initialized, dto.Supported,
-            dto.BaseId!, dto.UpgradedId!, dto.SerializedBaseModel!, dto.SerializedUpgradeRelic!, (int)dto.AppliedTier));
-        return state.Match(() => state, () => state, (recipe, _) =>
+            dto.BaseId, dto.UpgradedId, dto.SerializedBaseModel, dto.SerializedUpgradeRelic, (int)dto.AppliedTier));
+        if (state is SupportedStarter<CapturedStarterRecipe> { Recipe: var recipe })
         {
             // Schema interpretation and real model validation remain in the engine adapter.
             ValidateJsonObject(recipe.SerializedBaseModel);
             ValidateJsonObject(recipe.SerializedUpgradeRelic);
-            return state;
-        });
+        }
+        return state;
     }
 
     public static ApProgressiveStarterKindState Encode(StarterState<CapturedStarterRecipe> state) =>
-        state.Match(
-            () => new ApProgressiveStarterKindState(),
-            () => new ApProgressiveStarterKindState { Initialized = true },
-            (recipe, tier) => new ApProgressiveStarterKindState
+        state switch
+        {
+            UninitializedStarter => new ApProgressiveStarterKindState(),
+            UnsupportedStarter => new ApProgressiveStarterKindState { Initialized = true },
+            SupportedStarter<CapturedStarterRecipe>(var recipe, var tier) => new ApProgressiveStarterKindState
             {
                 Initialized = true,
                 Supported = true,
@@ -64,11 +66,17 @@ internal static class ProgressiveStarterAdapter
                 SerializedBaseModel = recipe.SerializedBaseModel,
                 SerializedUpgradeRelic = recipe.SerializedUpgradeRelic,
                 AppliedTier = (ProgressiveStarterTier)tier.WireValue,
-            });
+            },
+            _ => throw new InvalidOperationException("Missing progressive starter state."),
+        };
 
-    public static T Require<T>(FSharpResult<T, StarterError> result) => result.IsOk
-        ? result.ResultValue
-        : throw new InvalidOperationException($"Invalid progressive starter: {result.ErrorValue.Description}");
+    public static T Require<T>(Result<T, StarterError> result) => result switch
+    {
+        Ok<T>(var value) => value,
+        Error<StarterError>(var error) =>
+            throw new InvalidOperationException($"Invalid progressive starter: {error.Description}"),
+        _ => throw new InvalidOperationException("Missing progressive starter result."),
+    };
 
     private static void ValidateJsonObject(string json)
     {

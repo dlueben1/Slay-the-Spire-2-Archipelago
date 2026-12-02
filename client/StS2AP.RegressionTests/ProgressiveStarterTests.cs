@@ -99,7 +99,7 @@ public sealed class ProgressiveStarterTests
     {
         var original = Captured(0);
         var plan = ProgressiveStarterAdapter.Require(StarterProgression.Plan(original, original, StarterContext.LiveReceipt, 2));
-        var current = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(original, plan.Operations.Head));
+        var current = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(original, plan.Operations[0]));
         // The executor does not acknowledge GrantUpgrade if its game command fails.
         Assert.Equal(0, original.AppliedWireValue);
         Assert.Equal(1, current.AppliedWireValue);
@@ -116,10 +116,10 @@ public sealed class ProgressiveStarterTests
         var result = StarterProgression.Plan(original, ProgressiveStarterAdapter.Decode(changed, StarterKind.Card),
             StarterContext.LiveReceipt, 2);
         Assert.True(result.IsError);
-        Assert.Equal(StarterError.RecipeChanged, result.ErrorValue);
+        Assert.True(result.ErrorValue is StarterError.RecipeChanged);
         var relic = ProgressiveStarterAdapter.Decode(Recipe(), StarterKind.Relic);
         Assert.True(StarterProgression.Plan(original, relic, StarterContext.LiveReceipt, 2).IsError);
-        Assert.Equal(StarterKind.Relic, relic.Match(() => null!, () => null!, (recipe, _) => recipe.Mapping.Kind));
+        Assert.Equal(StarterKind.Relic, Assert.IsType<SupportedStarter<CapturedStarterRecipe>>(relic.Value).Recipe.Mapping.Kind);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class ProgressiveStarterTests
     public void SingleplayerAbsentMappingRemainsUnsupportedAndPartialMappingIsRejected()
     {
         var unsupported = ProgressiveStarterAdapter.DecodeSingleplayer(StarterKind.Relic, null, null, ProgressiveStarterTier.Unsupported);
-        Assert.True(unsupported.Match(() => false, () => true, (_, _) => false));
+        Assert.True(unsupported is UnsupportedStarter);
         Assert.Throws<InvalidOperationException>(() => ProgressiveStarterAdapter.DecodeSingleplayer(
             StarterKind.Relic, "RELIC.STARTER", null, ProgressiveStarterTier.Basic));
     }

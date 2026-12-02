@@ -5,9 +5,9 @@ VisualStudioVersion = 17.14.36915.13
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StS2AP", "client\StS2AP\StS2AP.csproj", "{BA5E5BDA-1472-48C7-ABFF-8FE48592D548}"
 EndProject
-Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "StS2AP.Domain", "client\StS2AP.Domain\StS2AP.Domain.fsproj", "{7A97F664-F8CA-429C-8F8F-AA272540277D}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "StS2AP.Domain", "client\StS2AP.Domain\StS2AP.Domain.csproj", "{7A97F664-F8CA-429C-8F8F-AA272540277D}"
 EndProject
-Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "StS2AP.Domain.Tests", "client\StS2AP.Domain.Tests\StS2AP.Domain.Tests.fsproj", "{C765B775-C5A2-4E65-A695-B2D6C84758F1}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "StS2AP.Domain.Tests", "client\StS2AP.Domain.Tests\StS2AP.Domain.Tests.csproj", "{C765B775-C5A2-4E65-A695-B2D6C84758F1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StS2AP.RegressionTests", "client\StS2AP.RegressionTests\StS2AP.RegressionTests.csproj", "{184B9439-806F-433E-BF5C-493D674967A9}"
 EndProject

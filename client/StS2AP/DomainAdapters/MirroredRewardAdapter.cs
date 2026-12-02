@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.FSharp.Core;
 using StS2AP.Domain;
 using StS2AP.Persistence;
 
@@ -31,7 +30,8 @@ internal static class MirroredRewardAdapter
             MaterializationStrategyId = assignment.MaterializationStrategyId,
             SerializedModels = assignment.SerializedCards,
         });
-        return (input.Origin, Require(MirroredReward.DecodeCard(input), input.Origin.ReceiptIdentity));
+        RewardOrigin origin = input.Origin!;
+        return (origin, Require(MirroredReward.DecodeCard(input), origin.ReceiptIdentity));
     }
 
     public static MirroredReward Decode(ApMirroredRewardSpec spec, int ancientChoiceCount) =>
@@ -79,17 +79,18 @@ internal static class MirroredRewardAdapter
             Revealed = spec.CardHasBeenRevealed,
             CanReroll = spec.CardCanReroll,
             Strategy = spec.MaterializationStrategyId,
-            Models = spec.SerializedModels?.ToArray()!,
+            Models = spec.SerializedModels?.ToArray(),
             UnavailableReason = spec.UnavailableReason,
         };
     }
 
-    private static T Require<T>(FSharpResult<T, RewardDecodeError> result, string identity)
+    private static T Require<T>(Result<T, RewardDecodeError> result, string identity) => result switch
     {
-        if (result.IsOk) return result.ResultValue;
-        throw result.ErrorValue.Match(
-            reason => new InvalidOperationException($"AP reward {identity} {reason}"),
-            error => error.Match(
-                _ => new InvalidOperationException($"AP reward {identity} used an unknown materialization strategy.")));
-    }
+        Ok<T>(var value) => value,
+        Error<RewardDecodeError>(InvalidReward invalid) =>
+            throw new InvalidOperationException($"AP reward {identity} {invalid.Reason}"),
+        Error<RewardDecodeError>(UnknownMaterializationStrategy) =>
+            throw new InvalidOperationException($"AP reward {identity} used an unknown materialization strategy."),
+        _ => throw new InvalidOperationException($"AP reward {identity} had no decode result."),
+    };
 }

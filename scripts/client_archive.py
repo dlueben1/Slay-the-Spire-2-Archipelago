@@ -34,7 +34,6 @@ REQUIRED_CLIENT_FILES = {
     "Archipelago.MultiClient.Net.dll",
     "Newtonsoft.Json.dll",
     "StS2AP.Domain.dll",
-    "FSharp.Core.dll",
     "data/relic_custom_pools.data",
     "data/bonus_relic_blacklist.data",
     APWORLD_ARCHIVE_NAME,

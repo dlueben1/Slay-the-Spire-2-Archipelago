@@ -41,7 +41,7 @@ validation, and persistence helpers; they do not execute MegaCrit's card factory
 native picker, or live choice transport. Queue tests run the production async queue, but not its
 Harmony interception or the native message dispatcher. Those require a game-backed integration harness.
 
-F# domain rules and generated-input tests remain in `StS2AP.Domain.Tests`; C# logic need not be rewritten to test it.
+Domain rules and their unit tests remain in `StS2AP.Domain.Tests`; client logic need not be rewritten to test it.
 
 Packaging tests need built artifacts. Without the corresponding environment variable,
 xUnit reports them as skipped. A supplied path that is missing or invalid fails the test.
@@ -52,7 +52,7 @@ $env:STS2AP_TEST_ASSEMBLY = (Resolve-Path 'client/StS2AP/obj/Windows_NT/0.114.0/
 dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release --filter 'Category=Manifest'
 
 # Check a complete bundle from a full client build, including both variants and the loader.
-$env:STS2AP_TEST_BUNDLE = (Resolve-Path 'artifacts/fsharp-trial-game/mods/Archipelago').Path
+$env:STS2AP_TEST_BUNDLE = (Resolve-Path 'artifacts/bundle-trial-game/mods/Archipelago').Path
 dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release --filter 'Category=Bundle'
 
 Remove-Item Env:STS2AP_TEST_ASSEMBLY, Env:STS2AP_TEST_BUNDLE
@@ -61,7 +61,7 @@ Remove-Item Env:STS2AP_TEST_ASSEMBLY, Env:STS2AP_TEST_BUNDLE
 Intermediate DLLs use `obj/Windows_NT/` on Windows and `obj/Unix/` on WSL/Linux.
 The manifest test opens both embedded JSON manifests and checks their version fields.
 The bundle test also checks the external mod version and uses the shipped loader to call
-the C# adapter in both variants. It verifies that FSharp.Core and the domain DLL load from
+the C# adapter in both variants. It verifies that the domain DLL and the AP SDK load from
 the bundle, so the test runner cannot hide a missing packaged dependency.
 Neither test starts Godot or proves in-game behavior.
 

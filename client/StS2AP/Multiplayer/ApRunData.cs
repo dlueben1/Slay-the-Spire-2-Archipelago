@@ -338,7 +338,7 @@ public static class ApRunData
                 return false;
             }
             if (netId == fixedHostNetId)
-                hostIdentity = readiness.Match<ParticipantIdentity?>(ready => ready, _ => null, _ => null);
+                hostIdentity = readiness is ContributionReadiness.Ready ready ? ready.Participant : (ParticipantIdentity?)null;
         }
 
         if (hostIdentity?.Kind != ParticipantKind.OwnApSlot)

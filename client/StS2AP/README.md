@@ -1,7 +1,7 @@
 # Client source layout
 
 This is the C# game client/mod. The APWorld lives in `../../world/spire2`, and
-validated F# domain values and decisions live in `../StS2AP.Domain`.
+validated domain values and decisions live in `../StS2AP.Domain`.
 
 ## Feature helpers
 
@@ -42,7 +42,7 @@ folder. `Persistence`, `Multiplayer`, `UI`, `Entities`, `Data`, `Extensions`, an
 Folder moves and splitting grant types into individual files preserve namespaces,
 type names, and implementations. Folder placement is a navigation aid, not a new
 assembly boundary. Serialized specifications stay as C# transport/save data;
-validated reward decisions remain in the F# domain project.
+validated reward decisions remain in the domain project.
 Harmony still discovers patches through `ModEntry` calling `PatchAll(assembly)`.
 No JSON type/property names, message identifiers, or Godot resource paths change.
 

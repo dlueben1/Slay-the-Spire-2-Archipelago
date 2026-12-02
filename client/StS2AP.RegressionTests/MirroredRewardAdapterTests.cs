@@ -17,11 +17,8 @@ public sealed class MirroredRewardAdapterTests
         SenderName = "sender", FoundLocation = "location",
     };
 
-    private static CardRewardData AsCard(MirroredReward reward) => reward.Match(
-        card => card,
-        _ => throw new InvalidOperationException(), _ => throw new InvalidOperationException(),
-        _ => throw new InvalidOperationException(), _ => throw new InvalidOperationException(),
-        _ => throw new InvalidOperationException());
+    private static CardRewardData AsCard(MirroredReward reward) =>
+        reward.Shape is CardRewardData card ? card : throw new InvalidOperationException();
 
     [Fact]
     public void ExistingWireJsonRoundTripsWithoutDomainSerialization()
@@ -84,8 +81,7 @@ public sealed class MirroredRewardAdapterTests
         Assert.Null(card.Configuration.Recipe.ActIndex);
         Assert.Equal(saved.SerializedCards, card.Models);
         Assert.Equal("ap_rng_replicated_card_v1", card.Configuration.Policy.StrategyId);
-        Assert.Equal("replicated", card.Configuration.Policy.Match(
-            () => "owner", () => "replicated"));
+        Assert.Equal(RewardMaterialization.ReplicatedCard, card.Configuration.Policy);
     }
 
     [Theory]
@@ -151,8 +147,15 @@ public sealed class MirroredRewardAdapterTests
         spec.SerializedModels = Enumerable.Repeat("{}", count).ToList();
         spec.UnavailableReason = "No valid Ancient relic choice is available for this receipt.";
         MirroredReward reward = MirroredRewardAdapter.Decode(spec, 3);
-        Assert.Equal(kind.ToString(), reward.Match(
-            _ => "Card", _ => "Potion", _ => "Relic", _ => "Ancient", _ => "Unavailable", _ => "Bonus"));
+        Assert.Equal(kind.ToString(), reward.Shape switch
+        {
+            CardRewardData => "Card",
+            PotionRewardData => "Potion",
+            MirroredRewardShape.Relic => "Relic",
+            MirroredRewardShape.AncientChoice => "Ancient",
+            MirroredRewardShape.Unavailable => "Unavailable",
+            MirroredRewardShape.Bonus => "Bonus",
+        });
         Assert.Equal(kind == ApMirroredRewardKind.Relic, reward.IsRelic);
     }
 

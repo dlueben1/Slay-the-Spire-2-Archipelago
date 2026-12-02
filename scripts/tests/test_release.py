@@ -110,7 +110,6 @@ class ClientArchiveTests(unittest.TestCase):
             "Archipelago.MultiClient.Net.dll",
             "Newtonsoft.Json.dll",
             "StS2AP.Domain.dll",
-            "FSharp.Core.dll",
             "spire2.apworld",
         ):
             path = inputs / name

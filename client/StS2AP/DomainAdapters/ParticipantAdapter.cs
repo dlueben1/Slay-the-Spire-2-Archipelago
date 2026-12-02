@@ -1,4 +1,3 @@
-using Microsoft.FSharp.Core;
 using StS2AP.Domain;
 using StS2AP.Utils;
 
@@ -13,7 +12,7 @@ internal static class ParticipantAdapter
     public static ContributionReadiness Evaluate(ApPlayerRunState? state)
     {
         if (state == null)
-            return ContributionReadiness.Evaluate(ApRunData.RunSchemaVersion, null!);
+            return ContributionReadiness.Evaluate(ApRunData.RunSchemaVersion, null);
 
         return ContributionReadiness.Evaluate(ApRunData.RunSchemaVersion, new ParticipantContributionInput
         {
@@ -22,15 +21,19 @@ internal static class ParticipantAdapter
             HasSettings = state.SlotSettings != null,
             ReceiptSourceReady = state.ReceiptSourceReady,
             RelicReceipts = state.InitialRelicReceiptIndexesByCharacter?.Select(
-                pair => new KeyValuePair<long, IReadOnlyList<int>>(pair.Key, pair.Value))!,
-            ProgressiveAncients = state.InitialProgressiveAncientsByCharacter!,
+                pair => new KeyValuePair<long, IReadOnlyList<int>>(pair.Key, pair.Value)),
+            ProgressiveAncients = state.InitialProgressiveAncientsByCharacter,
         });
     }
 
-    public static string? Blocker(ContributionReadiness readiness) => readiness.Match<string?>(
-        _ => null, waiting => waiting.Code, rejected => $"{rejected.Code}: {rejected.Description}");
+    public static string? Blocker(ContributionReadiness readiness) => readiness switch
+    {
+        ContributionReadiness.Ready => null,
+        ContributionReadiness.Waiting waiting => waiting.Blocker.Code,
+        ContributionReadiness.Rejected rejected => $"{rejected.Error.Code}: {rejected.Error.Description}",
+    };
 
-    public static FSharpResult<ParticipantIdentity, ParticipantResumeError> MatchReturning(
+    public static Result<ParticipantIdentity, ParticipantResumeError> MatchReturning(
         ApPlayerRunState saved, ApParticipationKind currentKind, ApSlotIdentity? currentSlot) =>
         ParticipantResume.Match(ApRunData.RunSchemaVersion, saved.SchemaVersion,
             IdentityInput(saved.Participation, saved.ApRoomSeed, saved.ApTeamId, saved.ApSlotId),
@@ -39,6 +42,6 @@ internal static class ParticipantAdapter
     private static ParticipationInput IdentityInput(
         ApParticipationKind kind, string? seed, int? team, int? slot) => new()
     {
-        Kind = (int)kind, RoomSeed = seed!, ApTeamId = team, ApSlotId = slot,
+        Kind = (int)kind, RoomSeed = seed, ApTeamId = team, ApSlotId = slot,
     };
 }

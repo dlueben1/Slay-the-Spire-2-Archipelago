@@ -505,13 +505,17 @@ public static partial class ApMirroredRewardDispatcher
         return new RewardsSet(owner).WithCustomRewards(rewards);
     }
 
-    private static Reward BuildNativeReward(MirroredReward spec, Player owner) => spec.Match<Reward>(
-        card => BuildCardReward(spec.Origin, card, owner),
-        potion => new ApNativePotionReward(LoadPotionAssignment(spec.Origin, potion), owner, spec.Origin),
-        relic => BuildStandardRelicReward(spec.Origin, relic, owner),
-        choices => BuildAncientReward(spec.Origin, choices, owner),
-        reason => new ApUnavailableReward(spec.Origin.ItemName, reason, owner, spec.Origin),
-        bonus => BuildBonusReward(spec.Origin, bonus, owner));
+    private static Reward BuildNativeReward(MirroredReward spec, Player owner) => spec.Shape switch
+    {
+        CardRewardData card => BuildCardReward(spec.Origin, card, owner),
+        PotionRewardData potion =>
+            new ApNativePotionReward(LoadPotionAssignment(spec.Origin, potion), owner, spec.Origin),
+        MirroredRewardShape.Relic relic => BuildStandardRelicReward(spec.Origin, relic.Model, owner),
+        MirroredRewardShape.AncientChoice ancient => BuildAncientReward(spec.Origin, ancient.Models, owner),
+        MirroredRewardShape.Unavailable unavailable =>
+            new ApUnavailableReward(spec.Origin.ItemName, unavailable.Reason, owner, spec.Origin),
+        MirroredRewardShape.Bonus bonus => BuildBonusReward(spec.Origin, bonus.Model, owner),
+    };
 
     private static Reward BuildCardReward(RewardOrigin origin, CardRewardData card, Player player)
     {

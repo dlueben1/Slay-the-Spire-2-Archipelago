@@ -31,7 +31,7 @@ internal sealed record ApSlotIdentity
     public static bool TryCreate(string? roomSeed, int? apTeamId, int? apSlotId,
         [NotNullWhen(true)] out ApSlotIdentity? identity)
     {
-        var decoded = ParticipantSlot.Decode(roomSeed!, apTeamId, apSlotId);
+        var decoded = ParticipantSlot.Decode(roomSeed, apTeamId, apSlotId);
         identity = decoded.IsOk ? new ApSlotIdentity(decoded.ResultValue) : null;
         return decoded.IsOk;
     }

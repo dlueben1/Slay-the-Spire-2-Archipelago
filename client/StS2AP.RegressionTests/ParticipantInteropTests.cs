@@ -19,7 +19,7 @@ public sealed class ParticipantInteropTests
     [Fact]
     public void CSharpNullAndMissingNullableIdsAreWaitingInsteadOfImplicitVanilla()
     {
-        Assert.Equal("missing-ap-contribution", Blocker(ContributionReadiness.Evaluate(9, null!)));
+        Assert.Equal("missing-ap-contribution", Blocker(ContributionReadiness.Evaluate(9, null)));
         var input = new ParticipantContributionInput
         {
             SchemaVersion = 9,
@@ -44,22 +44,27 @@ public sealed class ParticipantInteropTests
             RelicReceipts = new Dictionary<long, IReadOnlyList<int>>(),
             ProgressiveAncients = new Dictionary<long, int>(),
         };
-        var ready = ContributionReadiness.Evaluate(9, input).Match(
-            participant => participant, _ => throw new Exception("Waiting"), _ => throw new Exception("Rejected"));
+        var ready = ContributionReadiness.Evaluate(9, input) switch
+        {
+            ContributionReadiness.Ready(var participant) => participant,
+            ContributionReadiness.Waiting => throw new Exception("Waiting"),
+            ContributionReadiness.Rejected => throw new Exception("Rejected"),
+        };
         identity.Kind = 0;
         identity.RoomSeed = "different";
         input.HasSettings = false;
         input.ReceiptSourceReady = false;
 
-        ready.Match(() => throw new Exception("Became vanilla"), own =>
-        {
-            Assert.Equal("seed", own.RoomSeed);
-            return true;
-        });
+        var own = Assert.IsType<OwnSlotParticipant>(ready.Value);
+        Assert.Equal("seed", own.Slot.RoomSeed);
         identity.Kind = 1;
         Assert.Equal("ap-settings-incomplete", Blocker(ContributionReadiness.Evaluate(9, input)));
     }
 
-    private static string? Blocker(ContributionReadiness readiness) => readiness.Match<string?>(
-        _ => null, waiting => waiting.Code, rejected => rejected.Code);
+    private static string? Blocker(ContributionReadiness readiness) => readiness switch
+    {
+        ContributionReadiness.Ready => null,
+        ContributionReadiness.Waiting waiting => waiting.Blocker.Code,
+        ContributionReadiness.Rejected rejected => rejected.Error.Code,
+    };
 }

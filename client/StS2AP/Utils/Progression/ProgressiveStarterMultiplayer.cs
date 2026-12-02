@@ -241,7 +241,7 @@ public static class ProgressiveStarterMultiplayer
             && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState playerState))
         {
             var saved = ProgressiveStarterAdapter.Decode(SelectKind(playerState.ProgressiveStarters, domainKind), domainKind);
-            if (saved.Match(() => false, () => true, (_, _) => true))
+            if (saved is UnsupportedStarter or SupportedStarter<CapturedStarterRecipe>)
                 return saved;
 
             if (ApRunData.TryGetSharedState(runState, out ApRunSharedState shared))
@@ -503,8 +503,13 @@ public static class ProgressiveStarterMultiplayer
             {
                 StarterKind kind = ProgressiveStarterAdapter.Kind(target.Kind);
                 var specification = ProgressiveStarterAdapter.Decode(target.Specification, kind);
-                if (!specification.Match(() => false, () => true,
-                        (recipe, _) => ValidateRecipe(recipe, player)))
+                bool validSpecification = specification switch
+                {
+                    UnsupportedStarter => true,
+                    SupportedStarter<CapturedStarterRecipe> supported => ValidateRecipe(supported.Recipe, player),
+                    _ => false,
+                };
+                if (!validSpecification)
                     return false;
 
                 var saved = ProgressiveStarterAdapter.Decode(SelectKind(targetState.ProgressiveStarters, kind), kind);
@@ -560,13 +565,16 @@ public static class ProgressiveStarterMultiplayer
         SetKind(playerState.ProgressiveStarters, target.Kind, ProgressiveStarterAdapter.Encode(state));
         foreach (StarterOperation operation in target.Plan.Operations)
         {
-            await state.Match(
-                () => throw new InvalidOperationException("Cannot execute an uninitialized starter."),
-                () => throw new InvalidOperationException("Cannot execute an unsupported starter."),
-                (recipe, _) => operation.Match(
-                    () => RemoveBase(player, recipe),
-                    () => RestoreBase(player, recipe),
-                    () => GrantUpgradeRelic(player, recipe)));
+            if (state is not SupportedStarter<CapturedStarterRecipe> { Recipe: var recipe })
+            {
+                throw new InvalidOperationException(state is UnsupportedStarter
+                    ? "Cannot execute an unsupported starter."
+                    : "Cannot execute an uninitialized starter.");
+            }
+            await operation.Match(
+                () => RemoveBase(player, recipe),
+                () => RestoreBase(player, recipe),
+                () => GrantUpgradeRelic(player, recipe));
             // Preserve successful intermediate commands if a later command fails. No replay or rollback.
             state = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(state, operation));
             SetKind(playerState.ProgressiveStarters, target.Kind, ProgressiveStarterAdapter.Encode(state));
@@ -575,20 +583,17 @@ public static class ProgressiveStarterMultiplayer
         if (!ApRunData.SetProgressiveStarterState(runState, player.NetId, playerState.ProgressiveStarters))
             throw new InvalidOperationException($"Could not persist Progressive Starter state for {player.NetId}.");
 
-        state.Match(
-            () => false,
-            () =>
-            {
+        switch (state)
+        {
+            case UnsupportedStarter:
                 LogUtility.Info($"Managed Progressive Starter {target.Kind} is unsupported for "
                     + $"{player.Character.Id.Entry} ({player.NetId}); no mutation was applied.");
-                return true;
-            },
-            (_, tier) =>
-            {
+                break;
+            case SupportedStarter<CapturedStarterRecipe>(_, var tier):
                 LogUtility.Success($"Managed Progressive Starter {target.Kind} applied tier {tier} for "
                     + $"{player.Character.Id.Entry} ({player.NetId}).");
-                return true;
-            });
+                break;
+        }
     }
 
     private static Task RemoveBase(Player player, CapturedStarterRecipe recipe) =>

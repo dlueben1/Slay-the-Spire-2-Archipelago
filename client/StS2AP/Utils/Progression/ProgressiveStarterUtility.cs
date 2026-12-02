@@ -197,17 +197,16 @@ namespace StS2AP.Utils
             var target = GetTargetTier(received, player);
             if (target == ProgressiveStarterTier.Unsupported)
                 return; // No configured AP character offset: retain the existing fail-open behavior.
-            int desired = state.Match(() => -1, () => -1, (_, _) => (int)target);
+            int desired = state is SupportedStarter<StarterMapping> ? (int)target : -1;
             var plan = ProgressiveStarterAdapter.Require(StarterProgression.Plan(state, state, context, desired));
 
             foreach (StarterOperation operation in plan.Operations)
             {
-                bool applied = await state.Match(
-                    () => Task.FromResult(false),
-                    () => Task.FromResult(false),
-                    (mapping, _) => mapping.Kind.Match(
-                        () => ApplyCardOperation(player, mapping, operation),
-                        () => ApplyRelicOperation(player, mapping, operation)));
+                if (state is not SupportedStarter<StarterMapping> { Recipe: var mapping })
+                    return;
+                bool applied = await mapping.Kind.Match(
+                    () => ApplyCardOperation(player, mapping, operation),
+                    () => ApplyRelicOperation(player, mapping, operation));
                 if (!applied)
                     return; // A missing native model leaves the prior applied state unchanged.
 
@@ -216,12 +215,8 @@ namespace StS2AP.Utils
                 kind.Match(
                     () => progress.ProgressiveStarterCardTier = appliedTier,
                     () => progress.ProgressiveStarterRelicTier = appliedTier);
-                state.Match(() => false, () => false, (mapping, tier) =>
-                {
-                    string modelId = operation.Match(() => mapping.BaseId, () => mapping.BaseId, () => mapping.UpgradedId);
-                    LogTierTransition(kind.ToString(), player, appliedTier, modelId);
-                    return true;
-                });
+                string modelId = operation.Match(() => mapping.BaseId, () => mapping.BaseId, () => mapping.UpgradedId);
+                LogTierTransition(kind.ToString(), player, appliedTier, modelId);
             }
         }
 
