@@ -8,18 +8,6 @@ namespace StS2AP.Models;
 /// </summary>
 public sealed class ApProgressiveStarterActionMessage
 {
-    public enum ActionReason
-    {
-        Initialization,
-        LiveReceipt,
-    }
-
-    public enum StarterKind
-    {
-        Card,
-        Relic,
-    }
-
     public sealed class Target
     {
         public ulong PlayerNetId { get; set; }
@@ -34,6 +22,7 @@ public sealed class ApProgressiveStarterActionMessage
     public int ApSlotId { get; set; }
     public int ReceivedItemIndex { get; set; }
     public long? CharacterOffset { get; set; }
-    public ActionReason Reason { get; set; }
+    /// <summary>Initialization or LiveReceipt; receivers reject any other value.</summary>
+    public StarterContext Reason { get; set; }
     public List<Target> Targets { get; set; } = new();
 }

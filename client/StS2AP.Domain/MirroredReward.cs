@@ -140,18 +140,18 @@ public sealed class PotionRewardData
     public string Model { get; }
 }
 
-/// <summary>
-/// Internal adapter vocabulary; the C# wire enum retains its existing numeric contract.
-/// Zero is deliberately unused so an unset kind is rejected.
+/// <summary>Native mirrored reward shapes currently supported by the AP reward menu.
+/// CONFIRM: Gold is handled separately I think
+/// The numbers are multiplayer and save wire values and must not change.
 /// </summary>
-public enum RewardInputKind
+public enum ApMirroredRewardKind
 {
-    Card = 1,
-    Potion,
-    Relic,
-    Ancient,
-    Unavailable,
-    Bonus,
+    Card = 0,
+    Relic = 1,
+    Potion = 2,
+    Ancient = 3,
+    Unavailable = 4,
+    Bonus = 5,
 }
 
 /// <summary>
@@ -160,7 +160,7 @@ public enum RewardInputKind
 /// </summary>
 public sealed record MirroredRewardInput
 {
-    public RewardInputKind Kind { get; set; }
+    public ApMirroredRewardKind Kind { get; set; }
 
     public RewardOrigin? Origin { get; set; }
 
@@ -216,7 +216,7 @@ public sealed class MirroredReward
     private static string? InvalidInputReason(MirroredRewardInput? input)
     {
         if (input?.Origin == null) return "had no reward origin.";
-        if (!Enum.IsDefined(input.Kind)) return "had no reward kind.";
+        if (!Enum.IsDefined(input.Kind)) return $"had an invalid Unknown({(int)input.Kind}) assignment.";
         if (input.Origin.ReceivedItemIndex < 0 || input.Origin.ApSlotId < 0) return "had an invalid receipt identity.";
         if (input.Models == null || input.Models.Any(string.IsNullOrWhiteSpace)) return "had missing serialized models.";
         return null;
@@ -248,7 +248,7 @@ public sealed class MirroredReward
     {
         if (InvalidInputReason(input) is { } reason)
             return RewardDecode.Invalid(reason);
-        if (input!.Kind != RewardInputKind.Card)
+        if (input!.Kind != ApMirroredRewardKind.Card)
             return RewardDecode.Invalid("expected a saved card assignment.");
         return DecodeCardData(input, allowDeferred: false);
     }
@@ -269,13 +269,13 @@ public sealed class MirroredReward
         string[] models = ValidModels(input);
         switch (input.Kind)
         {
-            case RewardInputKind.Card:
+            case ApMirroredRewardKind.Card:
                 var card = DecodeCardData(input, allowDeferred: true);
                 if (card is Error<RewardDecodeError> cardError)
                     return cardError;
                 return new Ok<MirroredRewardShape>(card.ResultValue);
 
-            case RewardInputKind.Potion:
+            case ApMirroredRewardKind.Potion:
                 if (models.Length != 1 || input.Strategy == RewardMaterializationExtensions.ReplicatedCardId)
                     return RewardDecode.Invalid("had an invalid potion assignment.");
                 var policy = RewardMaterialization.Decode(input.Strategy);
@@ -283,28 +283,28 @@ public sealed class MirroredReward
                     return new Error<RewardDecodeError>(unknown);
                 return new Ok<MirroredRewardShape>(new PotionRewardData(policy.ResultValue, models[0]));
 
-            case RewardInputKind.Relic:
+            case ApMirroredRewardKind.Relic:
                 return models.Length == 1
                     ? new Ok<MirroredRewardShape>(new MirroredRewardShape.Relic(models[0]))
                     : RewardDecode.Invalid("had an invalid Relic assignment.");
 
-            case RewardInputKind.Bonus:
+            case ApMirroredRewardKind.Bonus:
                 return models.Length == 1
                     ? new Ok<MirroredRewardShape>(new MirroredRewardShape.Bonus(models[0]))
                     : RewardDecode.Invalid("had an invalid Bonus assignment.");
 
-            case RewardInputKind.Ancient:
+            case ApMirroredRewardKind.Ancient:
                 return ancientChoiceCount > 0 && models.Length == ancientChoiceCount
                     ? new Ok<MirroredRewardShape>(new MirroredRewardShape.AncientChoice(RewardDecode.Freeze(models)))
                     : RewardDecode.Invalid("had an invalid Ancient assignment.");
 
-            case RewardInputKind.Unavailable:
+            case ApMirroredRewardKind.Unavailable:
                 return models.Length == 0 && !string.IsNullOrWhiteSpace(input.UnavailableReason)
                     ? new Ok<MirroredRewardShape>(new MirroredRewardShape.Unavailable(input.UnavailableReason))
                     : RewardDecode.Invalid("had an invalid Unavailable assignment.");
 
             default:
-                return RewardDecode.Invalid("had no reward kind.");
+                return RewardDecode.Invalid($"had an invalid Unknown({(int)input.Kind}) assignment.");
         }
     }
 }

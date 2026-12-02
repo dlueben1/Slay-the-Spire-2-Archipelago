@@ -42,6 +42,6 @@ internal static class ParticipantAdapter
     private static ParticipationInput IdentityInput(
         ApParticipationKind kind, string? seed, int? team, int? slot) => new()
     {
-        Kind = (int)kind, RoomSeed = seed, ApTeamId = team, ApSlotId = slot,
+        Kind = kind, RoomSeed = seed, ApTeamId = team, ApSlotId = slot,
     };
 }

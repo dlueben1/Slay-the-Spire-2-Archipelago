@@ -6,7 +6,7 @@ namespace StS2AP.Domain.Tests;
 public sealed class ParticipantTests
 {
     private static ParticipationInput Identity(int kind, string? seed, int? team, int? slot) =>
-        new() { Kind = kind, RoomSeed = seed, ApTeamId = team, ApSlotId = slot };
+        new() { Kind = (ApParticipationKind)kind, RoomSeed = seed, ApTeamId = team, ApSlotId = slot };
 
     private static ParticipantContributionInput Input() => new()
     {
@@ -47,7 +47,7 @@ public sealed class ParticipantTests
             RelicReceipts = null,
             ProgressiveAncients = null,
         };
-        Assert.Equal(ParticipantKind.VanillaGuest, Ready(vanilla).Kind);
+        Assert.Equal(ApParticipationKind.VanillaGuest, Ready(vanilla).Kind);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class ParticipantTests
             switch (result)
             {
                 case Ok<ParticipantIdentity>(var matched):
-                    Assert.Equal(savedKind, matched.Kind.WireValue);
+                    Assert.Equal(savedKind, (int)matched.Kind);
                     break;
                 case Error<ParticipantResumeError>(ParticipantResumeError.ParticipationMismatch):
                     break;

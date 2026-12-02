@@ -1,29 +1,13 @@
 namespace StS2AP.Domain;
 
-/// <summary>The numbers are save and lobby wire values and must not change.</summary>
-public enum ParticipantKind
+/// <summary>
+/// The AP identity source for one player in an STS multiplayer run. The numbers are save and
+/// lobby wire values and must not change; values read from a save or lobby may be undefined.
+/// </summary>
+public enum ApParticipationKind
 {
     VanillaGuest = 0,
     OwnApSlot = 1,
-}
-
-public static class ParticipantKindExtensions
-{
-    extension(ParticipantKind kind)
-    {
-        public int WireValue => (int)kind;
-    }
-
-    extension(ParticipantKind)
-    {
-        /// <summary>Unknown values are returned as the error.</summary>
-        public static Result<ParticipantKind, int> Decode(int value) => value switch
-        {
-            0 => new Ok<ParticipantKind>(ParticipantKind.VanillaGuest),
-            1 => new Ok<ParticipantKind>(ParticipantKind.OwnApSlot),
-            _ => new Error<int>(value),
-        };
-    }
 }
 
 public enum SlotIdentityError
@@ -63,7 +47,7 @@ public sealed record ParticipantSlot
 /// <summary>Untrusted save/lobby fields. A missing contribution is represented by missing input, not a guest.</summary>
 public sealed record ParticipationInput
 {
-    public int Kind { get; set; }
+    public ApParticipationKind Kind { get; set; }
 
     public string? RoomSeed { get; set; }
 
@@ -80,10 +64,10 @@ public sealed record OwnSlotParticipant(ParticipantSlot Slot);
 
 public union ParticipantIdentity(GuestParticipant, OwnSlotParticipant)
 {
-    public ParticipantKind Kind => this switch
+    public ApParticipationKind Kind => this switch
     {
-        GuestParticipant => ParticipantKind.VanillaGuest,
-        OwnSlotParticipant => ParticipantKind.OwnApSlot,
+        GuestParticipant => ApParticipationKind.VanillaGuest,
+        OwnSlotParticipant => ApParticipationKind.OwnApSlot,
     };
 }
 
@@ -214,13 +198,10 @@ public union ContributionReadiness(
         if (input.Participation is not { } participation)
             return Reject(new ContributionError.InvalidIdentity());
 
-        switch (ParticipantKind.Decode(participation.Kind))
-        {
-            case Error<int>(var kind):
-                return Reject(new ContributionError.UnsupportedParticipation(kind));
-            case Ok<ParticipantKind>(ParticipantKind.VanillaGuest):
-                return new Ready(new GuestParticipant());
-        }
+        if (!Enum.IsDefined(participation.Kind))
+            return Reject(new ContributionError.UnsupportedParticipation((int)participation.Kind));
+        if (participation.Kind == ApParticipationKind.VanillaGuest)
+            return new Ready(new GuestParticipant());
 
         switch (ParticipantSlot.Decode(participation.RoomSeed, participation.ApTeamId, participation.ApSlotId))
         {
@@ -257,7 +238,7 @@ public union ParticipantResumeError(
 
     public sealed record UnsupportedCurrentParticipation(int Kind);
 
-    public sealed record ParticipationMismatch(ParticipantKind Saved, ParticipantKind Current);
+    public sealed record ParticipationMismatch(ApParticipationKind Saved, ApParticipationKind Current);
 
     public sealed record InvalidSavedIdentity(SlotIdentityError Error);
 
@@ -293,16 +274,14 @@ public static class ParticipantResume
         if (current == null)
             return Fail(new ParticipantResumeError.InvalidCurrentIdentity(SlotIdentityError.Incomplete));
 
-        var savedKind = ParticipantKind.Decode(saved.Kind);
-        if (savedKind is Error<int>(var unknownSaved))
-            return Fail(new ParticipantResumeError.UnsupportedSavedParticipation(unknownSaved));
-        var currentKind = ParticipantKind.Decode(current.Kind);
-        if (currentKind is Error<int>(var unknownCurrent))
-            return Fail(new ParticipantResumeError.UnsupportedCurrentParticipation(unknownCurrent));
+        if (!Enum.IsDefined(saved.Kind))
+            return Fail(new ParticipantResumeError.UnsupportedSavedParticipation((int)saved.Kind));
+        if (!Enum.IsDefined(current.Kind))
+            return Fail(new ParticipantResumeError.UnsupportedCurrentParticipation((int)current.Kind));
 
-        if (savedKind.ResultValue != currentKind.ResultValue)
-            return Fail(new ParticipantResumeError.ParticipationMismatch(savedKind.ResultValue, currentKind.ResultValue));
-        if (savedKind.ResultValue == ParticipantKind.VanillaGuest)
+        if (saved.Kind != current.Kind)
+            return Fail(new ParticipantResumeError.ParticipationMismatch(saved.Kind, current.Kind));
+        if (saved.Kind == ApParticipationKind.VanillaGuest)
             return new Ok<ParticipantIdentity>(new GuestParticipant());
 
         var savedSlot = ParticipantSlot.Decode(saved.RoomSeed, saved.ApTeamId, saved.ApSlotId);

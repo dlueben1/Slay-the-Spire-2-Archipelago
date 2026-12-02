@@ -197,7 +197,7 @@ namespace StS2AP.Utils
             var target = GetTargetTier(received, player);
             if (target == ProgressiveStarterTier.Unsupported)
                 return; // No configured AP character offset: retain the existing fail-open behavior.
-            int desired = state is SupportedStarter<StarterMapping> ? (int)target : -1;
+            var desired = state is SupportedStarter<StarterMapping> ? target : ProgressiveStarterTier.Unsupported;
             var plan = ProgressiveStarterAdapter.Require(StarterProgression.Plan(state, state, context, desired));
 
             foreach (StarterOperation operation in plan.Operations)
@@ -211,7 +211,7 @@ namespace StS2AP.Utils
                     return; // A missing native model leaves the prior applied state unchanged.
 
                 state = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(state, operation));
-                var appliedTier = (ProgressiveStarterTier)state.AppliedWireValue;
+                var appliedTier = state.AppliedTier;
                 kind.Match(
                     () => progress.ProgressiveStarterCardTier = appliedTier,
                     () => progress.ProgressiveStarterRelicTier = appliedTier);
@@ -329,7 +329,7 @@ namespace StS2AP.Utils
             }
 
             received.TryGetValue(offset.Value, out var count);
-            return ProgressiveStarterAdapter.ReceivedTier(count);
+            return ProgressiveStarterTier.FromReceivedCount(count);
         }
 
         private static CardModel? FindDeckCard(Player player, string idEntry) =>

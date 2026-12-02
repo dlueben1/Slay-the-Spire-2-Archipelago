@@ -341,7 +341,7 @@ public static class ApRunData
                 hostIdentity = readiness is ContributionReadiness.Ready ready ? ready.Participant : (ParticipantIdentity?)null;
         }
 
-        if (hostIdentity?.Kind != ParticipantKind.OwnApSlot)
+        if (hostIdentity?.Kind != ApParticipationKind.OwnApSlot)
         {
             reason = "The fixed STS host must have a prepared AP slot.";
             return false;

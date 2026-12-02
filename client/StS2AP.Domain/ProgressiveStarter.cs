@@ -16,10 +16,11 @@ public union StarterError(StarterError.InvalidState, StarterError.InvalidTransit
     };
 }
 
+/// <summary>The numbers are multiplayer message wire values and must not change.</summary>
 public enum StarterKind
 {
-    Card,
-    Relic,
+    Card = 0,
+    Relic = 1,
 }
 
 public static class StarterKindExtensions
@@ -37,47 +38,46 @@ public static class StarterKindExtensions
 }
 
 /// <summary>
-/// Unsupported is a state, never an applied tier of a supported starter.
-/// The numbers are the multiplayer and save wire values and must not change.
+/// A progressive starter's tier as saved and sent in multiplayer messages. Unsupported is a state,
+/// never an applied tier of a supported starter. The numbers are wire values and must not change.
 /// </summary>
-public enum StarterTier
+public enum ProgressiveStarterTier
 {
+    Unsupported = -1,
     None = 0,
     Basic = 1,
     Upgraded = 2,
 }
 
-public static class StarterTierExtensions
+public static class ProgressiveStarterTierExtensions
 {
-    extension(StarterTier tier)
+    extension(ProgressiveStarterTier tier)
     {
-        public int WireValue => (int)tier;
+        /// <summary>A tier a supported starter can have: None, Basic or Upgraded.</summary>
+        public bool IsSupportedTier =>
+            tier is ProgressiveStarterTier.None or ProgressiveStarterTier.Basic or ProgressiveStarterTier.Upgraded;
     }
 
-    extension(StarterTier)
+    extension(ProgressiveStarterTier)
     {
-        public static Result<StarterTier, StarterError> Decode(int value) => value switch
+        public static ProgressiveStarterTier FromReceivedCount(int count) => count switch
         {
-            0 => new Ok<StarterTier>(StarterTier.None),
-            1 => new Ok<StarterTier>(StarterTier.Basic),
-            2 => new Ok<StarterTier>(StarterTier.Upgraded),
-            _ => new Error<StarterError>(new StarterError.InvalidState("Invalid supported starter tier.")),
-        };
-
-        public static StarterTier FromReceivedCount(int count) => count switch
-        {
-            <= 0 => StarterTier.None,
-            1 => StarterTier.Basic,
-            _ => StarterTier.Upgraded,
+            <= 0 => ProgressiveStarterTier.None,
+            1 => ProgressiveStarterTier.Basic,
+            _ => ProgressiveStarterTier.Upgraded,
         };
     }
 }
 
+/// <summary>
+/// Why a starter is being changed. Multiplayer actions carry Initialization or LiveReceipt, and
+/// those numbers are wire values that must not change; Reconciliation is singleplayer only.
+/// </summary>
 public enum StarterContext
 {
-    Initialization,
-    Reconciliation,
-    LiveReceipt,
+    Initialization = 0,
+    LiveReceipt = 1,
+    Reconciliation = 2,
 }
 
 /// <summary>Validated identities. These describe a mapping, not proof that a game model exists.</summary>
@@ -98,10 +98,10 @@ public sealed record StarterMapping
 
     public static Result<StarterMapping, StarterError> Decode(StarterKind kind, string? baseId, string? upgradedId)
     {
+        if (!Enum.IsDefined(kind))
+            return new Error<StarterError>(new StarterError.InvalidState($"Unknown starter kind {(int)kind}."));
         if (string.IsNullOrWhiteSpace(baseId) || string.IsNullOrWhiteSpace(upgradedId))
             return new Error<StarterError>(new StarterError.InvalidState("A supported starter requires both model IDs."));
-        if (!Enum.IsDefined(kind))
-            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown starter kind.");
         return new Ok<StarterMapping>(new StarterMapping(kind, baseId, upgradedId));
     }
 }
@@ -143,7 +143,7 @@ public sealed record UnsupportedStarter;
 /// <summary>A supported starter and the tier currently applied to the player.</summary>
 public sealed record SupportedStarter<TRecipe>
 {
-    internal SupportedStarter(TRecipe recipe, StarterTier tier)
+    internal SupportedStarter(TRecipe recipe, ProgressiveStarterTier tier)
     {
         Recipe = recipe;
         Tier = tier;
@@ -151,9 +151,10 @@ public sealed record SupportedStarter<TRecipe>
 
     public TRecipe Recipe { get; }
 
-    public StarterTier Tier { get; }
+    /// <summary>None, Basic or Upgraded; never Unsupported.</summary>
+    public ProgressiveStarterTier Tier { get; }
 
-    public void Deconstruct(out TRecipe recipe, out StarterTier tier)
+    public void Deconstruct(out TRecipe recipe, out ProgressiveStarterTier tier)
     {
         recipe = Recipe;
         tier = Tier;
@@ -166,7 +167,9 @@ public sealed record SupportedStarter<TRecipe>
 /// </summary>
 public union StarterState<TRecipe>(UninitializedStarter, UnsupportedStarter, SupportedStarter<TRecipe>)
 {
-    public int AppliedWireValue => this is SupportedStarter<TRecipe> supported ? supported.Tier.WireValue : -1;
+    /// <summary>The applied tier, or Unsupported when no supported starter is bound.</summary>
+    public ProgressiveStarterTier AppliedTier =>
+        this is SupportedStarter<TRecipe> supported ? supported.Tier : ProgressiveStarterTier.Unsupported;
 }
 
 /// <summary>Effects describe the next command only. Planning never marks a command as applied.</summary>
@@ -181,11 +184,11 @@ public static class StarterOperationExtensions
 {
     extension(StarterOperation operation)
     {
-        public StarterTier ResultTier => operation switch
+        public ProgressiveStarterTier ResultTier => operation switch
         {
-            StarterOperation.RemoveBase => StarterTier.None,
-            StarterOperation.RestoreBase => StarterTier.Basic,
-            StarterOperation.GrantUpgrade => StarterTier.Upgraded,
+            StarterOperation.RemoveBase => ProgressiveStarterTier.None,
+            StarterOperation.RestoreBase => ProgressiveStarterTier.Basic,
+            StarterOperation.GrantUpgrade => ProgressiveStarterTier.Upgraded,
             _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "Unknown starter operation."),
         };
 
@@ -220,16 +223,21 @@ public static class StarterProgression
 
     private static Error<StarterError> InvalidTransition(string detail) => new(new StarterError.InvalidTransition(detail));
 
+    private static Result<ProgressiveStarterTier, StarterError> SupportedTier(ProgressiveStarterTier tier) =>
+        tier.IsSupportedTier
+            ? new Ok<ProgressiveStarterTier>(tier)
+            : InvalidState("Invalid supported starter tier.");
+
     public static Result<StarterState<StarterMapping>, StarterError> DecodeSingleplayer(
-        StarterKind kind, string? baseId, string? upgradedId, int tier)
+        StarterKind kind, string? baseId, string? upgradedId, ProgressiveStarterTier tier)
     {
-        if (tier == -1 && baseId == null && upgradedId == null)
+        if (tier == ProgressiveStarterTier.Unsupported && baseId == null && upgradedId == null)
             return new Ok<StarterState<StarterMapping>>(new UnsupportedStarter());
 
         var mapping = StarterMapping.Decode(kind, baseId, upgradedId);
         if (mapping is Error<StarterError> mappingError)
             return mappingError;
-        var applied = StarterTier.Decode(tier);
+        var applied = SupportedTier(tier);
         if (applied is Error<StarterError> tierError)
             return tierError;
         return new Ok<StarterState<StarterMapping>>(
@@ -238,9 +246,10 @@ public static class StarterProgression
 
     public static Result<StarterState<CapturedStarterRecipe>, StarterError> DecodeMultiplayer(
         StarterKind kind, bool initialized, bool supported, string? baseId, string? upgradedId,
-        string? baseJson, string? upgradeJson, int tier)
+        string? baseJson, string? upgradeJson, ProgressiveStarterTier tier)
     {
-        bool empty = baseId == null && upgradedId == null && baseJson == null && upgradeJson == null && tier == -1;
+        bool empty = baseId == null && upgradedId == null && baseJson == null && upgradeJson == null
+            && tier == ProgressiveStarterTier.Unsupported;
         if (!supported && empty)
         {
             return initialized
@@ -253,7 +262,7 @@ public static class StarterProgression
         var mapping = StarterMapping.Decode(kind, baseId, upgradedId);
         if (mapping is Error<StarterError> mappingError)
             return mappingError;
-        var applied = StarterTier.Decode(tier);
+        var applied = SupportedTier(tier);
         if (applied is Error<StarterError> tierError)
             return tierError;
         var recipe = CapturedStarterRecipe.Decode(mapping.ResultValue, baseJson, upgradeJson);
@@ -266,28 +275,28 @@ public static class StarterProgression
     private static readonly StarterOperation[] NoOperations = [];
 
     private static Result<IReadOnlyList<StarterOperation>, StarterError> Transitions(
-        StarterContext context, StarterTier current, StarterTier target)
+        StarterContext context, ProgressiveStarterTier current, ProgressiveStarterTier target)
     {
         if (!Enum.IsDefined(context))
-            throw new ArgumentOutOfRangeException(nameof(context), context, "Unknown starter context.");
-        if (context == StarterContext.LiveReceipt && target == StarterTier.None)
+            return InvalidTransition($"Unknown starter context {(int)context}.");
+        if (context == StarterContext.LiveReceipt && target == ProgressiveStarterTier.None)
             return InvalidTransition("A live receipt cannot target tier None.");
 
         return (current, target) switch
         {
             _ when current == target => new Ok<IReadOnlyList<StarterOperation>>(NoOperations),
-            (StarterTier.None, StarterTier.Basic) =>
+            (ProgressiveStarterTier.None, ProgressiveStarterTier.Basic) =>
                 new Ok<IReadOnlyList<StarterOperation>>(new[] { StarterOperation.RestoreBase }),
-            (StarterTier.None, StarterTier.Upgraded) =>
+            (ProgressiveStarterTier.None, ProgressiveStarterTier.Upgraded) =>
                 new Ok<IReadOnlyList<StarterOperation>>(new[] { StarterOperation.RestoreBase, StarterOperation.GrantUpgrade }),
-            (StarterTier.Basic, StarterTier.Upgraded) =>
+            (ProgressiveStarterTier.Basic, ProgressiveStarterTier.Upgraded) =>
                 new Ok<IReadOnlyList<StarterOperation>>(new[] { StarterOperation.GrantUpgrade }),
-            (StarterTier.Basic, StarterTier.None) => context == StarterContext.Initialization
+            (ProgressiveStarterTier.Basic, ProgressiveStarterTier.None) => context == StarterContext.Initialization
                 ? new Ok<IReadOnlyList<StarterOperation>>(new[] { StarterOperation.RemoveBase })
                 : InvalidTransition("Only initialization may remove the vanilla starter."),
-            (StarterTier.Upgraded, StarterTier.None or StarterTier.Basic) =>
+            (ProgressiveStarterTier.Upgraded, ProgressiveStarterTier.None or ProgressiveStarterTier.Basic) =>
                 InvalidTransition("An upgraded starter cannot be downgraded."),
-            _ => throw new ArgumentOutOfRangeException(nameof(target), (current, target), "Unknown starter tier."),
+            _ => InvalidState("Invalid supported starter tier."),
         };
     }
 
@@ -296,7 +305,8 @@ public static class StarterProgression
     /// Its applied tier is an observation at authoring time; current per-player state remains authoritative.
     /// </summary>
     public static Result<StarterPlan<TRecipe>, StarterError> Plan<TRecipe>(
-        StarterState<TRecipe> current, StarterState<TRecipe> specification, StarterContext context, int targetWireValue)
+        StarterState<TRecipe> current, StarterState<TRecipe> specification, StarterContext context,
+        ProgressiveStarterTier target)
     {
         if (specification is UninitializedStarter)
             return InvalidState("An action requires an initialized starter specification.");
@@ -321,14 +331,14 @@ public static class StarterProgression
         switch (state)
         {
             case UnsupportedStarter:
-                return targetWireValue == -1
+                return target == ProgressiveStarterTier.Unsupported
                     ? new Ok<StarterPlan<TRecipe>>(new StarterPlan<TRecipe>(state, NoOperations))
                     : InvalidTransition("An unsupported starter cannot receive a supported tier.");
             case SupportedStarter<TRecipe> supported:
-                var target = StarterTier.Decode(targetWireValue);
-                if (target is Error<StarterError> tierError)
+                var supportedTarget = SupportedTier(target);
+                if (supportedTarget is Error<StarterError> tierError)
                     return tierError;
-                var operations = Transitions(context, supported.Tier, target.ResultValue);
+                var operations = Transitions(context, supported.Tier, supportedTarget.ResultValue);
                 if (operations is Error<StarterError> transitionError)
                     return transitionError;
                 return new Ok<StarterPlan<TRecipe>>(new StarterPlan<TRecipe>(state, operations.ResultValue));
@@ -346,9 +356,9 @@ public static class StarterProgression
 
         return (tier, operation) switch
         {
-            (StarterTier.Basic, StarterOperation.RemoveBase)
-                or (StarterTier.None, StarterOperation.RestoreBase)
-                or (StarterTier.Basic, StarterOperation.GrantUpgrade) =>
+            (ProgressiveStarterTier.Basic, StarterOperation.RemoveBase)
+                or (ProgressiveStarterTier.None, StarterOperation.RestoreBase)
+                or (ProgressiveStarterTier.Basic, StarterOperation.GrantUpgrade) =>
                 new Ok<StarterState<TRecipe>>(new SupportedStarter<TRecipe>(recipe, operation.ResultTier)),
             _ => InvalidTransition("Starter commands completed out of order."),
         };

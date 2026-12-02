@@ -63,16 +63,7 @@ internal static class MirroredRewardAdapter
 
         return new MirroredRewardInput
         {
-            Kind = spec.Kind switch
-            {
-                ApMirroredRewardKind.Card => RewardInputKind.Card,
-                ApMirroredRewardKind.Potion => RewardInputKind.Potion,
-                ApMirroredRewardKind.Relic => RewardInputKind.Relic,
-                ApMirroredRewardKind.Bonus => RewardInputKind.Bonus,
-                ApMirroredRewardKind.Ancient => RewardInputKind.Ancient,
-                ApMirroredRewardKind.Unavailable => RewardInputKind.Unavailable,
-                _ => throw new InvalidOperationException($"AP reward {spec.GrantId} had an invalid Unknown({(int)spec.Kind}) assignment."),
-            },
+            Kind = spec.Kind,
             Origin = Origin(spec),
             IsRare = spec.IsRareCardReward,
             ActIndex = spec.CardRewardActIndex,

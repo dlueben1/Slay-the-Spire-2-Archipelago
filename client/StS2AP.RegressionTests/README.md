@@ -24,7 +24,7 @@ some tests. There might be a few suites which I haven't looked at as intensely.
 | Noncombat admission | Idle admission and each independently unsafe state; scheduler execution is excluded |
 | Rest-site policy | Rest/Smith locks, disabled actions, safe exits, relic actions, reached-act check ordering, collected checks, independent player inputs |
 | Session identity | Server-qualified destination versus run-slot equality, validated persisted identities, missing/invalid field rejection, and existing outbox JSON/file-key compatibility |
-| Participant interop | Existing wire kinds, missing/null inputs, and validated identities across C# mutation and fresh readiness checks; F# tests cover readiness and resume decisions |
+| Participant interop | Participation kind wire numbers, missing/null inputs, and validated identities across input mutation and fresh readiness checks; domain tests cover readiness and resume decisions |
 | Replica construction | Initialization, local counters, compensation, restore |
 | C# interop | Complete mirrored-reward decoding, actual wire/save DTO fixtures, immutable snapshots, save/reveal preservation and strict saved-card strategy rejection, and exception conversion |
 | Card offers | Deferred recipes, independent-offer digests, receipt/card-offer mismatch rejection, canonical JSON object order versus significant array order, refreshed models through save/progress deltas, and rejection of unsupported card contracts |

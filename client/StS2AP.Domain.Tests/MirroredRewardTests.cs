@@ -5,15 +5,15 @@ namespace StS2AP.Domain.Tests;
 
 public sealed class MirroredRewardTests
 {
-    private static MirroredRewardInput Input(RewardInputKind kind) => new()
+    private static MirroredRewardInput Input(ApMirroredRewardKind kind) => new()
     {
         Kind = kind,
         Origin = new RewardOrigin(4, 17, 42UL, "Reward", "Sender", "Location"),
         IsRare = false,
         ActIndex = 1,
-        Revealed = kind == RewardInputKind.Card,
+        Revealed = kind == ApMirroredRewardKind.Card,
         CanReroll = false,
-        Strategy = kind == RewardInputKind.Card ? "ap_rng_replicated_card_v1" : "ap_rng_owner_final_v1",
+        Strategy = kind == ApMirroredRewardKind.Card ? "ap_rng_replicated_card_v1" : "ap_rng_owner_final_v1",
         Models = ["model"],
         UnavailableReason = "",
     };
@@ -29,16 +29,16 @@ public sealed class MirroredRewardTests
     private static CardRewardData Card(MirroredReward reward) => Assert.IsType<CardRewardData>(reward.Shape.Value);
 
     [Theory]
-    [InlineData(RewardInputKind.Potion, 0)]
-    [InlineData(RewardInputKind.Potion, 2)]
-    [InlineData(RewardInputKind.Relic, 0)]
-    [InlineData(RewardInputKind.Relic, 2)]
-    [InlineData(RewardInputKind.Ancient, 2)]
-    [InlineData(RewardInputKind.Ancient, 4)]
-    [InlineData(RewardInputKind.Unavailable, 1)]
-    [InlineData(RewardInputKind.Bonus, 0)]
-    [InlineData(RewardInputKind.Bonus, 2)]
-    public void InvalidRewardShapeIsRejectedBeforeExecution(RewardInputKind kind, int count)
+    [InlineData(ApMirroredRewardKind.Potion, 0)]
+    [InlineData(ApMirroredRewardKind.Potion, 2)]
+    [InlineData(ApMirroredRewardKind.Relic, 0)]
+    [InlineData(ApMirroredRewardKind.Relic, 2)]
+    [InlineData(ApMirroredRewardKind.Ancient, 2)]
+    [InlineData(ApMirroredRewardKind.Ancient, 4)]
+    [InlineData(ApMirroredRewardKind.Unavailable, 1)]
+    [InlineData(ApMirroredRewardKind.Bonus, 0)]
+    [InlineData(ApMirroredRewardKind.Bonus, 2)]
+    public void InvalidRewardShapeIsRejectedBeforeExecution(ApMirroredRewardKind kind, int count)
     {
         var input = Input(kind) with { Models = Enumerable.Repeat("model", count).ToArray(), UnavailableReason = "No choices" };
         Assert.True(MirroredReward.Decode(input, 3).IsError);
@@ -62,7 +62,7 @@ public sealed class MirroredRewardTests
     public void SnapshotCopiesModelsAndExposesNoMutableCollections()
     {
         string?[] models = ["original"];
-        var decoded = Card(Decode(Input(RewardInputKind.Card) with { Models = models }));
+        var decoded = Card(Decode(Input(ApMirroredRewardKind.Card) with { Models = models }));
         models[0] = "changed";
         Assert.Equal("original", decoded.Models[0]);
         Assert.Throws<NotSupportedException>(() => ((IList<string>)decoded.Models)[0] = "mutation");
@@ -71,7 +71,7 @@ public sealed class MirroredRewardTests
     [Fact]
     public void MalformedNullableBoundaryValuesAreRejected()
     {
-        var card = Input(RewardInputKind.Card);
+        var card = Input(ApMirroredRewardKind.Card);
         foreach (var value in new[]
                  {
                      card with { Models = null },
@@ -79,7 +79,7 @@ public sealed class MirroredRewardTests
                      card with { Origin = new RewardOrigin(1, -1, 0UL, "", "", "") },
                      card with { Origin = null },
                      card with { Strategy = null },
-                     card with { Kind = default },
+                     card with { Kind = (ApMirroredRewardKind)100 },
                  })
         {
             Assert.True(MirroredReward.Decode(value, 3).IsError);
@@ -94,17 +94,17 @@ public sealed class MirroredRewardTests
     {
         foreach (var kind in new[]
                  {
-                     RewardInputKind.Potion, RewardInputKind.Relic, RewardInputKind.Ancient,
-                     RewardInputKind.Unavailable, RewardInputKind.Bonus,
+                     ApMirroredRewardKind.Potion, ApMirroredRewardKind.Relic, ApMirroredRewardKind.Ancient,
+                     ApMirroredRewardKind.Unavailable, ApMirroredRewardKind.Bonus,
                  })
             Assert.True(MirroredReward.DecodeCard(Input(kind)).IsError);
-        Assert.True(MirroredReward.DecodeCard(Input(RewardInputKind.Card) with { Models = [] }).IsError);
+        Assert.True(MirroredReward.DecodeCard(Input(ApMirroredRewardKind.Card) with { Models = [] }).IsError);
     }
 
     [Fact]
     public void UnopenedMenuCardsCarryOnlyARecipeAndCannotBeSavedAsAssignments()
     {
-        var pending = Input(RewardInputKind.Card) with { Models = [], Revealed = false };
+        var pending = Input(ApMirroredRewardKind.Card) with { Models = [], Revealed = false };
         var decoded = Card(Decode(pending));
         Assert.True(decoded.IsDeferred);
         Assert.False(decoded.Configuration.HasBeenRevealed);
@@ -114,7 +114,7 @@ public sealed class MirroredRewardTests
     [Fact]
     public void DeferredCardsCannotClaimRerollsRevealedStateOrLegacyGeneration()
     {
-        var pending = Input(RewardInputKind.Card) with { Models = [], Revealed = false };
+        var pending = Input(ApMirroredRewardKind.Card) with { Models = [], Revealed = false };
         foreach (var invalid in new[]
                  {
                      pending with { Revealed = true },
@@ -128,16 +128,16 @@ public sealed class MirroredRewardTests
     [Fact]
     public void ReplicatedStrategyRequiresRevealedFinalCardsAndCannotDescribePotions()
     {
-        var replicated = Input(RewardInputKind.Card) with { Revealed = false };
+        var replicated = Input(ApMirroredRewardKind.Card) with { Revealed = false };
         Assert.True(MirroredReward.Decode(replicated, 3).IsError);
         Assert.True(MirroredReward.Decode(replicated with { Revealed = true }, 3).IsOk);
-        Assert.True(MirroredReward.Decode(replicated with { Kind = RewardInputKind.Potion }, 3).IsError);
+        Assert.True(MirroredReward.Decode(replicated with { Kind = ApMirroredRewardKind.Potion }, 3).IsError);
     }
 
     [Fact]
     public void OwnerFinalCardAssignmentsAreRejectedBeforeExecution()
     {
-        var old = Input(RewardInputKind.Card) with { Strategy = "ap_rng_owner_final_v1" };
+        var old = Input(ApMirroredRewardKind.Card) with { Strategy = "ap_rng_owner_final_v1" };
         Assert.True(MirroredReward.Decode(old, 3).IsError);
         Assert.True(MirroredReward.DecodeCard(old).IsError);
     }

@@ -201,7 +201,7 @@ namespace StS2AP.Patches
                         liveDelivery,
                         index,
                         item.GetAPCharacterNumber(),
-                        ApProgressiveStarterActionMessage.StarterKind.Card,
+                        StarterKind.Card,
                         receivedCount
                     );
                     break;
@@ -217,7 +217,7 @@ namespace StS2AP.Patches
                         liveDelivery,
                         index,
                         item.GetAPCharacterNumber(),
-                        ApProgressiveStarterActionMessage.StarterKind.Relic,
+                        StarterKind.Relic,
                         receivedCount
                     );
                     break;
@@ -517,7 +517,7 @@ namespace StS2AP.Patches
             bool liveDelivery,
             int receivedItemIndex,
             long characterOffset,
-            ApProgressiveStarterActionMessage.StarterKind kind,
+            StarterKind kind,
             int receivedCount)
         {
             if (MultiplayerSupport.IsMultiplayerScope)

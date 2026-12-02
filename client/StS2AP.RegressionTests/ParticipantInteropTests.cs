@@ -1,5 +1,4 @@
 using StS2AP.Domain;
-using StS2AP.Multiplayer;
 using Xunit;
 
 namespace StS2AP.RegressionTests;
@@ -7,13 +6,11 @@ namespace StS2AP.RegressionTests;
 public sealed class ParticipantInteropTests
 {
     [Theory]
-    [InlineData(ApParticipationKind.VanillaGuest)]
-    [InlineData(ApParticipationKind.OwnApSlot)]
-    public void DomainKindsAgreeWithTheExistingWireEnum(ApParticipationKind wire)
+    [InlineData(ApParticipationKind.VanillaGuest, 0)]
+    [InlineData(ApParticipationKind.OwnApSlot, 1)]
+    public void ParticipationKindsKeepTheirWireNumbers(ApParticipationKind kind, int wire)
     {
-        var decoded = ParticipantKind.Decode((int)wire);
-        Assert.True(decoded.IsOk);
-        Assert.Equal((int)wire, decoded.ResultValue.WireValue);
+        Assert.Equal(wire, (int)kind);
     }
 
     [Fact]
@@ -23,7 +20,7 @@ public sealed class ParticipantInteropTests
         var input = new ParticipantContributionInput
         {
             SchemaVersion = 9,
-            Participation = new ParticipationInput { Kind = 1, RoomSeed = "seed", ApTeamId = 0 },
+            Participation = new ParticipationInput { Kind = ApParticipationKind.OwnApSlot, RoomSeed = "seed", ApTeamId = 0 },
             HasSettings = true, ReceiptSourceReady = true,
             RelicReceipts = new Dictionary<long, IReadOnlyList<int>>(),
             ProgressiveAncients = new Dictionary<long, int>(),
@@ -36,7 +33,10 @@ public sealed class ParticipantInteropTests
     [Fact]
     public void ReadyIdentityDoesNotRetainMutableCSharpInputObjects()
     {
-        var identity = new ParticipationInput { Kind = 1, RoomSeed = "seed", ApTeamId = 0, ApSlotId = 1 };
+        var identity = new ParticipationInput
+        {
+            Kind = ApParticipationKind.OwnApSlot, RoomSeed = "seed", ApTeamId = 0, ApSlotId = 1,
+        };
         var input = new ParticipantContributionInput
         {
             SchemaVersion = 9, Participation = identity,
@@ -50,14 +50,14 @@ public sealed class ParticipantInteropTests
             ContributionReadiness.Waiting => throw new Exception("Waiting"),
             ContributionReadiness.Rejected => throw new Exception("Rejected"),
         };
-        identity.Kind = 0;
+        identity.Kind = ApParticipationKind.VanillaGuest;
         identity.RoomSeed = "different";
         input.HasSettings = false;
         input.ReceiptSourceReady = false;
 
         var own = Assert.IsType<OwnSlotParticipant>(ready.Value);
         Assert.Equal("seed", own.Slot.RoomSeed);
-        identity.Kind = 1;
+        identity.Kind = ApParticipationKind.OwnApSlot;
         Assert.Equal("ap-settings-incomplete", Blocker(ContributionReadiness.Evaluate(9, input)));
     }
 

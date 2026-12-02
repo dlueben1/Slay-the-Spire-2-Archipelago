@@ -7,34 +7,17 @@ namespace StS2AP.DomainAdapters;
 /// <summary>Converts mutable save/message data into immutable starter decisions.</summary>
 internal static class ProgressiveStarterAdapter
 {
-    public static StarterKind Kind(ApProgressiveStarterActionMessage.StarterKind kind) => kind switch
-    {
-        ApProgressiveStarterActionMessage.StarterKind.Card => StarterKind.Card,
-        ApProgressiveStarterActionMessage.StarterKind.Relic => StarterKind.Relic,
-        _ => throw new InvalidOperationException($"Unknown progressive starter kind {(int)kind}."),
-    };
-
-    public static StarterContext Context(ApProgressiveStarterActionMessage.ActionReason reason) => reason switch
-    {
-        ApProgressiveStarterActionMessage.ActionReason.Initialization => StarterContext.Initialization,
-        ApProgressiveStarterActionMessage.ActionReason.LiveReceipt => StarterContext.LiveReceipt,
-        _ => throw new InvalidOperationException($"Unknown progressive starter reason {(int)reason}."),
-    };
-
-    public static ProgressiveStarterTier ReceivedTier(int count) =>
-        (ProgressiveStarterTier)StarterTier.FromReceivedCount(count).WireValue;
-
     public static ProgressiveStarterTier ReceivedTarget(StarterState<CapturedStarterRecipe> state, int count) =>
         state switch
         {
             UnsupportedStarter => ProgressiveStarterTier.Unsupported,
-            SupportedStarter<CapturedStarterRecipe> => ReceivedTier(count),
+            SupportedStarter<CapturedStarterRecipe> => ProgressiveStarterTier.FromReceivedCount(count),
             _ => throw new InvalidOperationException("A starter target requires a captured specification."),
         };
 
     public static StarterState<StarterMapping> DecodeSingleplayer(
         StarterKind kind, string? baseId, string? upgradedId, ProgressiveStarterTier tier) =>
-        Require(StarterProgression.DecodeSingleplayer(kind, baseId, upgradedId, (int)tier));
+        Require(StarterProgression.DecodeSingleplayer(kind, baseId, upgradedId, tier));
 
     public static StarterState<CapturedStarterRecipe> Decode(
         ApProgressiveStarterKindState dto, StarterKind kind)
@@ -42,7 +25,7 @@ internal static class ProgressiveStarterAdapter
         if (dto == null)
             throw new InvalidOperationException("Missing progressive starter state.");
         var state = Require(StarterProgression.DecodeMultiplayer(kind, dto.Initialized, dto.Supported,
-            dto.BaseId, dto.UpgradedId, dto.SerializedBaseModel, dto.SerializedUpgradeRelic, (int)dto.AppliedTier));
+            dto.BaseId, dto.UpgradedId, dto.SerializedBaseModel, dto.SerializedUpgradeRelic, dto.AppliedTier));
         if (state is SupportedStarter<CapturedStarterRecipe> { Recipe: var recipe })
         {
             // Schema interpretation and real model validation remain in the engine adapter.
@@ -65,7 +48,7 @@ internal static class ProgressiveStarterAdapter
                 UpgradedId = recipe.Mapping.UpgradedId,
                 SerializedBaseModel = recipe.SerializedBaseModel,
                 SerializedUpgradeRelic = recipe.SerializedUpgradeRelic,
-                AppliedTier = (ProgressiveStarterTier)tier.WireValue,
+                AppliedTier = tier,
             },
             _ => throw new InvalidOperationException("Missing progressive starter state."),
         };

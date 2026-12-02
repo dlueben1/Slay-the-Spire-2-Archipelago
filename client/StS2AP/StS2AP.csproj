@@ -121,6 +121,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../StS2AP.Domain/StS2AP.Domain.csproj" />
+    <!-- Domain types, including the wire enums the client's saves and messages use. -->
+    <Using Include="StS2AP.Domain" />
     <Compile Include="../StS2AP.Domain/Polyfills/UnionPolyfill.cs" Link="Polyfills/UnionPolyfill.cs" />
     <PackageReference Include="Archipelago.MultiClient.Net" Version="6.7.1" />
     <PackageReference
