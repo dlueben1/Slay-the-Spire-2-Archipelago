@@ -68,7 +68,8 @@ Slay the Spire II:
   # Helpful modifiers for every run; logic ignores them. Names (case-sensitive):
   #   Wayfinder, SecondWind, EmberEnchanting, CompoundInterest, Gilded,
   #   SpringCleaning, LoyalCustomer, CampfireBrewing, EndlessUpgrades, InkBottle,
-  #   MedicalKit, BlueCandle, PreservedInsect, Torii, Turnip, Amphorae, CursedKettle.
+  #   MedicalKit, BlueCandle, PreservedInsect, Torii, Turnip, Amphorae, CursedKettle,
+  #   RelicChoice, Honed.
   #   Details are on the website.
   boons: []
 

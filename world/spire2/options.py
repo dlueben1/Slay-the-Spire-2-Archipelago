@@ -758,8 +758,8 @@ class RunModifiers(OptionSet):
 
 class Boons(OptionSet):
     """Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.
-    Wayfinder, SecondWind, EmberEnchanting, SpringCleaning and CampfireBrewing are singleplayer only
-    and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.
+    Wayfinder, SecondWind, EmberEnchanting, SpringCleaning, CampfireBrewing and RelicChoice are
+    singleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.
 
     - 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.
     - 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.
@@ -783,7 +783,11 @@ class Boons(OptionSet):
     - 'Torii': Unblocked attack damage of 5 or less is reduced to 1.
     - 'Turnip': You can't become Frail.
     - 'Amphorae': At the start of each act, fill all empty potion slots with random potions.
-    - 'CursedKettle': The first time you draw a Curse each turn, draw 1 card."""
+    - 'CursedKettle': The first time you draw a Curse each turn, draw 1 card.
+    - 'RelicChoice': Relic rewards offer 2 relics to choose from, or 3 with the Relic Sight bonus.
+      The ones you leave go back into the relic pool.
+    - 'Honed': Cards in Archipelago card rewards, Rare ones included, get a 25% higher chance to be
+      upgraded (12.5% with Scarcity)."""
     display_name = "Boons"
     valid_keys_casefold = False
     valid_keys = {
@@ -804,6 +808,8 @@ class Boons(OptionSet):
         "Turnip",
         "Amphorae",
         "CursedKettle",
+        "RelicChoice",
+        "Honed",
     }
     default = frozenset()
 

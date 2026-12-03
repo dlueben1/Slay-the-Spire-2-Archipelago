@@ -230,7 +230,7 @@ namespace StS2AP.Utils
                 var choices = progress.GetOrAssignRelicChoices(
                     receipt.Index,
                     player,
-                    RelicSightChoices.AssignmentChoiceCount
+                    RelicRewardChoices.ChoiceCount(player)
                 );
                 if (choices.Count == 0)
                 {
