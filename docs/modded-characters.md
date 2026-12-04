@@ -1,20 +1,20 @@
 # Finding a modded character ID
 
-Predefined characters accept their display names, such as Watcher, Guardian or Tectonic, as YAML aliases. [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md) lists each one with its internal ID, its mod and the mod's Steam Workshop page. Names are case-insensitive; full internal IDs still work. Use these aliases in `modded_characters`, as `advanced_characters` keys, or in `unlocked_character`.
+Every modded character is entered by its full internal ID, in `modded_characters`, as an `advanced_characters` key, or in `unlocked_character`. [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md) lists the characters with their own Archipelago names, each with its internal ID, its mod and the mod's Steam Workshop page. Their display names, such as Watcher, are not accepted in a YAML: another Watcher mod's internal ID is `WATCHER`.
 
 > [!NOTE]
-> Alchemist, Runesmith, Witch, Tailor and Engineer use the IDs from those mods' beta-branch Workshop editions. If you play the main-branch edition and connecting reports that the character is not loaded, use the internal ID shown in-game instead of the name.
+> Alchemist, Runesmith, Witch, Tailor and Engineer use the IDs from those mods' beta-branch Workshop editions. If you play the main-branch edition and connecting reports that the character is not loaded, use the internal ID shown in-game instead of the listed one.
 
 ```yaml
 modded_characters:
-  - Watcher
-  - Guardian
-  - Tectonic
+  - WATCHER-WATCHER
+  - GUARDIAN-GUARDIAN
+  - INTOTHESPIREVERSE-SHADOW_IRONCLAD
 ```
 
-Basic mode keeps the first occurrence when an alias and its full ID both appear. Advanced mode rejects duplicate identities so conflicting per-character settings are not silently discarded.
+Basic mode keeps the first occurrence when an ID appears twice. Advanced mode rejects duplicate identities so conflicting per-character settings are not silently discarded.
 
-Other characters need their **internal ID**, which is **very likely to be different** from the name shown on their Steam Workshop page or in-game.
+A character's **internal ID** is **very likely to be different** from the name shown on their Steam Workshop page or in-game.
 
 1. Start Slay the Spire II with the character mod and the Archipelago mod installed.
 2. Open **Archipelago Settings** in the game.

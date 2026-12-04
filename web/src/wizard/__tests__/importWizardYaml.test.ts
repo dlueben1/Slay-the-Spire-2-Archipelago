@@ -69,7 +69,7 @@ const ROUND_TRIP_CASES: [string, (answers: WizardAnswers) => void][] = [
       const characters = answers.characters;
       characters.selectedCharacters = ["Ironclad", "Silent", "Defect"];
       characters.moddedCharacters = [
-        { name: "Watcher", ascensions: characters.sharedAscensions },
+        { name: "WATCHER-WATCHER", ascensions: characters.sharedAscensions },
         {
           name: "SOME_MOD-CUSTOM_HERO",
           ascensions: characters.sharedAscensions,
@@ -107,12 +107,12 @@ const ROUND_TRIP_CASES: [string, (answers: WizardAnswers) => void][] = [
       characters.selectedCharacters = ["Ironclad"];
       characters.moddedCharacters = [
         {
-          name: "Hermit",
+          name: "HERMIT-HERMIT",
           ascensions: { enabled: [], ascensionDownsEnabled: false, downs: [] },
         },
       ];
       characters.availability = "fixed";
-      characters.startingCharacter = "Hermit";
+      characters.startingCharacter = "HERMIT-HERMIT";
       characters.sharedAscensions = {
         enabled: [],
         ascensionDownsEnabled: false,
@@ -138,7 +138,7 @@ const ROUND_TRIP_CASES: [string, (answers: WizardAnswers) => void][] = [
       };
       characters.moddedCharacters = [
         {
-          name: "Captain",
+          name: "INTOTHESPIREVERSE-SHADOW_REGENT",
           ascensions: {
             enabled: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
             ascensionDownsEnabled: true,
@@ -162,7 +162,7 @@ const ROUND_TRIP_CASES: [string, (answers: WizardAnswers) => void][] = [
       };
       characters.moddedCharacters = [
         {
-          name: "Slime Boss",
+          name: "SLIMEBOSS-SLIME_BOSS",
           ascensions: characters.sharedAscensions,
           starterOverrides: { progressiveStarterRelic: "enabled" },
         },
@@ -388,7 +388,10 @@ const ROUND_TRIP_CASES: [string, (answers: WizardAnswers) => void][] = [
     (answers) => {
       answers.characters.selectedCharacters = ["Ironclad", "Silent"];
       answers.characters.moddedCharacters = [
-        { name: "Tectonic", ascensions: answers.characters.sharedAscensions },
+        {
+          name: "INTOTHESPIREVERSE-SHADOW_IRONCLAD",
+          ascensions: answers.characters.sharedAscensions,
+        },
       ];
       answers.items = {
         startingInventory: [
@@ -517,7 +520,7 @@ describe("importWizardYaml reading hand-written values", () => {
           "  ironclad:",
           "    ascension: [ToughEnemies, 2]",
           "    ascension_down: [toughenemies]",
-          "  Watcher: {}",
+          "  WATCHER-WATCHER: {}",
         ].join("\n"),
       ),
       optionCatalog,
@@ -534,7 +537,7 @@ describe("importWizardYaml reading hand-written values", () => {
     });
     expect(characters.moddedCharacters).toEqual([
       {
-        name: "Watcher",
+        name: "WATCHER-WATCHER",
         ascensions: { enabled: [1], ascensionDownsEnabled: false, downs: [] },
       },
     ]);
