@@ -10,7 +10,13 @@
 
 import type { ModifierTableRow } from "./ModifierTableRow";
 
-export type BoonGroup = "travel" | "relics" | "campfires" | "gold" | "deck";
+export type BoonGroup =
+  | "travel"
+  | "relics"
+  | "campfires"
+  | "gold"
+  | "deck"
+  | "rewards";
 
 export interface Boon {
   optionName: string;
@@ -28,6 +34,7 @@ export const BOON_GROUPS: readonly { id: BoonGroup; title: string }[] = [
   { id: "campfires", title: "Campfires" },
   { id: "gold", title: "Gold and shops" },
   { id: "deck", title: "Deck" },
+  { id: "rewards", title: "Rewards" },
 ];
 
 /** Ordered Boon rows, grouped by `BOON_GROUPS`. */
@@ -159,6 +166,22 @@ export const BOONS: readonly Boon[] = [
       "Cards can be upgraded any number of times. Each upgrade adds the card's upgrade bonus again.",
     worksInMultiplayer: true,
     group: "deck",
+  },
+  {
+    optionName: "RelicChoice",
+    name: "Relic Choice",
+    effect:
+      "Relic rewards offer 2 relics to choose from, or 3 with the Relic Sight bonus. The ones you leave go back into the relic pool.",
+    worksInMultiplayer: false,
+    group: "rewards",
+  },
+  {
+    optionName: "Honed",
+    name: "Honed",
+    effect:
+      "Cards in Archipelago card rewards, Rare ones included, get a 25% higher chance to be upgraded (12.5% with Scarcity).",
+    worksInMultiplayer: true,
+    group: "rewards",
   },
 ];
 

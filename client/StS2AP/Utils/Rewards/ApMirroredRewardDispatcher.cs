@@ -414,11 +414,11 @@ public static partial class ApMirroredRewardDispatcher
                 IReadOnlyList<RelicModel> choices = ArchipelagoClient.Progress.GetOrAssignRelicChoices(
                     itemIndex,
                     player,
-                    RelicSightChoices.AssignmentChoiceCount);
+                    RelicRewardChoices.ChoiceCount(player));
                 if (choices.Count == 0)
                     throw new InvalidOperationException($"Could not assign relic reward {itemIndex}.");
-                // The entry carries one relic. A Relic Sight bonus's other choices stay in the
-                // saved assignment, which only singleplayer gives more than one.
+                // The entry carries one relic. A relic choice's other relics stay in the saved
+                // assignment, which only singleplayer gives more than one.
                 spec.SerializedModels.Add(SerializeRelic(choices[0]));
                 break;
             }
@@ -589,7 +589,7 @@ public static partial class ApMirroredRewardDispatcher
             ApMirroredRewardKind.Relic
         );
 
-        IReadOnlyList<RelicModel> others = RelicSightChoices.OtherAssignedChoices(origin.ReceivedItemIndex, relic);
+        IReadOnlyList<RelicModel> others = RelicRewardChoices.OtherAssignedChoices(origin.ReceivedItemIndex, relic);
         if (others.Count == 0)
             return first;
         var children = new List<Reward> { first };
@@ -1043,7 +1043,7 @@ public static partial class ApMirroredRewardDispatcher
                 RelicReceiptMultiplayer.ConsumeMenu(Player, _itemIndex);
                 // Before CommitDiscreteReward drops the assignment that lists the other choices.
                 if (LocalContext.IsMe(Player))
-                    RelicSightChoices.ReturnUnpickedAssignment(Player, _itemIndex, Relic!);
+                    RelicRewardChoices.ReturnUnpickedAssignment(Player, _itemIndex, Relic!);
             }
             if (applied && LocalContext.IsMe(Player))
                 CommitDiscreteReward(_itemIndex, _kind);
