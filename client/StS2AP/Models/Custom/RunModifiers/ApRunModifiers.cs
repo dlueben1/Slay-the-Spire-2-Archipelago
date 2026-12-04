@@ -57,6 +57,8 @@ public static class ApRunModifiers
             ["Turnip"] = new(Relic: ModelDb.Relic<ApTurnip>),
             ["Amphorae"] = new(Relic: ModelDb.Relic<ApAmphorae>),
             ["CursedKettle"] = new(Relic: ModelDb.Relic<ApCursedKettle>),
+            ["RelicChoice"] = new(Modifier: ModelDb.Modifier<ApRelicChoice>, SingleplayerOnly: true),
+            ["Honed"] = new(Modifier: ModelDb.Modifier<ApHoned>),
         };
 
     /// <summary>Whether this modifier came from the Run Modifiers or Boons option.</summary>

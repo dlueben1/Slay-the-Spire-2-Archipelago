@@ -6,10 +6,10 @@ using StS2AP.Utils;
 namespace StS2AP.Patches;
 
 /// <summary>
-/// Puts back the chest relics a Relic Sight choice left behind. The extras are added where the
+/// Puts back the chest relics a relic choice left behind. The extras are added where the
 /// chest's AP Relic is paired, in <see cref="Patches_InjectAPRewards"/>.
 /// </summary>
-public static class Patches_RelicSightChests
+public static class Patches_RelicChoiceChests
 {
     /// <summary>
     /// A pick arrives here through the action queue, before the chest awards it. Prefix, so the
@@ -20,7 +20,7 @@ public static class Patches_RelicSightChests
     {
         [HarmonyPrefix]
         public static void Prefix(TreasureRoomRelicSynchronizer __instance, Player player, int? index) =>
-            RelicSightChoices.OnChestPicked(__instance, index);
+            RelicRewardChoices.OnChestPicked(__instance, index);
     }
 
     /// <summary>Leaving the room ends a skipped singleplayer chest without awarding anything.</summary>
@@ -29,6 +29,6 @@ public static class Patches_RelicSightChests
     {
         [HarmonyPrefix]
         public static void Prefix(TreasureRoomRelicSynchronizer __instance) =>
-            RelicSightChoices.OnChestRoomExited(__instance);
+            RelicRewardChoices.OnChestRoomExited(__instance);
     }
 }

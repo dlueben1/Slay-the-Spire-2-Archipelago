@@ -304,18 +304,20 @@ public static class Patches_APCardRewardUpgradeOdds
                 originalOdds += scaling / 2;
             return true;
         }
-
-        /// <summary>The game's upgrade chance per act for non-Rare reward cards.</summary>
-        private static decimal UpgradeOddsPerAct()
-        {
-            bool scarcity = AscensionMultiplayer.TryHasLevel(
-                AscensionLevel.Scarcity,
-                out bool multiplayerScarcity
-            )
-                ? multiplayerScarcity
-                : ArchipelagoClient.Progress.Ascensions.HasLevel(AscensionLevel.Scarcity);
-            return scarcity ? 0.125m : 0.25m;
-        }
     }
 
+    /// <summary>
+    /// The game's upgrade chance per act for non-Rare reward cards, which Scarcity halves. The
+    /// Honed Boon adds the same amount to every AP reward card.
+    /// </summary>
+    internal static decimal UpgradeOddsPerAct()
+    {
+        bool scarcity = AscensionMultiplayer.TryHasLevel(
+            AscensionLevel.Scarcity,
+            out bool multiplayerScarcity
+        )
+            ? multiplayerScarcity
+            : ArchipelagoClient.Progress.Ascensions.HasLevel(AscensionLevel.Scarcity);
+        return scarcity ? 0.125m : 0.25m;
+    }
 }

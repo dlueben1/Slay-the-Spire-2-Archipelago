@@ -45,7 +45,7 @@ namespace StS2AP.Patches
             if (!RelicRewardUtility.TryConsumeWaitingReceiptForNaturalReward(player))
                 rewards.Remove(relicReward);
             else
-                RelicSightChoices.OfferNativeChoice(rewards, relicReward, player);
+                RelicRewardChoices.OfferNativeChoice(rewards, relicReward, player);
         }
         /// <summary>
         /// Patches RewardsSet.GenerateRewardsFor to replace or inject Archipelago Location rewards.
@@ -325,7 +325,7 @@ namespace StS2AP.Patches
                 else
                 {
                     // The chest's relic is paired with an AP Relic.
-                    RelicSightChoices.OfferChestChoice(relicPicker, player);
+                    RelicRewardChoices.OfferChestChoice(relicPicker, player);
                 }
             }
         }
