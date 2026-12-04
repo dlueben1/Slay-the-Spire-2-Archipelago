@@ -391,7 +391,7 @@ class SlayTheSpire2World(World):
         advanced_chars = list(self.options.advanced_characters.keys())
         char_options = unique_character_ids(advanced_chars)
         if len(char_options) != len(advanced_chars):
-            raise OptionError("Advanced Characters contains duplicate character IDs or aliases (case-insensitive)")
+            raise OptionError("Advanced Characters contains duplicate character IDs (case-insensitive)")
         if char_options != advanced_chars:
             raise OptionError("Advanced character IDs must not have leading or trailing whitespace")
         include_ascension_down = self.options.include_floor_checks.value != 0

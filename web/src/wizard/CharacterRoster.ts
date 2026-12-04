@@ -8,7 +8,11 @@
  * without exposing generated option keys.
  */
 
-import { optionCatalog, type OptionCatalog } from "../generated/optionCatalog";
+import {
+  optionCatalog,
+  type OptionCatalog,
+  type PredefinedCharacter,
+} from "../generated/optionCatalog";
 import type {
   AscensionConfigurationAnswers,
   CharacterAnswers,
@@ -24,13 +28,64 @@ export const MAX_GENERIC_CHARACTERS =
   optionCatalog.characters.generic_character_limit;
 
 /**
+ * Finds the predefined modded character a roster entry names.
+ *
+ * @param name - Modded internal ID, in any letter case.
+ * @param catalog - Generated registry of predefined modded characters.
+ * @returns The predefined character, or `undefined` for any other entry.
+ * @remarks Only internal IDs count, as in the APWorld; see
+ * {@link getPredefinedDisplayNameError}.
+ */
+export function findPredefinedCharacter(
+  name: string,
+  catalog: OptionCatalog,
+): PredefinedCharacter | undefined {
+  const key = characterIdentity(name);
+  return catalog.characters.predefined.find(
+    (character) => character.internal_id.toLowerCase() === key,
+  );
+}
+
+/**
+ * Explains why a predefined character's display name can't be a roster entry.
+ *
+ * @param name - Roster entry as the player typed it.
+ * @param catalog - Generated registry of predefined modded characters.
+ * @returns The APWorld's error for an exact display name, or `null` for any other entry.
+ * @remarks Display names used to work as aliases, but another mod's internal ID can
+ * differ from one only by case, as `WATCHER` does from Watcher (`WATCHER-WATCHER`).
+ */
+export function getPredefinedDisplayNameError(
+  name: string,
+  catalog: OptionCatalog,
+): string | null {
+  const trimmed = name.trim();
+  const predefined = catalog.characters.predefined.find(
+    (character) => character.name === trimmed,
+  );
+  return predefined
+    ? `'${trimmed}' is the display name of a predefined modded character; enter its internal ID ${predefined.internal_id} instead.`
+    : null;
+}
+
+/**
+ * Compares two characters the way the Python world's `character_identity` does.
+ *
+ * @param name - Built-in name or modded internal ID.
+ * @returns The entry without surrounding spaces, ignoring letter case.
+ */
+export function characterIdentity(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
  * Checks whether a character needs one of the limited generic Custom Character slots.
  *
  * @param name - Built-in name, predefined display name, or modded internal ID.
  * @param catalog - Generated schema supplying built-in and predefined characters.
  * @returns Whether the APWorld will number this character as a Custom Character.
- * @remarks Matches the APWorld's case-insensitive alias lookup, so a predefined
- * character's display name and full internal ID are both recognised.
+ * @remarks Built-in names ignore case; predefined characters match as in
+ * {@link findPredefinedCharacter}.
  */
 export function usesGenericCharacterSlot(
   name: string,
@@ -43,11 +98,7 @@ export function usesGenericCharacterSlot(
     return false;
   }
 
-  return !catalog.characters.predefined.some(
-    (character) =>
-      character.name.toLowerCase() === key ||
-      character.internal_id.toLowerCase() === key,
-  );
+  return findPredefinedCharacter(name, catalog) === undefined;
 }
 
 /**

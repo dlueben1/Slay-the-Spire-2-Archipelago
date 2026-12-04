@@ -727,9 +727,9 @@ describe("expanded modded rosters", () => {
   it("does not count predefined characters against the generic limit", () => {
     const { generic_character_limit: limit, predefined } =
       optionCatalog.characters;
-    // Mix display names and internal IDs; both spellings resolve to a predefined block.
+    // Internal IDs resolve to a predefined block in any letter case.
     const predefinedNames = predefined.map((character, i) =>
-      i % 2 === 0 ? character.name : character.internal_id.toLowerCase(),
+      i % 2 === 0 ? character.internal_id : character.internal_id.toLowerCase(),
     );
     const unknownNames = Array.from({ length: limit }, (_, i) => `Mod-${i}`);
     const answers = createTestAnswers(["Ironclad"]);
