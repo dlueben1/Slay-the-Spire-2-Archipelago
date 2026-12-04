@@ -4,7 +4,7 @@
   "sources": {
     "characters": {
       "path": "world/spire2/characters.py",
-      "sha256": "b4823b1de0ce40c6d05f5aaa5f3515188842e8e6a8b2b8fb6aafe6e7c75f189c"
+      "sha256": "fa427f1508d4a1c10dde1f079fb62117807ea4f96f158cb5777660355aef5c92"
     },
     "constants": {
       "path": "world/spire2/constants.py",
@@ -12,7 +12,7 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "41259bbaa99cf89ce549871be20af24f66a96d1a125b4eb35159897efe99fbb5"
+      "sha256": "fc05c908f1f69c1c2a33227914dadfbb12fc1288e5a33943d471dae762bc8ead"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
@@ -1217,7 +1217,7 @@
       "module": "worlds.spire2.options",
       "kind": "list",
       "display_name": "Modded Characters",
-      "description": "Modded characters to include when Advanced Characters is disabled. Enter each character's\ninternal ID or a predefined display name, such as Watcher, Guardian, or Tectonic.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\nAny number of predefined characters can be present in the generated character set, but at\nmost 20 characters without a predefined name.\nDuplicate aliases and IDs are removed, keeping the first occurrence. Predefined characters use their\ndisplay names; other selected characters are numbered consecutively in YAML order.\nA larger candidate list is allowed when Pick Number of Characters selects a subset.\n\nIf using a modded character:\nPredefined display names and internal IDs are matched case-insensitively.\nUnrecognised characters still require their full internal ID.\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
+      "description": "Modded characters to include when Advanced Characters is disabled. Enter each character's\nfull internal ID, such as WATCHER-WATCHER. Display names such as Watcher are not accepted.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\nAny number of predefined characters can be present in the generated character set, but at\nmost 20 characters without a predefined name.\nDuplicate IDs are removed, keeping the first occurrence. Predefined characters use their\ndisplay names; other selected characters are numbered consecutively in YAML order.\nA larger candidate list is allowed when Pick Number of Characters selects a subset.\n\nIf using a modded character:\nInternal IDs are matched case-insensitively.\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
       "default": [],
       "raw_default": [],
       "visibility": {
@@ -1336,7 +1336,7 @@
       "module": "worlds.spire2.options",
       "kind": "text_choice",
       "display_name": "Unlocked Character",
-      "description": "Which character you start with when lock_characters is set to locked_fixed.\nIt must be one of your configured characters, and is always kept when Pick Number of\nCharacters selects a subset. Defaults to Ironclad, so generation fails if you use locked_fixed\nwithout Ironclad and leave this unset. Enter \"\" to start with a random character.\nCan also enter a predefined display name or full internal ID for modded characters.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md",
+      "description": "Which character you start with when lock_characters is set to locked_fixed.\nIt must be one of your configured characters, and is always kept when Pick Number of\nCharacters selects a subset. Defaults to Ironclad, so generation fails if you use locked_fixed\nwithout Ironclad and leave this unset. Enter \"\" to start with a random character.\nFor a modded character, enter its full internal ID.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md",
       "default": "ironclad",
       "raw_default": 0,
       "visibility": {
@@ -3378,7 +3378,7 @@
       "module": "worlds.spire2.options",
       "kind": "dictionary",
       "display_name": "Advanced Characters",
-      "description": "The configuration for advanced characters.  Each character's options can be configured\nindependently of each other.  No validation is done on the character name, so use carefully.\nFormat is:\n    <char name>:\n        ascension:\n            - <string or number>\n        ascension_down:\n            - <string or number>\n        progressive_starter_card: <true or false>\n        progressive_starter_relic: <true or false>\n\nAscension names are not validated here either: a misspelled name is ignored, so check them\nagainst the list in the Ascension option.\n\nOmitted progressive starter options inherit their global settings. Explicit true/false\nvalues override them for that character. Both still require Include Floor Checks.\n\nIf using a modded character:\nEnter its full internal ID or a predefined display name, such as Watcher.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\nDo not include both an alias and its full ID as separate entries.\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
+      "description": "The configuration for advanced characters.  Each character's options can be configured\nindependently of each other.  No validation is done on the character name, so use carefully.\nFormat is:\n    <char name>:\n        ascension:\n            - <string or number>\n        ascension_down:\n            - <string or number>\n        progressive_starter_card: <true or false>\n        progressive_starter_relic: <true or false>\n\nAscension names are not validated here either: a misspelled name is ignored, so check them\nagainst the list in the Ascension option.\n\nOmitted progressive starter options inherit their global settings. Explicit true/false\nvalues override them for that character. Both still require Include Floor Checks.\n\nIf using a modded character:\nEnter its full internal ID, such as WATCHER-WATCHER.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
       "default": {
         "ironclad": {
           "ascension": [

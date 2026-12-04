@@ -15,8 +15,10 @@ import {
   type AscensionLevel,
 } from "../AscensionModifier";
 import {
+  characterIdentity,
   getConfiguredCharacterNames,
   getNamedModdedCharacters,
+  getPredefinedDisplayNameError,
   usesGenericCharacterSlot,
 } from "../CharacterRoster";
 import type {
@@ -252,6 +254,14 @@ function validateCharacterRoster(
     if (!moddedCharacter.name.trim()) {
       throw new Error("Enter an internal ID for every modded character row.");
     }
+
+    const displayNameError = getPredefinedDisplayNameError(
+      moddedCharacter.name,
+      catalog,
+    );
+    if (displayNameError) {
+      throw new Error(displayNameError);
+    }
   }
 
   // Built-in names remain strictly constrained by the generated character set.
@@ -268,20 +278,20 @@ function validateCharacterRoster(
     throw new Error(`Unknown character selection: ${unknown.join(", ")}.`);
   }
 
-  // Archipelago rejects duplicate advanced dictionary keys and duplicate world names.
+  // The APWorld rejects two entries for one character, comparing IDs without letter case.
   const roster = getConfiguredCharacterNames(answers);
-  const normalizedNames = new Set<string>();
+  const identities = new Set<string>();
 
   for (const character of roster) {
-    const normalizedName = character.toLowerCase();
+    const identity = characterIdentity(character);
 
-    if (normalizedNames.has(normalizedName)) {
+    if (identities.has(identity)) {
       throw new Error(
         `Character names must be unique; found '${character}' twice.`,
       );
     }
 
-    normalizedNames.add(normalizedName);
+    identities.add(identity);
   }
 
   return roster;

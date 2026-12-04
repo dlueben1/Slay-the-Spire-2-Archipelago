@@ -28,18 +28,17 @@ class Characters(OptionSet):
 
 class ModdedCharacters(OptionList):
     """Modded characters to include when Advanced Characters is disabled. Enter each character's
-    internal ID or a predefined display name, such as Watcher, Guardian, or Tectonic.
+    full internal ID, such as WATCHER-WATCHER. Display names such as Watcher are not accepted.
     Predefined characters, with their internal IDs and mods, are listed at
     https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
     Any number of predefined characters can be present in the generated character set, but at
     most 20 characters without a predefined name.
-    Duplicate aliases and IDs are removed, keeping the first occurrence. Predefined characters use their
+    Duplicate IDs are removed, keeping the first occurrence. Predefined characters use their
     display names; other selected characters are numbered consecutively in YAML order.
     A larger candidate list is allowed when Pick Number of Characters selects a subset.
 
     If using a modded character:
-    Predefined display names and internal IDs are matched case-insensitively.
-    Unrecognised characters still require their full internal ID.
+    Internal IDs are matched case-insensitively.
 
     If you don't know the exact ID to enter with the mod installed go to
     `Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.
@@ -92,7 +91,7 @@ class UnlockedCharacter(TextChoice):
     It must be one of your configured characters, and is always kept when Pick Number of
     Characters selects a subset. Defaults to Ironclad, so generation fails if you use locked_fixed
     without Ironclad and leave this unset. Enter "" to start with a random character.
-    Can also enter a predefined display name or full internal ID for modded characters.
+    For a modded character, enter its full internal ID.
     Predefined characters, with their internal IDs and mods, are listed at
     https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md"""
     display_name = "Unlocked Character"
@@ -579,10 +578,9 @@ class CharacterOptions(OptionDict):
     values override them for that character. Both still require Include Floor Checks.
 
     If using a modded character:
-    Enter its full internal ID or a predefined display name, such as Watcher.
+    Enter its full internal ID, such as WATCHER-WATCHER.
     Predefined characters, with their internal IDs and mods, are listed at
     https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
-    Do not include both an alias and its full ID as separate entries.
 
     If you don't know the exact ID to enter with the mod installed go to
     `Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.
