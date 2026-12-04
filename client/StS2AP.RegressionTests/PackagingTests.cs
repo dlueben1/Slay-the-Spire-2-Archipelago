@@ -12,8 +12,6 @@ public sealed class PackagingTests
     public void EveryPackagedVariantLoadsDependenciesThroughTheModLoader()
     {
         string root = Path.GetFullPath(Environment.GetEnvironmentVariable("STS2AP_TEST_BUNDLE")!);
-        foreach (string dependency in new[] { "StS2AP.Domain.dll", "FSharp.Core.dll" })
-            Assert.True(File.Exists(Path.Combine(root, dependency)), $"Missing bundle dependency: {dependency}");
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "archipelago-variants.manifest")));
         string[] variants = manifest.RootElement.GetProperty("variants").EnumerateObject()
             .Select(variant => variant.Name).ToArray();
@@ -34,7 +32,7 @@ public sealed class PackagingTests
                 context.ResolveFromBundle = resolve;
                 Assembly variant = context.LoadFromAssemblyPath(Path.Combine(root, "lib", compat, "Archipelago.dll"));
                 ValidateEmbeddedManifests(variant, root);
-                MethodInfo decode = variant.GetType("StS2AP.DomainAdapters.MirroredRewardAdapter", true)!
+                MethodInfo decode = variant.GetType("StS2AP.Domain.MirroredReward", true)!
                     .GetMethod("Decode", BindingFlags.Public | BindingFlags.Static)!;
                 Type specType = variant.GetType("StS2AP.Models.ApMirroredRewardSpec", true)!;
                 object spec = JsonSerializer.Deserialize("""
@@ -44,10 +42,14 @@ public sealed class PackagingTests
                      "SerializedModels":["{\"id\":\"CARD.A\"}"]}
                     """, specType)!;
                 object reward = decode.Invoke(null, [spec, 3])!;
-                object configuration = variant.GetType("StS2AP.DomainAdapters.MirroredRewardAdapter", true)!
-                    .GetMethod("CardConfiguration", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [spec])!;
+                object configuration = variant.GetType("StS2AP.Domain.CardRewardConfiguration", true)!
+                    .GetMethod("Decode", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [spec])!;
                 object provenance = configuration.GetType().GetProperty("Policy")!.GetValue(configuration)!;
-                Assert.Equal("ap_rng_replicated_card_v1", provenance.GetType().GetProperty("StrategyId")!.GetValue(provenance));
+                // StrategyId is a C# extension property, compiled as a static getter beside the enum.
+                MethodInfo strategyId = provenance.GetType().Assembly
+                    .GetType("StS2AP.Domain.RewardMaterializationExtensions", true)!
+                    .GetMethod("get_StrategyId", BindingFlags.Public | BindingFlags.Static)!;
+                Assert.Equal("ap_rng_replicated_card_v1", strategyId.Invoke(null, [provenance]));
                 object origin = reward.GetType().GetProperty("Origin")!.GetValue(reward)!;
                 Assert.Equal("2:42", origin.GetType().GetProperty("ReceiptIdentity")!.GetValue(origin));
 
@@ -67,14 +69,14 @@ public sealed class PackagingTests
                 Assert.True(Newtonsoft.Json.Linq.JToken.DeepEquals(foreignPlayers,
                     Newtonsoft.Json.Linq.JToken.Parse(slotData["players"].ToString()!)));
 
-                foreach (string dependency in new[] { "StS2AP.Domain", "FSharp.Core", "Archipelago.MultiClient.Net", "Newtonsoft.Json" })
+                foreach (string dependency in new[] { "Archipelago.MultiClient.Net", "Newtonsoft.Json" })
                 {
                     Assembly loaded = context.Assemblies.Single(a => a.GetName().Name == dependency);
                     if (!string.Equals(loaded.Location, Path.Combine(root, dependency + ".dll"),
                             StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"{dependency} was not loaded from the bundle root.");
                 }
-                Console.WriteLine($"Packaged {compat} F# and JSON boundaries passed using the actual loader dependency resolver.");
+                Console.WriteLine($"Packaged {compat} domain and JSON boundaries passed using the actual loader dependency resolver.");
             }
             finally
             {
@@ -160,12 +162,13 @@ public sealed class PackagingTests
     }
 
     private sealed class BundleContext(string compat)
-        : AssemblyLoadContext($"fsharp-bundle-{compat}", isCollectible: true)
+        : AssemblyLoadContext($"ap-bundle-{compat}", isCollectible: true)
     {
         public Func<AssemblyLoadContext, AssemblyName, Assembly?>? ResolveFromBundle { get; set; }
 
-        // Probe the bundle before the test runner's default context: its own FSharp.Core
-        // would otherwise hide missing packaged dependencies. Resolution uses production code.
+        // Probe the bundle before the test runner's default context: its own copies of the
+        // domain and SDK assemblies would otherwise hide missing packaged dependencies.
+        // Resolution uses production code.
         protected override Assembly? Load(AssemblyName assemblyName) =>
             ResolveFromBundle?.Invoke(this, assemblyName);
     }

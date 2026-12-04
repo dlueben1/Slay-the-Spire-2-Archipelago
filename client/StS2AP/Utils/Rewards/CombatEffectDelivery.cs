@@ -11,7 +11,6 @@ using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
-using StS2AP.DomainAdapters;
 using STS2RitsuLib.Networking.ManagedActions;
 using static StS2AP.Data.ItemTable;
 
@@ -273,8 +272,8 @@ internal sealed class CombatEffectDelivery
 
     private bool IsCurrentOwner(ApPlayerRunState owner) =>
         MultiplayerSupport.IsLocalOwnApSlot
-        && ParticipantAdapter.MatchReturning(
-            owner, ApParticipationKind.OwnApSlot, MultiplayerSupport.PreparedSlotIdentity).IsOk;
+        && ApRunData.TryMatchReturning(
+            owner, ApParticipationKind.OwnApSlot, MultiplayerSupport.PreparedSlotIdentity, out _, out _);
 
     private CombatEffectActionMessage DeserializeMessage(ReadOnlySpan<byte> bytes)
     {

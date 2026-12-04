@@ -99,7 +99,7 @@ for release instructions.
 
 ```sh
 python -m unittest discover -s scripts/tests -p 'test_*.py'
-dotnet test client/StS2AP.Domain.Tests/StS2AP.Domain.Tests.fsproj -c Release
+dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release
 ```
 
 Extract the exact candidate ZIP into a fresh staging folder, then run regressions

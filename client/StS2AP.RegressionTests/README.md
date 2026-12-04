@@ -6,7 +6,7 @@ This is an xUnit project. Run it from the repository root:
 dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release
 ```
 
-The normal suite references the domain library and links production C# helpers. Each case is discoverable through xUnit.
+The normal suite links the domain code in `client/StS2AP/Domain/` and other production C# helpers. Each case is discoverable through xUnit.
 
 ## Human Note:
 I've had a look at these test cases and for the most part they look roughly correct in my eyes
@@ -24,7 +24,7 @@ some tests. There might be a few suites which I haven't looked at as intensely.
 | Noncombat admission | Idle admission and each independently unsafe state; scheduler execution is excluded |
 | Rest-site policy | Rest/Smith locks, disabled actions, safe exits, relic actions, reached-act check ordering, collected checks, independent player inputs |
 | Session identity | Server-qualified destination versus run-slot equality, validated persisted identities, missing/invalid field rejection, and existing outbox JSON/file-key compatibility |
-| Participant interop | Existing wire kinds, missing/null inputs, and validated identities across C# mutation and fresh readiness checks; F# tests cover readiness and resume decisions |
+| Participants | Participation kind wire numbers, lobby readiness and blocker priority, receipt history validation, and resume identity matching |
 | Replica construction | Initialization, local counters, compensation, restore |
 | C# interop | Complete mirrored-reward decoding, actual wire/save DTO fixtures, immutable snapshots, save/reveal preservation and strict saved-card strategy rejection, and exception conversion |
 | Card offers | Deferred recipes, independent-offer digests, receipt/card-offer mismatch rejection, canonical JSON object order versus significant array order, refreshed models through save/progress deltas, and rejection of unsupported card contracts |
@@ -41,7 +41,7 @@ validation, and persistence helpers; they do not execute MegaCrit's card factory
 native picker, or live choice transport. Queue tests run the production async queue, but not its
 Harmony interception or the native message dispatcher. Those require a game-backed integration harness.
 
-F# domain rules and generated-input tests remain in `StS2AP.Domain.Tests`; C# logic need not be rewritten to test it.
+Domain rules (reward decoding, progressive starters, participants) live in `client/StS2AP/Domain/` and need no game DLLs, so this suite compiles and tests them directly.
 
 Packaging tests need built artifacts. Without the corresponding environment variable,
 xUnit reports them as skipped. A supplied path that is missing or invalid fails the test.
@@ -52,7 +52,7 @@ $env:STS2AP_TEST_ASSEMBLY = (Resolve-Path 'client/StS2AP/obj/Windows_NT/0.114.0/
 dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release --filter 'Category=Manifest'
 
 # Check a complete bundle from a full client build, including both variants and the loader.
-$env:STS2AP_TEST_BUNDLE = (Resolve-Path 'artifacts/fsharp-trial-game/mods/Archipelago').Path
+$env:STS2AP_TEST_BUNDLE = (Resolve-Path 'artifacts/bundle-trial-game/mods/Archipelago').Path
 dotnet test client/StS2AP.RegressionTests/StS2AP.RegressionTests.csproj -c Release --filter 'Category=Bundle'
 
 Remove-Item Env:STS2AP_TEST_ASSEMBLY, Env:STS2AP_TEST_BUNDLE
@@ -61,7 +61,7 @@ Remove-Item Env:STS2AP_TEST_ASSEMBLY, Env:STS2AP_TEST_BUNDLE
 Intermediate DLLs use `obj/Windows_NT/` on Windows and `obj/Unix/` on WSL/Linux.
 The manifest test opens both embedded JSON manifests and checks their version fields.
 The bundle test also checks the external mod version and uses the shipped loader to call
-the C# adapter in both variants. It verifies that FSharp.Core and the domain DLL load from
+the C# adapter in both variants. It verifies that the domain DLL and the AP SDK load from
 the bundle, so the test runner cannot hide a missing packaged dependency.
 Neither test starts Godot or proves in-game behavior.
 
