@@ -35,6 +35,7 @@
             DoubleBoss = 28,
             ProgressiveStarterCard = 29,
             ProgressiveStarterRelic = 30,
+            ChestGold = 31,
 
             /// ── Ephemeral Buff items (universal / character-agnostic) ──────────────────
             /// These are one-time-use filler items that apply a temporary in-combat buff
@@ -123,6 +124,7 @@
             { 28, "Disable Double Boss" },
             { 29, "Progressive Starter Card" },
             { 30, "Progressive Starter Relic" },
+            { 31, "Chest Gold" },
             { 500, "Free Attack" },
             { 501, "Free Power" },
             { 502, "Free Skill" },
@@ -170,6 +172,7 @@
             { APItem.CombatGold, 15 },
             { APItem.EliteGold, 40 },
             { APItem.BossGold, 100 },
+            { APItem.ChestGold, 47 },
         };
 
         public static bool IsUniversalTrap(long itemId) =>
@@ -237,6 +240,7 @@
               case APItem.CombatGold:
               case APItem.EliteGold:
               case APItem.BossGold:
+              case APItem.ChestGold:
                     return false;
               case APItem.Potion:
               case APItem.BonusWaxRelic:

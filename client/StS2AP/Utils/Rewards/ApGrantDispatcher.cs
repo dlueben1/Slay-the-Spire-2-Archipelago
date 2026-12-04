@@ -77,7 +77,7 @@ public static class ApGrantDispatcher
         bank.TryGetValue(characterOffset, out int previous);
         int total = previous + amount;
         bank[characterOffset] = total;
-        if (itemId is APItem.CombatGold or APItem.EliteGold or APItem.BossGold)
+        if (itemId is APItem.CombatGold or APItem.EliteGold or APItem.ChestGold or APItem.BossGold)
             GoldGainCount.RecordItemEnd(gainItemEnds, characterOffset, total);
         return true;
     }

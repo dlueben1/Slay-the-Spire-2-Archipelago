@@ -680,6 +680,8 @@ public static class ApRunData
             baseline.CardRewardsAttempted,
             baseline.RareCardRewardsAttempted,
             baseline.GoldRewardsAttempted,
+            baseline.EliteGoldRewardsAttempted,
+            baseline.ChestGoldRewardsAttempted,
             baseline.PotionRewardsAttempted,
             baseline.MultiplayerBossCompensatedActs
         );

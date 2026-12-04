@@ -35,7 +35,18 @@ namespace StS2AP.Models
         /// <summary>
         /// The maximum possible number of Relic Rewards that a player could have replaced with AP locations, regardless of settings.
         /// </summary>
-        public const int _maxRelicRewards = 10;
+        public const int _maxRelicRewards = _maxChestRelicRewards + _maxEliteRelicRewards;
+
+        /// <summary>
+        /// Chest Relic locations: the first chests of a run that send a check and earn a claim.
+        /// </summary>
+        public const int _maxChestRelicRewards = ApRunProgressState.MaxChestRelicRewards;
+
+        /// <summary>
+        /// Elite Relic locations: the first Elite relic rewards of a run that send a
+        /// check and earn a claim.
+        /// </summary>
+        public const int _maxEliteRelicRewards = ApRunProgressState.MaxEliteRelicRewards;
 
         /// <summary>
         /// The maximum possible number of Gold Rewards that a player could have replaced with AP locations.
@@ -48,6 +59,18 @@ namespace StS2AP.Models
         /// alongside the Combat Gold locations.
         /// </summary>
         public const int _maxBossGoldRewards = 2;
+
+        /// <summary>
+        /// Bonus Elite Gold locations: each of a run's first seven elites sends one on top of its
+        /// numbered Combat Gold location. Matches the APWorld's 7 locations per character.
+        /// </summary>
+        public const int _maxEliteGoldRewards = 7;
+
+        /// <summary>
+        /// Chest Gold locations: each of a run's first three chests with treasure sends one instead
+        /// of its gold. Matches the APWorld's 3 locations per character.
+        /// </summary>
+        public const int _maxChestGoldRewards = 3;
 
         /// <summary>
         /// The maximum possible number of Potion Rewards that a player could have replaced with AP locations.
@@ -93,10 +116,22 @@ namespace StS2AP.Models
         public int RareCardRewardsAttempted { get; set; } = 0;
 
         /// <summary>
-        /// Eligible Elite, chest, and Black Star rewards encountered this run. Attempts after ten
-        /// are still counted so we can give 'natural relics'.
+        /// Elite and chest rewards this run that earned a claim on an AP Relic item.
+        /// All of them share this one pool, however they were earned.
         /// </summary>
         public int RelicRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Chests with a relic opened this run, including those past the Chest Relic locations,
+        /// which keep their natural relic.
+        /// </summary>
+        public int ChestRelicRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Elite relic rewards this run, including those past the Elite Relic
+        /// locations, which keep their natural relic.
+        /// </summary>
+        public int EliteRelicRewardsAttempted { get; set; } = 0;
 
         /// <summary>
         /// Earned relic rewards not yet paired with a received Relic item. A bank is spent when
@@ -115,6 +150,18 @@ namespace StS2AP.Models
         /// It's only used if the player has GoldSanity on.
         /// </summary>
         public int GoldRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Keeps track of how many Elite gold rewards this run has offered a bonus Elite Gold location for.
+        /// It's only used if the player has GoldSanity on.
+        /// </summary>
+        public int EliteGoldRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Chests with treasure opened this run while GoldSanity is on, including those past the
+        /// Chest Gold locations, which keep their gold. Chest Gold N is the run's Nth chest.
+        /// </summary>
+        public int ChestGoldRewardsAttempted { get; set; } = 0;
 
         /// <summary>
         /// Keeps track of the number of times the game has tried to provide a Potion Reward.
@@ -141,7 +188,7 @@ namespace StS2AP.Models
 
         /// <summary>
         /// Maps an Archipelago Relic item's index to the choices pre-pulled from the RelicFactory for it.
-        /// Only AP-menu rewards use this; native Elite, chest, and Black Star rewards never do.
+        /// Only AP-menu rewards use this; native Elite, chest, and Black Star relics never do.
         /// This ensures that reopening or loading the AP menu shows the same choice.
         /// Cleared on each new run via <see cref="ResetTrackers"/>.
         /// </summary>
@@ -378,11 +425,15 @@ namespace StS2AP.Models
             RareCardRewardsAttempted = 0;
             BossRewardsDistributed = 0;
             RelicRewardsAttempted = 0;
+            ChestRelicRewardsAttempted = 0;
+            EliteRelicRewardsAttempted = 0;
             CombatsSinceLastWaxMelt = 0;
             BonusRelicAssignments.Clear();
             BankedRelicRewards = 0;
             RelicRewardsAvailableAnytimeForRun = RelicRewardUtility.EffectiveAvailableAnytime;
             GoldRewardsAttempted = 0;
+            EliteGoldRewardsAttempted = 0;
+            ChestGoldRewardsAttempted = 0;
             PotionRewardsAttempted = 0;
             MultiplayerBossCompensatedActs.Clear();
             CheckedCampfireLocationIds.Clear();
@@ -485,8 +536,8 @@ namespace StS2AP.Models
         internal int UniversalBuffsConvertedToGold { get; set; }
 
         /// <summary>
-        /// Per character, the raw GoldReceived totals at which each Combat, Elite and Boss Gold
-        /// item ends, in receipt order. A claim counts each one as a separate gold gain. Built
+        /// Per character, the raw GoldReceived totals at which each Combat, Elite, Chest and Boss
+        /// Gold item ends, in receipt order. A claim counts each one as a separate gold gain. Built
         /// alongside GoldReceived; not saved.
         /// </summary>
         internal Dictionary<long, List<int>> GoldGainItemEnds { get; set; } = new();
@@ -689,12 +740,16 @@ namespace StS2AP.Models
                 CardRewardsAttempted = CardRewardsAttempted,
                 RareCardRewardsAttempted = RareCardRewardsAttempted,
                 RelicRewardsAttempted = RelicRewardsAttempted,
+                ChestRelicRewardsAttempted = ChestRelicRewardsAttempted,
+                EliteRelicRewardsAttempted = EliteRelicRewardsAttempted,
                 CombatsSinceLastWaxMelt = CombatsSinceLastWaxMelt,
                 BonusRelicAssignments = new(BonusRelicAssignments),
                 BankedRelicRewards = BankedRelicRewards,
                 RelicRewardsAvailableAnytimeForRun = RelicRewardsAvailableAnytimeForRun,
                 RelicReceiptIndexesByCharacter = GetRelicReceiptIndexSnapshot(),
                 GoldRewardsAttempted = GoldRewardsAttempted,
+                EliteGoldRewardsAttempted = EliteGoldRewardsAttempted,
+                ChestGoldRewardsAttempted = ChestGoldRewardsAttempted,
                 PotionRewardsAttempted = PotionRewardsAttempted,
                 BossRewardsDistributed = BossRewardsDistributed,
                 MultiplayerBossCompensatedActs = new HashSet<int>(
@@ -803,11 +858,15 @@ namespace StS2AP.Models
                 CardRewardsAttempted = saveData.CardRewardsAttempted,
                 RareCardRewardsAttempted = saveData.RareCardRewardsAttempted,
                 RelicRewardsAttempted = saveData.RelicRewardsAttempted,
+                ChestRelicRewardsAttempted = saveData.ChestRelicRewardsAttempted,
+                EliteRelicRewardsAttempted = saveData.EliteRelicRewardsAttempted,
                 CombatsSinceLastWaxMelt = saveData.CombatsSinceLastWaxMelt,
                 BonusRelicAssignments = new(saveData.BonusRelicAssignments),
                 BankedRelicRewards = saveData.BankedRelicRewards,
                 RelicRewardsAvailableAnytimeForRun = saveData.RelicRewardsAvailableAnytimeForRun,
                 GoldRewardsAttempted = saveData.GoldRewardsAttempted,
+                EliteGoldRewardsAttempted = saveData.EliteGoldRewardsAttempted,
+                ChestGoldRewardsAttempted = saveData.ChestGoldRewardsAttempted,
                 PotionRewardsAttempted = saveData.PotionRewardsAttempted,
                 BossRewardsDistributed = saveData.BossRewardsDistributed,
                 MultiplayerBossCompensatedActs = new HashSet<int>(

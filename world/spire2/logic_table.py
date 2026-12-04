@@ -22,7 +22,9 @@ class PowerCheck:
     """What a run needs to clear one region, and the support a normal run has by then."""
     act: int
     power: float
-    # Combat card rewards a normal run has seen on entering the region.
+    # Combat card rewards a normal run has seen on entering the region. Not a requirement: with
+    # half shuffle every other one stays vanilla and adds card strength (vanilla_card_strength),
+    # and the Late rows count the fights behind normal_run_gold.
     card_rewards: int
     # Card strength needed however many relics the run has.
     minimum_cards: float
@@ -124,9 +126,10 @@ REGIONS: dict[str, PowerCheck] = {
     "Act 3 Boss Arena": PowerCheck(3, 30.0,  21,  7.0, rest=True, smith=SMITHS_BOSS, remove=True, shop=True),
 }
 
-# Relic N is the run's Nth elite, chest or Black Star reward. Relic 1 is the Act 1 chest on the
-# path. Elite-ready runs are expected to fight three elites in Act 1 and two in Acts 2 and 3:
-# Act 1's elites give relics 2-4, Act 2's chest and elites give 5-7, and Act 3's give 8-10.
+# Chests and elites count separately: Chest Relic N is the run's Nth chest, and Elite Relic N its
+# Nth elite; Black Star's extra relic stays a normal relic with no check. Elite-ready runs are
+# expected to fight three elites in Act 1 and two in Acts 2 and 3, which makes the seven Elite
+# Relic checks.
 # A strong run takes extra Act 1 elites easily, while Act 3 is the final act, where losing costs
 # the whole run, so runs tend to dodge its elites. A port of the game's map generator, with the
 # Swarming Elites that the relic checks assume, finds a path past three elites in 98%, 96% and
@@ -138,22 +141,35 @@ ELITES_PER_ACT = (3, 2, 2)
 # get a lot of floor checks
 # until you get strong enough to where you can fight elites. In practice this has worked pretty well
 # especially with relic 2 and relic 3 which felt too hard at times to logically get
-def _relic_regions() -> dict[int, str]:
-    """Each Relic N's region: Act 1's chest, then each act's elites, after the Act 2 and 3 chests."""
-    regions = ["Mid Act 1"]
-    for act, elites in enumerate(ELITES_PER_ACT, start=1):
-        if act > 1:
-            regions.append(f"Act {act} Chest")
-        regions += [f"Act {act} Elite {number}" for number in range(1, elites + 1)]
-    return dict(enumerate(regions, start=1))
+#
+# Each relic reward of a run that fights every elite in ELITES_PER_ACT, in the order it takes them.
+# Relic 1 is the Act 1 chest, which every path passes in Mid Act 1. Only that run opens the Act 2
+# chest as its 5th relic and the Act 3 chest as its 8th, so those chests have their own regions on
+# the elite track. Claimable relics count along this order.
+RELIC_REGIONS = {
+    1: "Mid Act 1",
+    2: "Act 1 Elite 1", 3: "Act 1 Elite 2", 4: "Act 1 Elite 3",
+    5: "Act 2 Chest",   6: "Act 2 Elite 1", 7: "Act 2 Elite 2",
+    8: "Act 3 Chest",   9: "Act 3 Elite 1", 10: "Act 3 Elite 2",
+}
 
+# Each Chest Relic and Elite Relic location's region. Chest Relic N is the run's Nth chest and
+# Elite Relic N its Nth elite.
+RELIC_LOCATIONS = {
+    "Chest Relic 1": "Mid Act 1", "Chest Relic 2": "Act 2 Chest", "Chest Relic 3": "Act 3 Chest",
+    "Elite Relic 1": "Act 1 Elite 1", "Elite Relic 2": "Act 1 Elite 2", "Elite Relic 3": "Act 1 Elite 3",
+    "Elite Relic 4": "Act 2 Elite 1", "Elite Relic 5": "Act 2 Elite 2",
+    "Elite Relic 6": "Act 3 Elite 1", "Elite Relic 7": "Act 3 Elite 2",
+}
 
-RELIC_REGIONS = _relic_regions()
-RELIC_NUMBERS = {region: number for number, region in RELIC_REGIONS.items()}
-assert len(RELIC_REGIONS) == 10, "the client counts ten relic rewards"
-assert ({region for region in REGIONS if " Elite " in region}
-        == {region for region in RELIC_REGIONS.values() if " Elite " in region}), \
-    "REGIONS needs exactly one elite row per elite in ELITES_PER_ACT"
+# Each expected elite also sends a bonus Elite Gold check, on top of the Combat Gold check its gold
+# reward already is, so Elite Gold N shares its region with Elite Relic N. The item pool keeps its
+# gold, and filler fills the extra locations.
+ELITE_GOLD_REGIONS = {
+    1: "Act 1 Elite 1", 2: "Act 1 Elite 2", 3: "Act 1 Elite 3",
+    4: "Act 2 Elite 1", 5: "Act 2 Elite 2",
+    6: "Act 3 Elite 1", 7: "Act 3 Elite 2",
+}
 
 
 def last_elite(act: int) -> str:
@@ -162,43 +178,65 @@ def last_elite(act: int) -> str:
 
 # --- Claimable relics ------------------------------------------------------------------------
 
-# Relics logically gotten from just the mid act chest. Doesn't take into account the small
-# chance to get chests from events.
+# How many relic rewards a run has taken by each region, which caps the AP Relic items that count
+# towards its power. A run reaches the same chest with very different counts: Mid Act 3 is 3 for a
+# run that walked around every elite (one chest per act), while Act 3 Elite 1 is 8 for a run that
+# fought all of them.
+#
+# Path regions count the relics from chests alone: each act's chest from its Mid region on.
+# Doesn't take into account the small chance to get chests from events.
+# A chest region counts the chests before it; fighting earlier elites adds to that
+# (ELITE_RELIC_REWARDS). An elite region counts the relics before its own, Relic N - 1: the fight
+# is still ahead on entering.
 PATH_RELIC_REWARDS = {
     "Act 1 Hallway": 0, "Mid Act 1": 1, "Late Act 1": 1, "Act 1 Boss Arena": 1,
-    "Early Act 2": 1, "Mid Act 2": 2, "Late Act 2": 2, "Act 2 Boss Arena": 2,
-    "Early Act 3": 2, "Mid Act 3": 3, "Late Act 3": 3, "Act 3 Boss Arena": 3,
-    **{region: number - 1 for number, region in RELIC_REGIONS.items() if number > 1},
+    "Early Act 2": 1,   "Mid Act 2": 2, "Late Act 2": 2, "Act 2 Boss Arena": 2,
+    "Early Act 3": 2,   "Mid Act 3": 3, "Late Act 3": 3, "Act 3 Boss Arena": 3,
+
+    "Act 1 Elite 1": 1, "Act 1 Elite 2": 2, "Act 1 Elite 3": 3,
+    "Act 2 Chest": 1,   "Act 2 Elite 1": 5, "Act 2 Elite 2": 6,
+    "Act 3 Chest": 2,   "Act 3 Elite 1": 8, "Act 3 Elite 2": 9,
 }
-# Relic rewards taken by a region after also fighting an earlier act's elites, up to its second
-# elite or a later one. Helper table to better handle relics available anytime. Two elites an act
-# is what an elite-ready run takes; Act 1's third asks for far more power, so a run that can
-# fight only two Act 1 elites still claims their relics.
-FIRST_CREDITED_ELITE = 2
 
+# A path or chest region's higher relic count once the run can reach an elite track region: that
+# elite's relic number plus the chests passed since. Helper table to better handle relics
+# available anytime. Late and Boss regions also credit their own act's elites; Early, Chest and Mid
+# only earlier acts', and Early and Chest have not passed their own act's chest yet.
+# Each act's elites count from the second on. Two elites an act is what an elite-ready run takes;
+# Act 1's third asks for far more power, so a run that can fight only two Act 1 elites still
+# claims their relics.
+ELITE_RELIC_REWARDS = {
+    "Late Act 1":       {"Act 1 Elite 2": 3, "Act 1 Elite 3": 4},
+    "Act 1 Boss Arena": {"Act 1 Elite 2": 3, "Act 1 Elite 3": 4},
+    "Early Act 2":      {"Act 1 Elite 2": 3, "Act 1 Elite 3": 4},
+    "Act 2 Chest":      {"Act 1 Elite 2": 3, "Act 1 Elite 3": 4},
+    "Mid Act 2":        {"Act 1 Elite 2": 4, "Act 1 Elite 3": 5},
+    "Late Act 2":       {"Act 1 Elite 2": 4, "Act 1 Elite 3": 5, "Act 2 Elite 2": 7},
+    "Act 2 Boss Arena": {"Act 1 Elite 2": 4, "Act 1 Elite 3": 5, "Act 2 Elite 2": 7},
+    "Early Act 3":      {"Act 1 Elite 2": 4, "Act 1 Elite 3": 5, "Act 2 Elite 2": 7},
+    "Act 3 Chest":      {"Act 1 Elite 2": 4, "Act 1 Elite 3": 5, "Act 2 Elite 2": 7},
+    "Mid Act 3":        {"Act 1 Elite 2": 5, "Act 1 Elite 3": 6, "Act 2 Elite 2": 8},
+    "Late Act 3":       {"Act 1 Elite 2": 5, "Act 1 Elite 3": 6, "Act 2 Elite 2": 8, "Act 3 Elite 2": 10},
+    "Act 3 Boss Arena": {"Act 1 Elite 2": 5, "Act 1 Elite 3": 6, "Act 2 Elite 2": 8, "Act 3 Elite 2": 10},
+}
 
-def _elite_relic_rewards() -> dict[str, dict[str, int]]:
-    """For each path region, the relic rewards a run has taken after each credited elite of an
-    earlier act (or of its own act, from Late on): that elite's relic number plus the chests
-    passed since."""
-    rewards = {}
-    for act in (1, 2, 3):
-        for stage, passed_own_chest in (("Early", False), ("Mid", True), ("Late", True), ("Boss", True)):
-            region = f"Act {act} Boss Arena" if stage == "Boss" else f"{stage} Act {act}"
-            last_elite_act = act if stage in ("Late", "Boss") else act - 1
-            alternatives = {}
-            for elite_act in range(1, last_elite_act + 1):
-                chests_since = act - elite_act - 1 + passed_own_chest if act > elite_act else 0
-                elites = ELITES_PER_ACT[elite_act - 1]
-                for number in range(min(FIRST_CREDITED_ELITE, elites), elites + 1):
-                    elite = f"Act {elite_act} Elite {number}"
-                    alternatives[elite] = RELIC_NUMBERS[elite] + chests_since
-            if alternatives:
-                rewards[region] = alternatives
-    return rewards
-
-
-ELITE_RELIC_REWARDS = _elite_relic_rewards()
+# The tables above are written out by hand, so check them against each other.
+_EXPECTED_ELITES = [f"Act {act} Elite {number}" for act, elites in enumerate(ELITES_PER_ACT, start=1)
+                    for number in range(1, elites + 1)]
+assert list(RELIC_REGIONS) == list(range(1, 11)), "the client counts ten relic rewards"
+assert [region for region in RELIC_REGIONS.values() if " Elite " in region] == _EXPECTED_ELITES, \
+    "RELIC_REGIONS needs one row per elite in ELITES_PER_ACT"
+assert ({region for region in REGIONS if " Elite " in region} == set(_EXPECTED_ELITES)), \
+    "REGIONS needs exactly one elite row per elite in ELITES_PER_ACT"
+assert sorted(RELIC_LOCATIONS.values()) == sorted(RELIC_REGIONS.values()), \
+    "each relic reward needs exactly one Chest Relic or Elite Relic location"
+assert [RELIC_LOCATIONS[f"Elite Relic {number}"] for number in range(1, 8)] == _EXPECTED_ELITES, \
+    "the client counts seven Elite Relic checks, one per expected elite"
+assert [RELIC_LOCATIONS[f"Chest Relic {number}"] for number in range(1, 4)] == \
+    ["Mid Act 1", "Act 2 Chest", "Act 3 Chest"], "the client counts three Chest Relic checks"
+assert list(ELITE_GOLD_REGIONS.values()) == _EXPECTED_ELITES, "the client counts seven Elite Gold checks"
+assert all(PATH_RELIC_REWARDS[region] == number - 1 for number, region in RELIC_REGIONS.items()
+           if " Elite " in region), "an elite region counts the relic rewards before its own"
 
 
 # --- Card strength and power from AP items ---------------------------------------------------
@@ -226,7 +264,6 @@ SIGHT_BONUS_POWER = {
     "Pile Sight": 1.5,
     "Map Sight": 1.0,
     "Card Sight": 2.0,
-    # Placeholder until the user picks a number. The bonus only works in singleplayer.
     "Relic Sight": 1.5,
 }
 # Half shuffle leaves every other combat card reward vanilla.
@@ -305,6 +342,7 @@ ELITE_GOLD = 30
 BOSS_GOLD = 75
 STARTING_GOLD = 99
 CHEST_GOLD = 31
+CHEST_GOLD_ITEM = 35    # a Chest Gold item (47 gold) with the Poverty allowance
 # Gold from gold items each act's shop needs, by Shop Sanity Costs.
 SHOP_GOLD_BY_COST_MODE = (
     (0, 30, 60),        # Fixed: 15 per check
@@ -318,10 +356,11 @@ SHOP_GOLD_BY_COST_MODE = (
 
 # A shop turns gold into power. With Gold Sanity, whose checks replace vanilla fight gold, shop
 # choices count only as far as a run's gold reaches a normal run's by that act's Late region,
-# walking around elites. A run counts its starting and chest gold, Elite and Boss Gold, and every
-# Combat Gold: those are small and plentiful, and counting them would make 13 more items per
-# character progression in worlds without Shop Sanity.
-COMBAT_GOLD_ITEMS = 13  # in a Gold Sanity item pool
+# walking around elites. A run counts its starting gold, the Elite, Chest and Boss Gold it holds,
+# and every Combat Gold: Combat Gold is small and plentiful, and counting it would make 16 more
+# items per character progression in worlds without Shop Sanity.
+COMBAT_GOLD_ITEMS = 16  # in a Gold Sanity item pool
+CHEST_GOLD_ITEMS = 3    # one per Chest Gold location
 
 
 def normal_run_gold(act: int) -> int:
@@ -330,7 +369,7 @@ def normal_run_gold(act: int) -> int:
     return STARTING_GOLD + COMBAT_GOLD * fights + CHEST_GOLD * act + BOSS_GOLD * (act - 1)
 
 
-def gold_sanity_run_gold(act: int, elite_gold_items: int, boss_gold_items: int) -> int:
-    """Gold a Gold Sanity run has for an act's shops, with every Combat Gold assumed held."""
-    return (STARTING_GOLD + CHEST_GOLD * act + COMBAT_GOLD * COMBAT_GOLD_ITEMS
-            + ELITE_GOLD * elite_gold_items + BOSS_GOLD * boss_gold_items)
+def gold_sanity_run_gold(elite_gold_items: int, chest_gold_items: int, boss_gold_items: int) -> int:
+    """Gold a Gold Sanity run has for its shops, with every Combat Gold assumed held."""
+    return (STARTING_GOLD + COMBAT_GOLD * COMBAT_GOLD_ITEMS + ELITE_GOLD * elite_gold_items
+            + CHEST_GOLD_ITEM * chest_gold_items + BOSS_GOLD * boss_gold_items)

@@ -64,7 +64,7 @@ namespace StS2AP.Models
         public AncientRelicPoolMode AncientRelicPool { get; set; } = AncientRelicPoolMode.Balanced;
 
         /// <summary>
-        /// Number of Relic receipts that do not need an earned Elite, chest, or Black Star reward.
+        /// Number of Relic receipts that do not need an earned Elite or chest reward.
         /// </summary>
         public int RelicRewardsAvailableAnytime { get; set; } = 10;
 
@@ -283,6 +283,19 @@ namespace StS2AP.Models
         public int DeathLinkDamagePercent { get; set; }
 
         public Version APWorldVersion { get; set; } = new(0, 0, 0);
+
+        /// <summary>
+        /// The slot's APWorld CompatFlag, or 0 when the APWorld did not send one.
+        /// </summary>
+        public int CompatFlag { get; set; }
+
+        /// <summary>
+        /// Whether the slot has the locations CompatFlag 4 added: split Chest Relic and Elite
+        /// Relic checks, bonus Elite Gold checks, and Chest Gold checks in place of chest gold.
+        /// Older slots number every chest and elite relic together as Relic 1-10, and keep
+        /// vanilla chest gold.
+        /// </summary>
+        public bool HasCompat4Locations() => CompatFlag >= 4;
 
         #endregion
 

@@ -104,8 +104,9 @@ namespace StS2AP.Patches
         {
             // IMPORTANT: The APWorld intentionally retains the singleplayer location counts.
             // Multiplayer automatically contributes missing card, combat-gold, and potion checks
-            // at the Act 1/2 bosses, plus Relic 10 at the Act 3 boss, so every replica advances
-            // the same numbered cursors at deterministic boundaries.
+            // at the Act 1/2 bosses, plus the last Elite Relic and Elite Gold (Relic 10 for older
+            // slots) at the Act 3 boss, so every replica advances the same numbered cursors at
+            // deterministic boundaries.
             if (act is 1 or 2)
             {
                 QueueSyntheticCardCheck(player, settings);
@@ -144,12 +145,34 @@ namespace StS2AP.Patches
             {
                 // Relic attempts also authorize and bank incoming relic rewards. This is only an
                 // outgoing location replacement, so send the final Act 3 check without touching
-                // RelicRewardsAttempted or BankedRelicRewards.
+                // the relic reward counters or BankedRelicRewards.
+                // Older slots number all relics together, so their last check is Relic 10.
+                if (!settings.HasCompat4Locations())
+                {
+                    MultiplayerLocationChecks.QueueCheck(
+                        player,
+                        $"{player.APName()} Relic {ArchipelagoProgress._maxRelicRewards}",
+                        LocationData.GetLegacyRelicLocation(player, ArchipelagoProgress._maxRelicRewards)
+                    );
+                    return;
+                }
+
                 MultiplayerLocationChecks.QueueCheck(
                     player,
-                    $"{player.APName()} Relic {ArchipelagoProgress._maxRelicRewards}",
-                    LocationData.GetRelicLocation(player, ArchipelagoProgress._maxRelicRewards)
+                    $"{player.APName()} Elite Relic {ArchipelagoProgress._maxEliteRelicRewards}",
+                    LocationData.GetEliteRelicLocation(player, ArchipelagoProgress._maxEliteRelicRewards)
                 );
+
+                // The last Elite Gold check sits on the same elite as the last Elite Relic. Like
+                // that relic check, it is sent without advancing the Elite Gold counter.
+                if (settings.GoldSanity)
+                {
+                    MultiplayerLocationChecks.QueueCheck(
+                        player,
+                        $"{player.APName()} Elite Gold {ArchipelagoProgress._maxEliteGoldRewards}",
+                        LocationData.GetEliteGoldLocation(player, ArchipelagoProgress._maxEliteGoldRewards)
+                    );
+                }
             }
         }
 
