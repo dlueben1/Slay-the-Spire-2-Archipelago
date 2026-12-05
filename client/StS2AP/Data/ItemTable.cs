@@ -139,59 +139,15 @@
         public static bool IsMultiplayerBuffGoldFallback(long itemId) =>
             MultiplayerBuffGoldFallbacks.Contains((APItem)itemId);
 
-        public static bool CanBePickedUp(this APItem item)
+        public static bool CanBePickedUp(this APItem item) => item switch
         {
-            switch(item)
-            {
-              case APItem.CAWCAW:
-                   return false;
-              case APItem.CardReward:
-              case APItem.RareCardReward:
-              case APItem.Relic:
-                    return true;
-              case APItem.ProgressiveAncient:
-                    // pickup is true if Anytime since Relics are in AP reward menu, false otherwise
-                    return StS2AP.Utils.AncientSettingsUtility.Current.Location == AncientRelicLocation.Anytime;
-              case APItem.ProgressiveRest:
-              case APItem.ProgressiveSmith:
-              case APItem.ShopCardSlot:
-              case APItem.NeutralShopCardSlot:
-              case APItem.ShopRelicSlot:
-              case APItem.ShopPotionSlot:
-              case APItem.ProgressiveShopRemove:
-              case APItem.ProgressiveStarterCard:
-              case APItem.ProgressiveStarterRelic:
-                    return false;
-              case APItem.Unlock:
-                    return false;
-              case APItem.OneGold:
-              case APItem.FiveGold:
-              case APItem.CombatGold:
-              case APItem.EliteGold:
-              case APItem.BossGold:
-              case APItem.ChestGold:
-                    return false;
-              case APItem.Potion:
-              case APItem.BonusWaxRelic:
-              case APItem.BonusRelic:
-              case APItem.BonusEnchantment:
-              case APItem.BonusEnchantedCards:
-              case APItem.BonusMaxHp:
-              case APItem.BonusCards:
-                    return true;
-              case APItem.SwarmingElites:
-              case APItem.WearyTraveler:
-              case APItem.Poverty:
-              case APItem.TightBelt:
-              case APItem.AscenderBane:
-              case APItem.Inflation:
-              case APItem.Scarcity:
-              case APItem.ToughEnemies:
-              case APItem.DeadlyEnemies:
-              case APItem.DoubleBoss:
-                    return false;
-            }
-            return false;
-        }
+            APItem.CardReward or APItem.RareCardReward or APItem.Relic or APItem.Potion
+                or APItem.BonusWaxRelic or APItem.BonusRelic or APItem.BonusEnchantment
+                or APItem.BonusEnchantedCards or APItem.BonusMaxHp or APItem.BonusCards => true,
+            // Anytime Ancient relics wait in the AP reward menu.
+            APItem.ProgressiveAncient =>
+                StS2AP.Utils.AncientSettingsUtility.Current.Location == AncientRelicLocation.Anytime,
+            _ => false,
+        };
     }
 }
