@@ -211,7 +211,7 @@ namespace StS2AP.Patches
         public static void UpdateCharacterSelectAscension(
             NCharacterSelectScreen screen,
             NCharacterSelectButton? characterButton,
-            CharacterModel character
+            CharacterModel? character
         )
         {
             if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.AscensionEffects))
@@ -240,6 +240,11 @@ namespace StS2AP.Patches
                 panel.Visible = true;
                 return;
             }
+
+            // A new host lobby raises the ascension signals while the panel is set up, before
+            // the local player has a character. Leave the panel alone until one is selected.
+            if (character == null)
+                return;
 
             ArchipelagoSettings? settings = ArchipelagoClient.Settings;
             if (characterButton?.IsLocked == true
