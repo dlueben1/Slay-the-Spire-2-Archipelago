@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.sts2.Core.Nodes.TopBar;
-using StS2AP.Utils;
 using StS2AP.Utils.Combat;
 
 namespace StS2AP.Patches;

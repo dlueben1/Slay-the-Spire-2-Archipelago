@@ -184,11 +184,6 @@ namespace StS2AP.UI
             _rootPanel != null && GodotObject.IsInstanceValid(_rootPanel);
 
         /// <summary>
-        /// Whether the tracker panel is currently present and visible.
-        /// </summary>
-        public static bool IsVisible => _rootPanel?.Visible ?? false;
-
-        /// <summary>
         /// Injects the tracker panel into the scene tree, creating it if it does not yet exist.
         /// Safe to call multiple times — duplicate injection is ignored.
         /// </summary>
@@ -211,7 +206,7 @@ namespace StS2AP.UI
                 }
 
                 // Avoid rebuilding the UI if it is already present
-                if (_rootPanel != null && IsInstanceValid(_rootPanel))
+                if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
                 {
                     Show();
                     return;
@@ -244,7 +239,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void RemoveUI()
         {
-            if (_canvasLayer != null && IsInstanceValid(_canvasLayer))
+            if (_canvasLayer != null && GodotObject.IsInstanceValid(_canvasLayer))
             {
                 _canvasLayer.QueueFree();
                 _canvasLayer         = null;
@@ -292,20 +287,9 @@ namespace StS2AP.UI
         /// </summary>
         public static void Show()
         {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
+            if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
             {
                 _rootPanel.Visible = true;
-            }
-        }
-
-        /// <summary>
-        /// Hides the tracker panel without removing it from the tree.
-        /// </summary>
-        public static void Hide()
-        {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
-            {
-                _rootPanel.Visible = false;
             }
         }
 
@@ -316,7 +300,7 @@ namespace StS2AP.UI
         /// <param name="bbcodeText">BBCode-formatted string to display.</param>
         public static void SetContent(string bbcodeText)
         {
-            if (_contentLabel != null && IsInstanceValid(_contentLabel))
+            if (_contentLabel != null && GodotObject.IsInstanceValid(_contentLabel))
             {
                 // Re-apply the font size each time — the game sometimes resets theme overrides
                 _contentLabel.RemoveThemeFontSizeOverride("normal_font_size");
@@ -333,7 +317,7 @@ namespace StS2AP.UI
         /// <param name="row">The ItemCountLabel to add.</param>
         public static void AddCheckRow(ItemCountLabel row)
         {
-            if (_leftListContainer == null || !IsInstanceValid(_leftListContainer))
+            if (_leftListContainer == null || !GodotObject.IsInstanceValid(_leftListContainer))
             {
                 LogUtility.Warn("[CharTracker] Left list container not yet initialized; row will not be added");
                 return;
@@ -349,7 +333,7 @@ namespace StS2AP.UI
         /// <param name="row">The ItemCountLabel to add.</param>
         public static void AddItemRow(ItemCountLabel row)
         {
-            if (_rightListContainer == null || !IsInstanceValid(_rightListContainer))
+            if (_rightListContainer == null || !GodotObject.IsInstanceValid(_rightListContainer))
             {
                 LogUtility.Warn("[CharTracker] Right list container not yet initialized; row will not be added");
                 return;
@@ -663,14 +647,6 @@ namespace StS2AP.UI
         #region Helpers
 
         /// <summary>
-        /// Checks whether a GodotObject instance is still valid (not null and not freed).
-        /// </summary>
-        private static bool IsInstanceValid(GodotObject obj)
-        {
-            return GodotObject.IsInstanceValid(obj);
-        }
-
-        /// <summary>
         /// Adds <paramref name="row"/> to <paramref name="listContainer"/>, automatically
         /// creating a new <see cref="VBoxContainer"/> sub-column whenever
         /// <see cref="MaxRowsPerColumn"/> rows have been placed in the current one.
@@ -682,7 +658,7 @@ namespace StS2AP.UI
             ref int            columnRowCount)
         {
             // Spin up a new column if we haven't started one yet, or the current one is full
-            if (currentColumn == null || !IsInstanceValid(currentColumn) || columnRowCount >= MaxRowsPerColumn)
+            if (currentColumn == null || !GodotObject.IsInstanceValid(currentColumn) || columnRowCount >= MaxRowsPerColumn)
             {
                 currentColumn = new VBoxContainer();
                 currentColumn.AddThemeConstantOverride("separation", 4);

@@ -1,4 +1,3 @@
-using StS2AP.Persistence;
 using Godot;
 using Newtonsoft.Json;
 using StS2AP.Utils;
@@ -21,16 +20,6 @@ namespace StS2AP.UI
         // True while the label shows the progress of an attempt started from this form,
         // rather than a result or an error.
         private static bool _statusShowsProgress;
-
-        /// <summary>
-        /// Whether the UI is currently visible
-        /// </summary>
-        public static bool IsVisible => _rootPanel?.Visible ?? false;
-
-        /// <summary>
-        /// Event fired when the Connect button is pressed
-        /// </summary>
-        public static event Action<string, string, string>? OnConnectPressed;
 
         /// <summary>
         /// Injects the Archipelago connection UI into the current scene tree.
@@ -58,7 +47,7 @@ namespace StS2AP.UI
                 }
 
                 // Don't build the UI if it's already present, just make sure it's visible
-                if (_rootPanel != null && IsInstanceValid(_rootPanel))
+                if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
                 {
                     // reset the button's, this previously didn't happen during a disconnect
                     SetStatus("");
@@ -106,23 +95,6 @@ namespace StS2AP.UI
                 _slotNameInput.Text = slotNameOverride;
         }
 
-        /// <summary>
-        /// Removes the UI from the scene tree
-        /// </summary>
-        public static void RemoveUI()
-        {
-            ArchipelagoClient.ConnectionStateChanged -= OnConnectionResult;
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
-            {
-                var parent = _rootPanel.GetParent();
-                if (parent != null)
-                {
-                    parent.QueueFree(); // Free the CanvasLayer which contains our UI
-                }
-                _rootPanel = null;
-            }
-        }
-
         internal static void CancelPendingAttempt()
         {
             ArchipelagoClient.ConnectionStateChanged -= OnConnectionResult;
@@ -137,7 +109,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void Show()
         {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
+            if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
             {
                 _rootPanel.Visible = true;
                 FocusFirstInput();
@@ -150,7 +122,7 @@ namespace StS2AP.UI
         public static void Hide()
         {
             // Hide the Connection UI
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
+            if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
             {
                 _rootPanel.Visible = false;
             }
@@ -162,7 +134,7 @@ namespace StS2AP.UI
         public static void SetStatus(string status)
         {
             _statusShowsProgress = false;
-            if (_statusLabel != null && IsInstanceValid(_statusLabel))
+            if (_statusLabel != null && GodotObject.IsInstanceValid(_statusLabel))
             {
                 _statusLabel.Text = status;
             }
@@ -174,7 +146,7 @@ namespace StS2AP.UI
         /// </summary>
         internal static void ShowConnectProgress(string status)
         {
-            if (_statusShowsProgress && _statusLabel != null && IsInstanceValid(_statusLabel))
+            if (_statusShowsProgress && _statusLabel != null && GodotObject.IsInstanceValid(_statusLabel))
                 _statusLabel.Text = status;
         }
 
@@ -183,7 +155,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void SetConnectButtonEnabled(bool enabled)
         {
-            if (_connectButton != null && IsInstanceValid(_connectButton))
+            if (_connectButton != null && GodotObject.IsInstanceValid(_connectButton))
             {
                 _connectButton.Disabled = !enabled;
             }
@@ -194,18 +166,13 @@ namespace StS2AP.UI
         /// </summary>
         public static void SetCloseButtonEnabled(bool enabled)
         {
-            if (_closeButton != null && IsInstanceValid(_closeButton))
+            if (_closeButton != null && GodotObject.IsInstanceValid(_closeButton))
             {
                 _closeButton.Disabled = !enabled;
                 _closeButton.Text = enabled && ArchipelagoClient.State is
                     ConnectionState.Connecting or ConnectionState.Reconnecting
                         ? "Cancel connection" : "Close";
             }
-        }
-
-        private static bool IsInstanceValid(GodotObject obj)
-        {
-            return GodotObject.IsInstanceValid(obj);
         }
 
         private static Control CreateUI()
@@ -451,7 +418,7 @@ namespace StS2AP.UI
                 {
                     focusedButton.EmitSignal(BaseButton.SignalName.Pressed);
                 }
-                else if (isEscape && _closeButton != null && IsInstanceValid(_closeButton) &&
+                else if (isEscape && _closeButton != null && GodotObject.IsInstanceValid(_closeButton) &&
                     !_closeButton.Disabled)
                 {
                     _closeButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -465,7 +432,7 @@ namespace StS2AP.UI
 
         private static void FocusFirstInput()
         {
-            if (_slotNameInput != null && IsInstanceValid(_slotNameInput))
+            if (_slotNameInput != null && GodotObject.IsInstanceValid(_slotNameInput))
             {
                 _slotNameInput.GrabFocus();
             }
@@ -473,7 +440,7 @@ namespace StS2AP.UI
 
         private static void OnInputSubmitted(string _)
         {
-            if (_connectButton != null && IsInstanceValid(_connectButton) && !_connectButton.Disabled)
+            if (_connectButton != null && GodotObject.IsInstanceValid(_connectButton) && !_connectButton.Disabled)
             {
                 _connectButton.EmitSignal(BaseButton.SignalName.Pressed);
             }
@@ -588,10 +555,6 @@ namespace StS2AP.UI
                 Password = password,
             };
             connectionData.Save();
-
-
-            // Fire the event for external handling
-            OnConnectPressed?.Invoke(slotName, url, password);
         }
 
         /// <summary>
@@ -624,7 +587,7 @@ namespace StS2AP.UI
             // We failed to connect
             else if (state == ConnectionState.Disconnected)
             {
-                if (_statusLabel == null || !IsInstanceValid(_statusLabel) || _statusShowsProgress)
+                if (_statusLabel == null || !GodotObject.IsInstanceValid(_statusLabel) || _statusShowsProgress)
                     SetStatus("Failed to connect. Please check your details and try again.");
                 SetConnectButtonEnabled(true);
                 SetCloseButtonEnabled(true);
@@ -650,7 +613,6 @@ namespace StS2AP.UI
             public string SlotName { get; set; } = "Player1";
             public string Connection { get; set; } = "archipelago.gg:38281";
             public string Password { get; set; } = "";
-
 
             public static ConnectionData Load()
             {

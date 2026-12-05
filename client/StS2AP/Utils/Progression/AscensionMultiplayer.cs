@@ -605,9 +605,7 @@ public static class AscensionMultiplayer
     private static void SyncLocalProjection(ApRunSharedState shared)
     {
         ArchipelagoClient.Progress.Ascensions.ReplaceLevels(
-            shared.ConfiguredAscensions.Select(level => (AscensionLevel)level),
-            shared.CurrentAscensions.Select(level => (AscensionLevel)level)
-        );
+            shared.CurrentAscensions.Select(level => (AscensionLevel)level));
     }
 
     private static bool TryGetAscensionLevel(ItemInfo item, out AscensionLevel level)

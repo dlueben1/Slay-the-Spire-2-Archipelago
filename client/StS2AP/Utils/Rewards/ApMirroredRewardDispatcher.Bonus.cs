@@ -10,8 +10,6 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
-using StS2AP.Domain;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 

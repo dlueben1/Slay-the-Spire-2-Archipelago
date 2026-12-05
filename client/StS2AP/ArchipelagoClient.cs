@@ -11,7 +11,6 @@ using MegaCrit.Sts2.Core.Models;
 using Newtonsoft.Json.Linq;
 using System.Text.Json;
 using StS2AP.Data;
-using StS2AP.Persistence;
 using StS2AP.Patches;
 using StS2AP.UI;
 using StS2AP.Utils;
@@ -51,10 +50,10 @@ namespace StS2AP
 
         private const string ModManifestResourceName = "StS2AP.Archipelago.json";
         private const string ApWorldManifestResourceName = "StS2AP.Spire2Archipelago.json";
-        private static readonly Lazy<System.Version> ModManifestVersion =
-            new(ReadModManifestVersion);
-        private static readonly Lazy<System.Version> BundledApWorldManifestVersion =
-            new(ReadBundledApWorldManifestVersion);
+        private static readonly Lazy<System.Version> ModManifestVersion = new(() =>
+            ReadEmbeddedSemanticVersion(ModManifestResourceName, "version", "mod manifest"));
+        private static readonly Lazy<System.Version> BundledApWorldManifestVersion = new(() =>
+            ReadEmbeddedSemanticVersion(ApWorldManifestResourceName, "world_version", "bundled APWorld manifest"));
 
         /// <summary>
         /// The version of the Archipelago Mod (semantic version: major.minor.patch)
@@ -63,7 +62,7 @@ namespace StS2AP
         {
             get
             {
-                System.Version version = GetClientSemanticVersion();
+                System.Version version = ModManifestVersion.Value;
                 return $"v{version.Major}.{version.Minor}.{version.Build}";
             }
         }
@@ -144,12 +143,6 @@ namespace StS2AP
             );
 
             Settings = settings;
-        }
-
-        internal static void RebuildUnlockedCharactersFromSettings()
-        {
-            Progress.UnlockedCharacters.Clear();
-            SetupUnlockedCharacters();
         }
 
         /// <summary>
@@ -1131,21 +1124,6 @@ namespace StS2AP
             }
         }
 
-        private static System.Version GetClientSemanticVersion() => ModManifestVersion.Value;
-
-        private static System.Version ReadModManifestVersion() => ReadEmbeddedSemanticVersion(
-            ModManifestResourceName,
-            "version",
-            "mod manifest"
-        );
-
-        private static System.Version ReadBundledApWorldManifestVersion() =>
-            ReadEmbeddedSemanticVersion(
-                ApWorldManifestResourceName,
-                "world_version",
-                "bundled APWorld manifest"
-            );
-
         private static System.Version ReadEmbeddedSemanticVersion(
             string resourceName,
             string propertyName,
@@ -1341,27 +1319,13 @@ namespace StS2AP
             try
             {
                 // Enable/Disable the Death Link Service based on user settings
-                LogUtility.Info(
-                    $"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled.ToString()}"
-                );
-                LogUtility.Info(
-                    $"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent.ToString()}%"
-                );
-                LogUtility.Info(
-                    $"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Settings Override: {LocalSettings.Value.OverrideDeathLinkOptions.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Opt-In to Death Link: {LocalSettings.Value.EnableDeathLink.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Override Damage Percentage: {LocalSettings.Value.DeathLinkPercentDamage.ToString()}%"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Override Curse Enabled: {LocalSettings.Value.EnableDeathFragments.ToString()}"
-                );
+                LogUtility.Info($"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled}");
+                LogUtility.Info($"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent}%");
+                LogUtility.Info($"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments}");
+                LogUtility.Info($"LOCAL - Death Link Settings Override: {LocalSettings.Value.OverrideDeathLinkOptions}");
+                LogUtility.Info($"LOCAL - Opt-In to Death Link: {LocalSettings.Value.EnableDeathLink}");
+                LogUtility.Info($"LOCAL - Death Link Override Damage Percentage: {LocalSettings.Value.DeathLinkPercentDamage}%");
+                LogUtility.Info($"LOCAL - Death Link Override Curse Enabled: {LocalSettings.Value.EnableDeathFragments}");
                 if (DeathLinkUtility.IsDeathLinkEnabled)
                 {
                     deathLinkController.EnableDeathLink();
@@ -1451,7 +1415,8 @@ namespace StS2AP
                 IReadOnlyList<ItemInfo> receivedItems = Session.Items.AllItemsReceived;
                 // A different AP owner may have used this process previously. Rebuild the
                 // selectable set only from this slot's settings and authoritative history.
-                RebuildUnlockedCharactersFromSettings();
+                Progress.UnlockedCharacters.Clear();
+                SetupUnlockedCharacters();
                 if (!MultiplayerSupport.PrepareApSession(
                         Seed,
                         Session.ConnectionInfo.Team,

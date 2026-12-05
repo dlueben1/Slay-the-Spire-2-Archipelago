@@ -9,9 +9,6 @@ using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
-using StS2AP.Models;
-using StS2AP.Multiplayer;
-using StS2AP.Utils;
 
 namespace StS2AP.Patches;
 

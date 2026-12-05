@@ -1,5 +1,3 @@
-using StS2AP.Persistence;
-using StS2AP.Data;
 using Archipelago.MultiClient.Net;
 using System.Text.Json;
 

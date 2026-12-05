@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Utils;
-using StS2AP.Domain;
 using STS2RitsuLib;
 using STS2RitsuLib.Networking.Sidecar;
 using STS2RitsuLib.RunData;
@@ -71,8 +70,6 @@ public static class ApRunData
             ProgressDeltaSerializer.Deserialize,
             Required: true
         );
-    private static IDisposable? _progressSnapshotSubscription;
-    private static IDisposable? _progressDeltaSubscription;
     private static bool _initialized;
     private static long _localProgressRevision;
     private static ApRunProgressState? _lastPublishedLocalProgress;
@@ -103,11 +100,11 @@ public static class ApRunData
         );
 
         _initialized = true;
-        _progressSnapshotSubscription = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+        RitsuLibSidecarTypedMessageRegistry.Subscribe(
             ProgressSnapshotDescriptor,
             OnProgressSnapshotReceived
         );
-        _progressDeltaSubscription = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+        RitsuLibSidecarTypedMessageRegistry.Subscribe(
             ProgressDeltaDescriptor,
             OnProgressDeltaReceived
         );
@@ -183,18 +180,6 @@ public static class ApRunData
             EnsureLobbyRunId(lobby);
             StageHostSettings(lobby, participation);
         }
-    }
-
-    public static bool TryGetLocalPlayerState(
-        RunState runState,
-        ulong localNetId,
-        out ApPlayerRunState state)
-    {
-        if (_initialized)
-            return _players.TryGet(runState, localNetId, out state);
-
-        state = null!;
-        return false;
     }
 
     public static ApRunSharedState GetSharedState(RunState runState) => _sharedRun.Get(runState);

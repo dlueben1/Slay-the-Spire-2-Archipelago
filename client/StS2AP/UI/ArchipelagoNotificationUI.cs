@@ -45,11 +45,6 @@ namespace StS2AP.UI
         private const float SlideSpeed = 14f;
         private const int MaxDevConsoleParagraphs = 1000;
 
-        /// <summary>
-        /// Whether the UI is currently visible
-        /// </summary>
-        public static bool IsVisible => _rootPanel?.Visible ?? false;
-
         #region UI Injection
 
         /// <summary>
@@ -76,7 +71,7 @@ namespace StS2AP.UI
                 }
 
                 // Don't build the UI if it's already present
-                if (_rootPanel != null && IsInstanceValid(_rootPanel))
+                if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
                 {
                     StartProcessing(sceneTree);
                     return;
@@ -114,7 +109,7 @@ namespace StS2AP.UI
         {
             StopProcessing();
 
-            if (_canvasLayer != null && IsInstanceValid(_canvasLayer))
+            if (_canvasLayer != null && GodotObject.IsInstanceValid(_canvasLayer))
             {
                 _canvasLayer.QueueFree();
                 _canvasLayer = null;
@@ -161,7 +156,7 @@ namespace StS2AP.UI
         public static void UpdateSpeakerIcon()
         {
             // If the UI hasn't been injected yet, there's nothing to update
-            if (_speakerIcon == null || !IsInstanceValid(_speakerIcon))
+            if (_speakerIcon == null || !GodotObject.IsInstanceValid(_speakerIcon))
             {
                 LogUtility.Error($"AP: FAILED TO RUN!");
                 return;
@@ -207,7 +202,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void CheckAndHandleNotification()
         {
-            if (_rootPanel == null || !IsInstanceValid(_rootPanel))
+            if (_rootPanel == null || !GodotObject.IsInstanceValid(_rootPanel))
                 return;
 
             RenderToasts(_rootPanel, NotificationUtility.AdvanceToasts());
@@ -317,16 +312,6 @@ namespace StS2AP.UI
                 LogUtility.Debug("No dev console" + ex.Message);
             }
             return null;
-        }
-
-        /// <summary>
-        /// Checks if a GodotObject instance is valid (not null and not freed)
-        /// </summary>
-        /// <param name="obj">The GodotObject instance to check</param>
-        /// <returns>True if the instance is valid, false otherwise</returns>
-        private static bool IsInstanceValid(GodotObject obj)
-        {
-            return GodotObject.IsInstanceValid(obj);
         }
 
         /// <summary>

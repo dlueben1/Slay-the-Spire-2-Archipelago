@@ -100,8 +100,6 @@ public static class MultiplayerSupport
 
     public static bool IsRealMultiplayerRun { get; private set; }
 
-    public static bool IsExperimentalMultiplayerRun => IsRealMultiplayerRun;
-
     public static bool IsLocalGuest => IsRealMultiplayerRun
         ? _activeParticipation == ApParticipationKind.VanillaGuest
         : PendingDestination == ApPlayDestination.Multiplayer
@@ -111,9 +109,6 @@ public static class MultiplayerSupport
         ? _activeParticipation == ApParticipationKind.OwnApSlot
         : PendingDestination == ApPlayDestination.Multiplayer
             && PendingParticipation == ApParticipationKind.OwnApSlot;
-
-    public static bool IsLocalApParticipant =>
-        !IsLocalGuest && (IsRealMultiplayerRun || PendingDestination == ApPlayDestination.Multiplayer);
 
     public static bool UsesFrozenHostSettings => IsRealMultiplayerRun
         && IsLocalOwnApSlot
@@ -637,8 +632,8 @@ public static class MultiplayerSupport
             return false;
         }
 
-        if (ApRunData.TryGetLocalPlayerState(runState, localPlayer.NetId, out ApPlayerRunState savedState)
-            && !ValidateReturningPlayerIdentity(savedState, out reason))
+        if (ApRunData.TryGetPlayerState(runState, localPlayer.NetId, out ApPlayerRunState savedState)
+            && !ApRunData.TryMatchReturning(savedState, PendingParticipation, PreparedSlotIdentity, out _, out reason))
         {
             reason = "The saved campaign cannot be loaded by this AP identity: " + reason;
             return false;
@@ -784,7 +779,7 @@ public static class MultiplayerSupport
         }
 
         _activeParticipation = PendingParticipation;
-        if (ApRunData.TryGetLocalPlayerState(runState, localPlayer.NetId, out var savedPlayerState))
+        if (ApRunData.TryGetPlayerState(runState, localPlayer.NetId, out var savedPlayerState))
         {
             if (ApRunData.TryMatchReturning(savedPlayerState, PendingParticipation, PreparedSlotIdentity,
                     out ParticipantIdentity matched, out string failure))
@@ -818,15 +813,6 @@ public static class MultiplayerSupport
         );
         return localPlayer;
     }
-
-    private static bool ValidateReturningPlayerIdentity(
-        ApPlayerRunState savedState,
-        out string reason)
-    {
-        return ApRunData.TryMatchReturning(savedState, PendingParticipation, PreparedSlotIdentity, out _, out reason);
-    }
-
-    public static IReadOnlyList<ItemInfo> GetPreparedReceivedItems() => _preparedReceivedItems;
 
     /// <summary>
     /// Returns the current authoritative SDK history for a connected own-slot process. Lobby
@@ -998,12 +984,6 @@ public static class MultiplayerSupport
         if (!IsRealMultiplayerRun)
             return true;
 
-        if (!IsExperimentalMultiplayerRun)
-        {
-            reason = "Experimental AP multiplayer is not enabled for this run.";
-            return false;
-        }
-
         if (!IsFeatureEnabled(MultiplayerFeature.GoldRewards))
         {
             reason = "Gold rewards are not enabled for this multiplayer profile.";
@@ -1047,11 +1027,6 @@ public static class MultiplayerSupport
             ApMirroredRewardKind.Ancient => MultiplayerFeature.AncientRewardChoices,
             _ => MultiplayerFeature.UnknownReceivedItems,
         };
-        if (!IsExperimentalMultiplayerRun)
-        {
-            reason = "Experimental AP multiplayer is not enabled for this run.";
-            return false;
-        }
         if (!IsFeatureEnabled(feature))
         {
             reason = $"{feature} is not enabled for this multiplayer profile.";
@@ -1076,7 +1051,7 @@ public static class MultiplayerSupport
         return true;
     }
 
-    private static void InvalidateClaims(string reason)
+    public static void InvalidateRunClaims(string reason)
     {
         ClaimsInvalidated = true;
         LogUtility.Error(
@@ -1092,7 +1067,4 @@ public static class MultiplayerSupport
             "AP multiplayer rewards are disabled after an unrecoverable run error. Start a fresh run."
         )).CallDeferred();
     }
-
-    public static void InvalidateRunClaims(string reason) => InvalidateClaims(reason);
-
 }

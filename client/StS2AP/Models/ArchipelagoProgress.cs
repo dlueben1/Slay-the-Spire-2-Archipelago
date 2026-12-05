@@ -1,5 +1,4 @@
 ﻿using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.Rewards;
@@ -82,23 +81,6 @@ namespace StS2AP.Models
         /// The maximum Progressive Shop Card Removal level a player could receive (one per Act).
         /// </summary>
         public const int _maxShopRemoves = 3;
-
-        /// <summary>
-        /// Maximum possible number of Campfire Rewards that a player could find.
-        /// </summary>
-        public const int _maxCampfireChecks = 6;
-
-        public const int _maxAncientChecks = 3;
-
-        /// <summary>
-        /// Maximum number of Ancient Rewards a player could find. Depends on settings.
-        /// </summary>
-        public static int MaxConfiguredAncients { 
-            get {
-                return ArchipelagoClient.Settings?.NeowSanity ?? false ? 3 : 2;
-            } 
-        }
-
 
         #region Per-Run Tracker
 
@@ -376,14 +358,13 @@ namespace StS2AP.Models
         /// <summary>
         /// Fires when a run starts, to make sure that all progress trackers are reset and ready to go.
         /// </summary>
-        /// <param name="player">The current player, needed to initialize trackers.</param>
-        public void InitializeTrackers(Player player)
+        public void InitializeTrackers()
         {
             ResetTrackers();
-            InitializeFromServer(player);
+            InitializeFromServer();
         }
 
-        public void InitializeFromServer(Player player)
+        public void InitializeFromServer()
         {
             RefreshCheckedCampfiresFromClient();
             CharacterConfig? currentConfig = GameUtility.CurrentConfig;

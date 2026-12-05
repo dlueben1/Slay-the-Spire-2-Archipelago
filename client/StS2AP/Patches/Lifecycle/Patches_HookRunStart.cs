@@ -150,7 +150,7 @@ namespace StS2AP.Patches
             GameUtility.CurrentPlayer = player;
 
             // Reset progress
-            ArchipelagoClient.Progress.InitializeTrackers(player);
+            ArchipelagoClient.Progress.InitializeTrackers();
 
             // Relic Coupons is a presentation-only starting relic backed by the saved bank.
             RelicCoupons.EnsureOwnedBy(player);

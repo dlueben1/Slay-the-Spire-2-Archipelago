@@ -718,7 +718,7 @@ namespace StS2AP.Patches
         public static class InterceptApPurchase
         {
             [HarmonyPrefix]
-            public static bool Prefix(MerchantEntry __instance, MerchantInventory? inventory, bool ignoreCost, ref Task<bool> __result)
+            public static bool Prefix(MerchantEntry __instance, bool ignoreCost, ref Task<bool> __result)
             {
                 // AP shop entries are local-only; their concrete gold loss is synchronized below.
                 if (!MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.Shops))
@@ -743,13 +743,12 @@ namespace StS2AP.Patches
                     return false;
                 }
 
-                __result = DoApPurchase(__instance, inventory, target, ignoreCost);
+                __result = DoApPurchase(__instance, target, ignoreCost);
                 return false;
             }
 
             private static async Task<bool> DoApPurchase(
                 MerchantEntry entry,
-                MerchantInventory? inventory,
                 ShopCheckTarget target,
                 bool ignoreCost)
             {

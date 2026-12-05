@@ -19,7 +19,7 @@ namespace StS2AP.UI.Components
     ///
     /// Typical usage — build a vertical list in a parent VBoxContainer:
     /// <code>
-    ///   var row = new ItemCountLabel("res://images/ui/gold.png", "[gold]50[/gold]");
+    ///   var row = new ItemCountLabel("res://images/ui/gold.png", "[gold]50[/gold]", "AP_REWARD_GOLD_REWARDS");
     ///   vbox.AddChild(row.Root);
     /// </code>
     /// </summary>
@@ -31,9 +31,6 @@ namespace StS2AP.UI.Components
         /// The root <see cref="HBoxContainer"/> node. Add this to your parent container.
         /// </summary>
         public HBoxContainer Root { get; }
-
-        /// <summary>The icon displayed on the left side of the row.</summary>
-        private readonly TextureRect _icon;
 
         /// <summary>The text label displayed on the right side of the row.</summary>
         private readonly MegaRichTextLabel _label;
@@ -81,10 +78,7 @@ namespace StS2AP.UI.Components
         ///   <c>"[gold]50 Gold[/gold]"</c>.  May be changed later via <see cref="SetText"/>.
         /// </param>
         /// <param name="localizationKey">The localization key for the tooltip to use (i.e. the prefix for the localized string, such as `AP_ITEM`.</param>
-        /// <param name="fontSize">
-        ///   Optional font size override.  Defaults to <see cref="DefaultFontSize"/>.
-        /// </param>
-        public ItemCountLabel(string iconPath, string text, string localizationKey, int fontSize = DefaultFontSize)
+        public ItemCountLabel(string iconPath, string text, string localizationKey)
         {
             // ── Root row container ────────────────────────────────────────────────────
             Root = new HBoxContainer();
@@ -138,21 +132,21 @@ namespace StS2AP.UI.Components
             };
 
             // ── Icon ─────────────────────────────────────────────────────────────────
-            _icon = new TextureRect();
-            _icon.Name = "ItemIcon";
-            _icon.CustomMinimumSize = new Vector2(IconSize, IconSize);
-            _icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
-            _icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
+            var icon = new TextureRect();
+            icon.Name = "ItemIcon";
+            icon.CustomMinimumSize = new Vector2(IconSize, IconSize);
+            icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
+            icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
             // Align the icon vertically in the centre of the row
-            _icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            _icon.MouseFilter = Control.MouseFilterEnum.Ignore;
+            icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            icon.MouseFilter = Control.MouseFilterEnum.Ignore;
 
             try
             {
                 var texture = GD.Load<Texture2D>(iconPath);
                 if (texture != null)
                 {
-                    _icon.Texture = texture;
+                    icon.Texture = texture;
                 }
                 else
                 {
@@ -164,7 +158,7 @@ namespace StS2AP.UI.Components
                 LogUtility.Warn($"[ItemCountLabel] Failed to load icon texture '{iconPath}': {ex.Message}");
             }
 
-            Root.AddChild(_icon);
+            Root.AddChild(icon);
 
             /// ── Label ─────────────────────────────────────────────────────────────────
             /// FitContent = true so the row height is driven by the text rather than
@@ -196,7 +190,7 @@ namespace StS2AP.UI.Components
                 LogUtility.Warn($"[ItemCountLabel] Failed to load label font: {ex.Message}");
             }
 
-            _label.AddThemeFontSizeOverride("normal_font_size", fontSize);
+            _label.AddThemeFontSizeOverride("normal_font_size", DefaultFontSize);
             _label.Text = text;
 
             Root.AddChild(_label);
@@ -220,46 +214,6 @@ namespace StS2AP.UI.Components
                 _label.AddThemeFontSizeOverride("normal_font_size", DefaultFontSize);
 
                 _label.Text = bbcodeText;
-            }
-        }
-
-        /// <summary>
-        /// Swaps the icon texture at runtime, e.g. when the represented item type changes.
-        /// </summary>
-        /// <param name="iconPath">New <c>res://</c> path to the replacement texture.</param>
-        public void SetIcon(string iconPath)
-        {
-            if (!GodotObject.IsInstanceValid(_icon)) return;
-
-            try
-            {
-                var texture = GD.Load<Texture2D>(iconPath);
-                if (texture != null)
-                {
-                    _icon.Texture = texture;
-                }
-                else
-                {
-                    LogUtility.Warn($"[ItemCountLabel] Could not load replacement icon: {iconPath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                LogUtility.Warn($"[ItemCountLabel] Failed to swap icon '{iconPath}': {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// Overrides the font size on the label.
-        /// Useful when embedding this component at different visual scales.
-        /// </summary>
-        /// <param name="size">Font size in points.</param>
-        public void SetFontSize(int size)
-        {
-            if (GodotObject.IsInstanceValid(_label))
-            {
-                _label.RemoveThemeFontSizeOverride("normal_font_size");
-                _label.AddThemeFontSizeOverride("normal_font_size", size);
             }
         }
 

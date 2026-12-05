@@ -59,11 +59,6 @@ namespace StS2AP.UI
         #region Public API
 
         /// <summary>
-        /// Whether the goal tracker panel is currently present and visible.
-        /// </summary>
-        public static bool IsVisible => _rootPanel?.Visible ?? false;
-
-        /// <summary>
         /// Injects the goal tracker panel into the scene tree, creating it if it does not yet exist.
         /// Safe to call multiple times — duplicate injection is ignored.
         /// </summary>
@@ -86,7 +81,7 @@ namespace StS2AP.UI
                 }
 
                 // Avoid rebuilding the UI if it is already present
-                if (_rootPanel != null && IsInstanceValid(_rootPanel))
+                if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
                 {
                     Show();
                     return;
@@ -115,7 +110,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void RemoveUI()
         {
-            if (_canvasLayer != null && IsInstanceValid(_canvasLayer))
+            if (_canvasLayer != null && GodotObject.IsInstanceValid(_canvasLayer))
             {
                 _canvasLayer.QueueFree();
                 _canvasLayer  = null;
@@ -129,20 +124,9 @@ namespace StS2AP.UI
         /// </summary>
         public static void Show()
         {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
+            if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
             {
                 _rootPanel.Visible = true;
-            }
-        }
-
-        /// <summary>
-        /// Hides the goal tracker panel without removing it from the tree.
-        /// </summary>
-        public static void Hide()
-        {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
-            {
-                _rootPanel.Visible = false;
             }
         }
 
@@ -153,7 +137,7 @@ namespace StS2AP.UI
         /// <param name="bbcodeText">BBCode-formatted string to display.</param>
         private static void SetContent(string bbcodeText)
         {
-            if (_contentLabel != null && IsInstanceValid(_contentLabel))
+            if (_contentLabel != null && GodotObject.IsInstanceValid(_contentLabel))
             {
                 // Re-apply the font size each time — the game sometimes resets theme overrides
                 _contentLabel.RemoveThemeFontSizeOverride("normal_font_size");
@@ -273,18 +257,6 @@ namespace StS2AP.UI
             panel.AddChild(_contentLabel);
 
             return root;
-        }
-
-        #endregion
-
-        #region Helpers
-
-        /// <summary>
-        /// Checks whether a GodotObject instance is still valid (not null and not freed).
-        /// </summary>
-        private static bool IsInstanceValid(GodotObject obj)
-        {
-            return GodotObject.IsInstanceValid(obj);
         }
 
         #endregion

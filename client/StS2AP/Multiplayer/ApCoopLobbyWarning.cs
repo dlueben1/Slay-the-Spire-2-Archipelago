@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Godot;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using StS2AP.UI;
@@ -60,8 +61,8 @@ public static class ApCoopLobbyWarning
                 + "create another check. Continue with these shared AP slots?", "ap");
             var popup = new ConfirmPopup
             {
-                Header = TextUtility.GetLocString("AP_COOP_DUPLICATES_HEADER", "ap"),
-                Body = TextUtility.GetLocString("AP_COOP_DUPLICATES_BODY", "ap"),
+                Header = new LocString("ap", "AP_COOP_DUPLICATES_HEADER"),
+                Body = new LocString("ap", "AP_COOP_DUPLICATES_BODY"),
                 ButtonPressed = confirmed =>
                 {
                     consent.Pending = false;

@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using StS2AP.Extensions;
-using StS2AP.Domain;
 
 namespace StS2AP.Utils
 {

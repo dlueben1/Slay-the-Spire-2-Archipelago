@@ -7,8 +7,6 @@ using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.PotionPools;
 using MegaCrit.Sts2.Core.Models.Relics;
-using StS2AP.Models;
-using StS2AP.Multiplayer;
 using StS2AP.Utils;
 
 namespace StS2AP.Patches;

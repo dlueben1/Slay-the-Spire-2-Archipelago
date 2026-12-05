@@ -765,7 +765,7 @@ namespace StS2AP.Patches
         public static class AnimateNavButtonsOnOpen
         {
             [HarmonyPostfix]
-            public static void Postfix(NMerchantInventory __instance)
+            public static void Postfix()
             {
                 SyncNavButtonsToFrontPage();
             }

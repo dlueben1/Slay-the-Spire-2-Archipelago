@@ -1,4 +1,3 @@
-
 using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.Models;
 using Godot;
@@ -383,7 +382,7 @@ namespace StS2AP.Patches
                 int addedGold = ApGrantDispatcher.AddUniversalBuffGold();
                 LogUtility.Success(
                     $"Converted universal buff {item.ItemName} (index {index}) into "
-                        + $"{ApGrantDispatcher.UniversalBuffGoldValue} shared AP gold; "
+                        + $"{UniversalBuffGold.ValuePerBuff} shared AP gold; "
                         + $"added {addedGold} gold per configured character after cumulative division"
                 );
                 return;

@@ -8,7 +8,6 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Extensions;
-using StS2AP.Domain;
 using STS2RitsuLib.Networking.ManagedActions;
 
 namespace StS2AP.Utils;
