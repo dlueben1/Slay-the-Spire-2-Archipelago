@@ -14,18 +14,11 @@ internal static class ApCampaignUi
     /// <summary>A centered window of the given size. Its content goes in the returned column.</summary>
     internal static VBoxContainer CreateWindow(Control parent, float width, float height)
     {
-        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
-        panel.SetAnchorsPreset(Control.LayoutPreset.Center);
-        panel.OffsetLeft = -width / 2f; panel.OffsetRight = width / 2f;
-        panel.OffsetTop = -height / 2f; panel.OffsetBottom = height / 2f;
-        var style = Box(Page, PanelBorder, 16, 0f, borderWidth: 2);
-        style.ShadowColor = new Color(0f, 0f, 0f, 0.6f);
-        style.ShadowSize = 28;
-        panel.AddThemeStyleboxOverride("panel", style);
+        var panel = WindowPanel(width, height, margin: 0f);
+        panel.MouseFilter = Control.MouseFilterEnum.Stop;
         parent.AddChild(panel);
 
-        var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 0);
+        var column = VBox(0);
         panel.AddChild(column);
         return column;
     }
@@ -174,7 +167,7 @@ internal static class ApCampaignUi
 
     internal static string CharacterName(CharacterModel? character, string fallbackId) =>
         character?.Title.GetFormattedText()
-            ?? (fallbackId.Length == 0 ? "Unknown" : char.ToUpperInvariant(fallbackId[0]) + fallbackId[1..].ToLowerInvariant());
+            ?? (string.IsNullOrEmpty(fallbackId) ? "Unknown" : char.ToUpperInvariant(fallbackId[0]) + fallbackId[1..].ToLowerInvariant());
 
     /// <summary>"today 14:05", "yesterday 09:30" or "Oct 29, 22:38", in local time.</summary>
     internal static string FormatSaved(DateTimeOffset when)
@@ -197,24 +190,53 @@ internal static class ApCampaignUi
                 IgnoreMouse(control);
     }
 
-    internal static HBoxContainer HBox(int separation)
+    /// <summary>The header's right-hand slot name with a caption under it, or null without a slot.</summary>
+    internal static Control? CreateSlotInfo(string caption)
     {
-        var box = new HBoxContainer();
-        box.AddThemeConstantOverride("separation", separation);
+        string slot = ArchipelagoClient.PlayerName ?? "";
+        if (slot.Length == 0)
+            return null;
+        var info = VBox(2);
+        var name = Label(slot, 20, Text, bold: true);
+        name.HorizontalAlignment = HorizontalAlignment.Right;
+        info.AddChild(name);
+        var captionLabel = Caps(caption, 11, TextMuted);
+        captionLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        info.AddChild(captionLabel);
+        return info;
+    }
+
+    /// <summary>
+    /// The window's padded body: <paramref name="actions"/> on the left, then a divider. The
+    /// caller adds the right-hand content to the returned row.
+    /// </summary>
+    internal static HBoxContainer CreateBody(VBoxContainer window, Control actions)
+    {
+        var body = HBox(28);
+        body.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        var padded = Padded(body, 32, 24);
+        padded.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        window.AddChild(padded);
+        body.AddChild(actions);
+        body.AddChild(new ColorRect { Color = PanelBorder, CustomMinimumSize = new Vector2(1f, 0f) });
+        return body;
+    }
+
+    /// <summary>A big action card's title over its description.</summary>
+    internal static Control ActionCardContent(string title, string text, Color color)
+    {
+        var box = VBox(6);
+        box.AddChild(Label(title, 24, color, bold: true));
+        box.AddChild(CreateLabel(text, 15, TextMuted));
         return box;
     }
 
-    internal static VBoxContainer VBox(int separation)
+    /// <summary>The gold "start something new" card at the top of a picker's actions.</summary>
+    internal static Button CreateStartCard(string title, string text)
     {
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", separation);
-        return box;
-    }
-
-    internal static T Centered<T>(T control) where T : Control
-    {
-        control.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        return control;
+        var card = CreateCard(ActionCardContent(title, text, Gold), 128f, Gold);
+        card.AddThemeStyleboxOverride("normal", Box(Card, Gold.Darkened(0.3f), 12, 0f, borderWidth: 2));
+        return card;
     }
 
     internal static MarginContainer Padded(Control content, int horizontal, int vertical)

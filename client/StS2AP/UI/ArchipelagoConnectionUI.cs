@@ -1,5 +1,6 @@
 using Godot;
 using Newtonsoft.Json;
+using StS2AP.UI.RunGraph;
 using StS2AP.Utils;
 
 namespace StS2AP.UI
@@ -31,20 +32,8 @@ namespace StS2AP.UI
         {
             try
             {
-                // Get the scene tree root
-                var sceneTree = Engine.GetMainLoop() as SceneTree;
-                if (sceneTree == null)
-                {
-                    LogUtility.Error("Failed to get SceneTree - cannot inject UI");
+                if (!OverlayUi.TryGetSceneRoot("the connection UI", out Window? root))
                     return;
-                }
-
-                var root = sceneTree.Root;
-                if (root == null)
-                {
-                    LogUtility.Error("Failed to get root node - cannot inject UI");
-                    return;
-                }
 
                 // Don't build the UI if it's already present, just make sure it's visible
                 if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
@@ -177,109 +166,67 @@ namespace StS2AP.UI
 
         private static Control CreateUI()
         {
-            // Main container - semi-transparent panel that covers the screen
-            var root = new Control();
-            root.Name = "ArchipelagoConnectionUI";
+            // A dark overlay over the whole screen, with the form centered on it.
+            var root = new Control { Name = "ArchipelagoConnectionUI", MouseFilter = Control.MouseFilterEnum.Stop };
             root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            root.MouseFilter = Control.MouseFilterEnum.Stop;
 
-            // Dark overlay background
-            var overlay = new ColorRect();
-            overlay.Name = "Overlay";
+            var overlay = new ColorRect
+            {
+                Name = "Overlay",
+                Color = new Color(0, 0, 0, 0.7f),
+                MouseFilter = Control.MouseFilterEnum.Stop,
+            };
             overlay.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            overlay.Color = new Color(0, 0, 0, 0.7f);
-            overlay.MouseFilter = Control.MouseFilterEnum.Stop;
             root.AddChild(overlay);
 
-            // Center panel container
-            var centerContainer = new CenterContainer();
-            centerContainer.Name = "CenterContainer";
+            var centerContainer = new CenterContainer { Name = "CenterContainer", MouseFilter = Control.MouseFilterEnum.Ignore };
             centerContainer.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            centerContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
             root.AddChild(centerContainer);
 
-            // Main panel
-            var panel = new PanelContainer();
-            panel.Name = "MainPanel";
-            panel.CustomMinimumSize = new Vector2(400, 300);
-
-            // Create a StyleBoxFlat for the panel background
-            var panelStyle = new StyleBoxFlat();
-            panelStyle.BgColor = new Color(0.1f, 0.1f, 0.15f, 0.95f);
-            panelStyle.BorderColor = new Color(0.8f, 0.6f, 0.2f, 1f);
-            panelStyle.SetBorderWidthAll(2);
-            panelStyle.SetCornerRadiusAll(8);
-            panelStyle.SetContentMarginAll(20);
-            panel.AddThemeStyleboxOverride("panel", panelStyle);
+            var panel = new PanelContainer { Name = "MainPanel", CustomMinimumSize = new Vector2(400, 300) };
+            panel.AddThemeStyleboxOverride("panel",
+                RunGraphStyle.Box(new Color(0.1f, 0.1f, 0.15f, 0.95f), Gold, radius: 8, margin: 20, borderWidth: 2));
             centerContainer.AddChild(panel);
 
-            // Vertical layout for content
-            var vbox = new VBoxContainer();
-            vbox.Name = "ContentVBox";
+            var vbox = new VBoxContainer { Name = "ContentVBox" };
             vbox.AddThemeConstantOverride("separation", 15);
             panel.AddChild(vbox);
 
-            // Title
-            var title = new Label();
-            title.Name = "Title";
-            title.Text = "Archipelago Connection";
-            title.HorizontalAlignment = HorizontalAlignment.Center;
+            var title = new Label
+            {
+                Name = "Title",
+                Text = "Archipelago Connection",
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
             title.AddThemeFontSizeOverride("font_size", 24);
-            title.AddThemeColorOverride("font_color", new Color(0.9f, 0.75f, 0.3f)); // Gold color
+            title.AddThemeColorOverride("font_color", new Color(0.9f, 0.75f, 0.3f));
             vbox.AddChild(title);
 
-            // Separator
             var separator = new HSeparator();
             separator.AddThemeConstantOverride("separation", 10);
             vbox.AddChild(separator);
 
             var cachedData = ConnectionData.Load();
+            vbox.AddChild(CreateLabeledInput("Slot Name:", "Enter your slot name...", "SlotNameInput", cachedData.SlotName, out _slotNameInput));
+            vbox.AddChild(CreateLabeledInput("Server URL:", "archipelago.gg:38281", "UrlInput", cachedData.Connection, out _urlInput));
+            vbox.AddChild(CreateLabeledInput("Password:", "(optional)", "PasswordInput", cachedData.Password, out _passwordInput, isSecret: true));
 
-            // Slot Name field
-            vbox.AddChild(CreateLabeledInput("Slot Name:", "Enter your slot name...", out _slotNameInput));
-            _slotNameInput!.Name = "SlotNameInput";
-            _slotNameInput!.Text = cachedData.SlotName;
+            vbox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 10) });
 
-            // URL field
-            vbox.AddChild(CreateLabeledInput("Server URL:", "archipelago.gg:38281", out _urlInput));
-            _urlInput!.Name = "UrlInput";
-            _urlInput!.Text = cachedData.Connection; // Default value
-
-            // Password field
-            vbox.AddChild(CreateLabeledInput("Password:", "(optional)", out _passwordInput, isSecret: true));
-            _passwordInput!.Name = "PasswordInput";
-            _passwordInput!.Text = cachedData.Password;
-
-            // Spacer
-            var spacer = new Control();
-            spacer.CustomMinimumSize = new Vector2(0, 10);
-            vbox.AddChild(spacer);
-
-            // Button container
-            var buttonContainer = new HBoxContainer();
-            buttonContainer.Name = "ButtonContainer";
-            buttonContainer.Alignment = BoxContainer.AlignmentMode.Center;
+            var buttonContainer = new HBoxContainer { Name = "ButtonContainer", Alignment = BoxContainer.AlignmentMode.Center };
             buttonContainer.AddThemeConstantOverride("separation", 20);
             vbox.AddChild(buttonContainer);
 
-            // Close button
-            _closeButton = CreateStyledButton("Close", new Color(0.5f, 0.5f, 0.5f));
-            _closeButton.Name = "CloseButton";
+            _closeButton = CreateStyledButton("Close", "CloseButton", new Color(0.5f, 0.5f, 0.5f));
             _closeButton.Pressed += OnCloseButtonPressed;
             buttonContainer.AddChild(_closeButton);
 
-            // Connect button
-            _connectButton = CreateStyledButton("Connect", new Color(0.2f, 0.6f, 0.3f));
-            _connectButton.Name = "ConnectButton";
+            _connectButton = CreateStyledButton("Connect", "ConnectButton", new Color(0.2f, 0.6f, 0.3f));
             _connectButton.Pressed += OnConnectButtonPressed;
             buttonContainer.AddChild(_connectButton);
 
-            // Status label
-            _statusLabel = new Label();
-            _statusLabel.Name = "StatusLabel";
-            _statusLabel.Text = "";
+            _statusLabel = new Label { Name = "StatusLabel", Text = "", HorizontalAlignment = HorizontalAlignment.Center };
             _statusShowsProgress = false;
-            _statusLabel.HorizontalAlignment = HorizontalAlignment.Center;
             _statusLabel.AddThemeFontSizeOverride("font_size", 14);
             _statusLabel.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
             vbox.AddChild(_statusLabel);
@@ -287,48 +234,37 @@ namespace StS2AP.UI
             return root;
         }
 
-        private static Control CreateLabeledInput(string labelText, string placeholder, out LineEdit lineEdit, bool isSecret = false)
+        private static readonly Color Gold = new(0.8f, 0.6f, 0.2f, 1f);
+
+        private static Control CreateLabeledInput(
+            string labelText, string placeholder, string name, string text, out LineEdit lineEdit, bool isSecret = false)
         {
             var container = new VBoxContainer();
             container.AddThemeConstantOverride("separation", 5);
 
-            // Label
-            var label = new Label();
-            label.Text = labelText;
+            var label = new Label { Text = labelText };
             label.AddThemeFontSizeOverride("font_size", 16);
             label.AddThemeColorOverride("font_color", new Color(0.85f, 0.85f, 0.85f));
             container.AddChild(label);
 
-            // Input field
-            lineEdit = new LineEdit();
-            lineEdit.PlaceholderText = placeholder;
-            lineEdit.CustomMinimumSize = new Vector2(350, 35);
-            lineEdit.Secret = isSecret;
+            lineEdit = new LineEdit
+            {
+                PlaceholderText = placeholder,
+                CustomMinimumSize = new Vector2(350, 35),
+                Secret = isSecret,
+            };
             lineEdit.TextSubmitted += OnInputSubmitted;
-
-            // Style the input
-            var inputStyle = new StyleBoxFlat();
-            inputStyle.BgColor = new Color(0.15f, 0.15f, 0.2f, 1f);
-            inputStyle.BorderColor = new Color(0.4f, 0.4f, 0.5f, 1f);
-            inputStyle.SetBorderWidthAll(1);
-            inputStyle.SetCornerRadiusAll(4);
-            inputStyle.SetContentMarginAll(8);
-            lineEdit.AddThemeStyleboxOverride("normal", inputStyle);
-
-            var inputStyleFocus = new StyleBoxFlat();
-            inputStyleFocus.BgColor = new Color(0.18f, 0.18f, 0.25f, 1f);
-            inputStyleFocus.BorderColor = new Color(0.8f, 0.6f, 0.2f, 1f); // Gold focus
-            inputStyleFocus.SetBorderWidthAll(2);
-            inputStyleFocus.SetCornerRadiusAll(4);
-            inputStyleFocus.SetContentMarginAll(8);
-            lineEdit.AddThemeStyleboxOverride("focus", inputStyleFocus);
-
+            lineEdit.AddThemeStyleboxOverride("normal",
+                RunGraphStyle.Box(new Color(0.15f, 0.15f, 0.2f, 1f), new Color(0.4f, 0.4f, 0.5f, 1f), radius: 4, margin: 8));
+            lineEdit.AddThemeStyleboxOverride("focus",
+                RunGraphStyle.Box(new Color(0.18f, 0.18f, 0.25f, 1f), Gold, radius: 4, margin: 8, borderWidth: 2));
             lineEdit.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f));
             lineEdit.AddThemeColorOverride("font_placeholder_color", new Color(0.5f, 0.5f, 0.5f));
             lineEdit.AddThemeFontSizeOverride("font_size", 16);
-
             container.AddChild(lineEdit);
 
+            lineEdit.Name = name;
+            lineEdit.Text = text;
             return container;
         }
 
@@ -446,40 +382,19 @@ namespace StS2AP.UI
             }
         }
 
-        private static Button CreateStyledButton(string text, Color baseColor)
+        private static Button CreateStyledButton(string text, string name, Color baseColor)
         {
             // Enter already submits the form through OnKeyboardInput, so only Space presses here.
             var button = ApButtonInput.PressOnGameInput(new Button(), confirm: false);
             button.Text = text;
             button.CustomMinimumSize = new Vector2(120, 40);
 
-            // Normal style
-            var normalStyle = new StyleBoxFlat();
-            normalStyle.BgColor = baseColor;
-            normalStyle.SetCornerRadiusAll(6);
-            normalStyle.SetContentMarginAll(10);
-            button.AddThemeStyleboxOverride("normal", normalStyle);
-
-            // Hover style
-            var hoverStyle = new StyleBoxFlat();
-            hoverStyle.BgColor = baseColor.Lightened(0.2f);
-            hoverStyle.SetCornerRadiusAll(6);
-            hoverStyle.SetContentMarginAll(10);
-            button.AddThemeStyleboxOverride("hover", hoverStyle);
-
-            // Pressed style
-            var pressedStyle = new StyleBoxFlat();
-            pressedStyle.BgColor = baseColor.Darkened(0.2f);
-            pressedStyle.SetCornerRadiusAll(6);
-            pressedStyle.SetContentMarginAll(10);
-            button.AddThemeStyleboxOverride("pressed", pressedStyle);
-
-            // Disabled style
-            var disabledStyle = new StyleBoxFlat();
-            disabledStyle.BgColor = new Color(0.3f, 0.3f, 0.3f, 0.5f);
-            disabledStyle.SetCornerRadiusAll(6);
-            disabledStyle.SetContentMarginAll(10);
-            button.AddThemeStyleboxOverride("disabled", disabledStyle);
+            StyleBoxFlat Style(Color background) =>
+                RunGraphStyle.Box(background, background, radius: 6, margin: 10, borderWidth: 0);
+            button.AddThemeStyleboxOverride("normal", Style(baseColor));
+            button.AddThemeStyleboxOverride("hover", Style(baseColor.Lightened(0.2f)));
+            button.AddThemeStyleboxOverride("pressed", Style(baseColor.Darkened(0.2f)));
+            button.AddThemeStyleboxOverride("disabled", Style(new Color(0.3f, 0.3f, 0.3f, 0.5f)));
 
             button.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f));
             button.AddThemeColorOverride("font_hover_color", new Color(1f, 1f, 1f));
@@ -487,6 +402,7 @@ namespace StS2AP.UI
             button.AddThemeColorOverride("font_disabled_color", new Color(0.5f, 0.5f, 0.5f));
             button.AddThemeFontSizeOverride("font_size", 16);
 
+            button.Name = name;
             return button;
         }
 

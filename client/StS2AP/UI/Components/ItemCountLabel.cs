@@ -56,7 +56,6 @@ namespace StS2AP.UI.Components
         private const int IconTextSpacing = 6;
 
         // Font used for the label text, consistent with the rest of the mod UI
-        private const string FontPath = "res://fonts/kreon_regular.ttf";
 
         // Default font size — callers can override via SetFontSize()
         private const int DefaultFontSize = 20;
@@ -173,22 +172,7 @@ namespace StS2AP.UI.Components
             _label.MouseFilter = Control.MouseFilterEnum.Ignore;
 
             // Apply the game font, consistent with ArchipelagoNotificationUI and ArchipelagoCharTrackerUI
-            try
-            {
-                var font = GD.Load<Font>(FontPath);
-                if (font != null)
-                {
-                    _label.AddThemeFontOverride("normal_font", font);
-                }
-                else
-                {
-                    LogUtility.Warn($"[ItemCountLabel] Could not load font: {FontPath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                LogUtility.Warn($"[ItemCountLabel] Failed to load label font: {ex.Message}");
-            }
+            OverlayUi.ApplyKreon(_label, "normal_font", "ItemCountLabel");
 
             _label.AddThemeFontSizeOverride("normal_font_size", DefaultFontSize);
             _label.Text = text;
