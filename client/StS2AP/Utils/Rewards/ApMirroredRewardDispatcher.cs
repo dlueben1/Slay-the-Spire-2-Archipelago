@@ -993,8 +993,8 @@ public static partial class ApMirroredRewardDispatcher
     internal interface IApNativeReward
     {
         bool CanClaim(out string reason);
-        bool HasOriginText { get; }
-        bool UseAncientStyle { get; }
+        bool HasOriginText => true;
+        bool UseAncientStyle => false;
     }
 
     private sealed class ApNativeGoldReward(ApGoldClaim claim, Player player)
@@ -1002,7 +1002,6 @@ public static partial class ApMirroredRewardDispatcher
     {
         public bool CanClaim(out string reason) => MultiplayerSupport.CanClaimGold(out reason);
         public bool HasOriginText => false;
-        public bool UseAncientStyle => false;
 
         protected override async Task<bool> OnSelect()
         {
@@ -1047,7 +1046,6 @@ public static partial class ApMirroredRewardDispatcher
 
         public bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(_kind, out reason);
-        public bool HasOriginText => true;
         public bool UseAncientStyle => _kind == ApMirroredRewardKind.Ancient;
 
         protected override async Task<bool> OnSelect()
@@ -1089,8 +1087,6 @@ public static partial class ApMirroredRewardDispatcher
 
         public bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Potion, out reason);
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         protected override async Task<bool> OnSelect()
         {
@@ -1191,8 +1187,6 @@ public static partial class ApMirroredRewardDispatcher
                     && entry.Value is ApNativeCardReward { HasBeenRevealed: true } other
                     && other.CanOfferDiscard);
 
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         protected override async Task PrepareCards()
         {
@@ -1357,8 +1351,6 @@ public static partial class ApMirroredRewardDispatcher
             return false;
         }
 
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         public override void Populate() { }
         protected override Task<bool> OnSelect() => Task.FromResult(false);

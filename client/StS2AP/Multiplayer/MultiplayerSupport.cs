@@ -421,7 +421,6 @@ public static class MultiplayerSupport
         ArchipelagoClient.Progress.ShopRelicSlotsReceived.Clear();
         ArchipelagoClient.Progress.ShopPotionSlotsReceived.Clear();
         ArchipelagoClient.Progress.ShopRemovesReceived.Clear();
-        var ancientCounts = new Dictionary<long, int>();
         for (int index = 0; index < receivedItems.Count; index++)
         {
             ItemInfo item = receivedItems[index];
@@ -453,12 +452,7 @@ public static class MultiplayerSupport
             else if (ArchipelagoIdCodec.IsCharacterItemId(item.ItemId)
                 && item.GetCharacterItemType() == APItem.ProgressiveAncient)
             {
-                long characterOffset = item.GetAPCharacterNumber();
-                ancientCounts.TryGetValue(characterOffset, out int count);
-                count++;
-                ancientCounts[characterOffset] = count;
-                ArchipelagoClient.Progress.ProgressiveAncients[characterOffset] = count;
-
+                CountReceipt(ArchipelagoClient.Progress.ProgressiveAncients, item);
                 receipts.Add(indexedItem);
             }
             else if (feature == MultiplayerFeature.RestSites
@@ -470,12 +464,7 @@ public static class MultiplayerSupport
                     APItem.ProgressiveSmith => ArchipelagoClient.Progress.ProgressiveSmiths,
                     _ => null,
                 };
-                if (counts != null)
-                {
-                    long characterOffset = item.GetAPCharacterNumber();
-                    counts.TryGetValue(characterOffset, out int count);
-                    counts[characterOffset] = count + 1;
-                }
+                CountReceipt(counts, item);
             }
             else if (feature == MultiplayerFeature.ProgressiveStarters
                 && ArchipelagoIdCodec.IsCharacterItemId(item.ItemId))
@@ -488,12 +477,7 @@ public static class MultiplayerSupport
                         ArchipelagoClient.Progress.ProgressiveStarterRelics,
                     _ => null,
                 };
-                if (counts != null)
-                {
-                    long characterOffset = item.GetAPCharacterNumber();
-                    counts.TryGetValue(characterOffset, out int count);
-                    counts[characterOffset] = count + 1;
-                }
+                CountReceipt(counts, item);
             }
             else if (feature == MultiplayerFeature.Shops
                 && ArchipelagoIdCodec.IsCharacterItemId(item.ItemId))
@@ -509,12 +493,7 @@ public static class MultiplayerSupport
                         ArchipelagoClient.Progress.ShopRemovesReceived,
                     _ => null,
                 };
-                if (counts != null)
-                {
-                    long characterOffset = item.GetAPCharacterNumber();
-                    counts.TryGetValue(characterOffset, out int count);
-                    counts[characterOffset] = count + 1;
-                }
+                CountReceipt(counts, item);
                 receipts.Add(indexedItem);
             }
             else
@@ -539,6 +518,15 @@ public static class MultiplayerSupport
                 + $"deferred={DeferredItems.Count}"
         );
         return true;
+    }
+
+    /// <summary>Adds one received copy to its character's count, when the item has a count.</summary>
+    private static void CountReceipt(Dictionary<long, int>? counts, ItemInfo item)
+    {
+        if (counts == null)
+            return;
+        long characterOffset = item.GetAPCharacterNumber();
+        counts[characterOffset] = counts.GetValueOrDefault(characterOffset) + 1;
     }
 
     public static void OnApDisconnected()
@@ -880,72 +868,20 @@ public static class MultiplayerSupport
             return null;
 
         ClientSettings local = ArchipelagoClient.LocalSettings.Value;
-        // TODO: is there seriously no automatic setter for this? where snapshot = source and then do slight modifications after
-        var snapshot = new ArchipelagoSettings
+        ArchipelagoSettings snapshot = source.Clone();
+        // The host's own Ancient, relic, card and Death Link choices replace the slot's.
+        snapshot.AncientRelicLocation = AncientSettingsUtility.ForNewRun.Location;
+        snapshot.AncientRelicPool = AncientSettingsUtility.ForNewRun.Pool;
+        if (local.OverrideRelicRewardsAvailableAnytime)
+            snapshot.RelicRewardsAvailableAnytime = local.RelicRewardsAvailableAnytime;
+        if (local.OverrideStrictCardRewards)
+            snapshot.StrictCardRewards = local.StrictCardRewards;
+        if (local.OverrideDeathLinkOptions)
         {
-            AscensionLevel = source.AscensionLevel,
-            ShouldShuffleAllCards = source.ShouldShuffleAllCards,
-            IsSeeded = source.IsSeeded,
-            NoCharactersLocked = source.NoCharactersLocked,
-            NumCharsGoal = source.NumCharsGoal,
-            TotalCharacters = source.TotalCharacters,
-            NeowSanity = source.NeowSanity,
-            AncientRelicLocation = AncientSettingsUtility.ForNewRun.Location,
-            AncientRelicPool = AncientSettingsUtility.ForNewRun.Pool,
-            RelicRewardsAvailableAnytime = local.OverrideRelicRewardsAvailableAnytime
-                ? local.RelicRewardsAvailableAnytime
-                : source.RelicRewardsAvailableAnytime,
-            StrictCardRewards = local.OverrideStrictCardRewards
-                ? local.StrictCardRewards
-                : source.StrictCardRewards,
-            HiddenIntents = source.HiddenIntents,
-            HiddenHealth = source.HiddenHealth,
-            HiddenPiles = source.HiddenPiles,
-            HiddenMap = source.HiddenMap,
-            HiddenCards = source.HiddenCards,
-            HiddenRelics = source.HiddenRelics,
-            SightBonuses = new HashSet<string>(source.SightBonuses),
-            EventsInAnyAct = source.EventsInAnyAct,
-            ReleaseOnVictory = source.ReleaseOnVictory,
-            RemovedOpRelics = source.RemovedOpRelics,
-            CampfireSanity = source.CampfireSanity,
-            GoldSanity = source.GoldSanity,
-            BonusItems = source.BonusItems.ToArray(),
-            RunModifiers = source.RunModifiers.ToList(),
-            Boons = source.Boons.ToList(),
-            EnemyHpScaling = source.EnemyHpScaling,
-            EnemyDamageScaling = source.EnemyDamageScaling,
-            DreadMode = source.DreadMode,
-            BlitzMerchantChance = source.BlitzMerchantChance,
-            PotionSanity = source.PotionSanity,
-            Floorsanity = source.Floorsanity,
-            ProgressiveStarterCard = source.ProgressiveStarterCard,
-            ProgressiveStarterRelic = source.ProgressiveStarterRelic,
-            ShopSanity = source.ShopSanity,
-            ShopCardSlots = source.ShopCardSlots,
-            ShopNeutralSlots = source.ShopNeutralSlots,
-            ShopRelicSlots = source.ShopRelicSlots,
-            ShopPotionSlots = source.ShopPotionSlots,
-            ShopRemoveSlots = source.ShopRemoveSlots,
-            ShopSanityCosts = source.ShopSanityCosts,
-            ShopCardWeights = new Dictionary<string, int>(source.ShopCardWeights),
-            ShopRelicWeights = new Dictionary<string, int>(source.ShopRelicWeights),
-            ShopPotionWeights = new Dictionary<string, int>(source.ShopPotionWeights),
-            IsDeathLinkEnabled = local.OverrideDeathLinkOptions
-                ? local.EnableDeathLink
-                : source.IsDeathLinkEnabled,
-            EnableDeathFragments = local.OverrideDeathLinkOptions
-                ? local.EnableDeathFragments
-                : source.EnableDeathFragments,
-            DeathLinkDamagePercent = local.OverrideDeathLinkOptions
-                ? local.DeathLinkPercentDamage
-                : source.DeathLinkDamagePercent,
-            APWorldVersion = source.APWorldVersion,
-            CompatFlag = source.CompatFlag,
-        };
-
-        foreach ((string key, CharacterConfig config) in source.Characters)
-            snapshot.Characters[key] = config.Clone();
+            snapshot.IsDeathLinkEnabled = local.EnableDeathLink;
+            snapshot.EnableDeathFragments = local.EnableDeathFragments;
+            snapshot.DeathLinkDamagePercent = local.DeathLinkPercentDamage;
+        }
         return snapshot;
     }
 
@@ -978,46 +914,15 @@ public static class MultiplayerSupport
         DeathLinkMultiplayer.EndRun();
     }
 
-    public static bool CanClaimGold(out string reason)
-    {
-        reason = string.Empty;
-        if (!IsRealMultiplayerRun)
-            return true;
-
-        if (!IsFeatureEnabled(MultiplayerFeature.GoldRewards))
-        {
-            reason = "Gold rewards are not enabled for this multiplayer profile.";
-            return false;
-        }
-
-        if (ClaimsInvalidated)
-        {
-            reason = "This AP multiplayer run encountered an unrecoverable binding or grant failure.";
-            return false;
-        }
-
-        if (!RunManager.Instance.NetService.IsConnected)
-        {
-            reason = "The local game is disconnected from its multiplayer session.";
-            return false;
-        }
-
-        if (IsSynchronizedCombatActive)
-        {
-            reason = "Multiplayer gold can only be claimed outside combat.";
-            return false;
-        }
-
-        return true;
-    }
+    public static bool CanClaimGold(out string reason) => CanClaim(
+        MultiplayerFeature.GoldRewards,
+        "Gold rewards are not enabled for this multiplayer profile.",
+        "Multiplayer gold can only be claimed outside combat.",
+        out reason);
 
     /// <summary>Shared safety gate for discrete mirrored reward flows.</summary>
     public static bool CanClaimReceivedReward(ApMirroredRewardKind kind, out string reason)
     {
-        reason = string.Empty;
-        if (!IsRealMultiplayerRun)
-            return true;
-
         MultiplayerFeature feature = kind switch
         {
             ApMirroredRewardKind.Card => MultiplayerFeature.CardRewards,
@@ -1027,28 +932,36 @@ public static class MultiplayerSupport
             ApMirroredRewardKind.Ancient => MultiplayerFeature.AncientRewardChoices,
             _ => MultiplayerFeature.UnknownReceivedItems,
         };
-        if (!IsFeatureEnabled(feature))
-        {
-            reason = $"{feature} is not enabled for this multiplayer profile.";
-            return false;
-        }
-        if (ClaimsInvalidated)
-        {
-            reason = "This AP multiplayer run encountered an unrecoverable binding or grant failure.";
-            return false;
-        }
-        if (!RunManager.Instance.NetService.IsConnected)
-        {
-            reason = "The local game is disconnected from its multiplayer session.";
-            return false;
-        }
-        if (IsSynchronizedCombatActive)
-        {
-            reason = "Multiplayer AP rewards can only be claimed outside combat.";
-            return false;
-        }
+        return CanClaim(
+            feature,
+            $"{feature} is not enabled for this multiplayer profile.",
+            "Multiplayer AP rewards can only be claimed outside combat.",
+            out reason);
+    }
 
-        return true;
+    /// <summary>
+    /// A real multiplayer run can claim AP rewards only while the feature is on, the run's claims
+    /// are intact, the game is still connected, and no synchronized combat is running.
+    /// </summary>
+    private static bool CanClaim(
+        MultiplayerFeature feature,
+        string featureDisabledReason,
+        string inCombatReason,
+        out string reason)
+    {
+        reason = string.Empty;
+        if (!IsRealMultiplayerRun)
+            return true;
+
+        if (!IsFeatureEnabled(feature))
+            reason = featureDisabledReason;
+        else if (ClaimsInvalidated)
+            reason = "This AP multiplayer run encountered an unrecoverable binding or grant failure.";
+        else if (!RunManager.Instance.NetService.IsConnected)
+            reason = "The local game is disconnected from its multiplayer session.";
+        else if (IsSynchronizedCombatActive)
+            reason = inCombatReason;
+        return reason.Length == 0;
     }
 
     public static void InvalidateRunClaims(string reason)

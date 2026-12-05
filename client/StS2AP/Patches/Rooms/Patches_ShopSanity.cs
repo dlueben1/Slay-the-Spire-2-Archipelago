@@ -201,11 +201,7 @@ namespace StS2AP.Patches
                 return true;
             }
 
-            if (player.RunState is not RunState runState
-                || !ApRunData.TryGetPlayerState(
-                    runState,
-                    player.NetId,
-                    out ApPlayerRunState playerState))
+            if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState playerState))
             {
                 LogUtility.Error(
                     $"ShopSanity: no frozen AP player state for local player {player.NetId}; "

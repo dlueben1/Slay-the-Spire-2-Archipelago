@@ -13,9 +13,9 @@ namespace StS2AP.Utils;
 /// </summary>
 internal static class CrossCharacterCardPoolUtility
 {
-    // Preserve the base event's explicit color order. Keeping a fixed order also makes the
-    // event's RNG consumption deterministic when the same mods are installed on each client.
-    private static readonly string[] DefaultCharacterIds =
+    // The vanilla characters, in the base event's explicit color order. Keeping a fixed order also
+    // makes the event's RNG consumption deterministic when the same mods are installed on each client.
+    internal static readonly string[] DefaultCharacterIds =
     [
         "NECROBINDER",
         "IRONCLAD",

@@ -85,8 +85,6 @@ public static partial class ApMirroredRewardDispatcher
 
         public bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Bonus, out reason);
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         // Strawberry's art: the game's own picture for "more max HP".
         public override Control CreateIcon() => new TextureRect
@@ -156,8 +154,6 @@ public static partial class ApMirroredRewardDispatcher
             return false;
         }
 
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         public override Control CreateIcon() => new TextureRect
         {
@@ -213,8 +209,6 @@ public static partial class ApMirroredRewardDispatcher
 
         public bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Bonus, out reason);
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         protected override async Task<bool> OnSelect()
         {

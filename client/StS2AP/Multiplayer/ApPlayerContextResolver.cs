@@ -1,5 +1,4 @@
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Runs;
 
 namespace StS2AP.Multiplayer;
 
@@ -11,7 +10,7 @@ public static class ApPlayerContextResolver
 {
     public static bool IsVanillaGuest(Player player) =>
         MultiplayerSupport.IsRealMultiplayerRun
-        && TryGetPlayerState(player, out ApPlayerRunState state)
+        && ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
         && state.Participation == ApParticipationKind.VanillaGuest;
 
     public static bool TryGetRewardSettings(
@@ -32,7 +31,7 @@ public static class ApPlayerContextResolver
         }
 
         settings = null!;
-        if (!TryGetPlayerState(player, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
             return false;
 
         if (state.Participation == ApParticipationKind.OwnApSlot
@@ -113,7 +112,7 @@ public static class ApPlayerContextResolver
     {
         if (!MultiplayerSupport.IsRealMultiplayerRun)
             return true;
-        if (!TryGetPlayerState(player, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
             return false;
         return state.Participation == ApParticipationKind.OwnApSlot;
     }
@@ -128,7 +127,7 @@ public static class ApPlayerContextResolver
     {
         source = null!;
         reason = string.Empty;
-        if (!TryGetPlayerState(player, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
         {
             reason = $"no canonical AP run state exists for player {player.NetId}";
             return false;
@@ -142,24 +141,5 @@ public static class ApPlayerContextResolver
 
         reason = $"player {player.NetId} has no direct AP connection";
         return false;
-    }
-
-    private static bool TryGetPlayerState(
-        Player player,
-        out ApPlayerRunState state)
-    {
-        state = null!;
-        if (player.RunState is not RunState playerRunState
-            || !ApRunData.TryGetPlayerState(
-                playerRunState,
-                player.NetId,
-                out ApPlayerRunState playerState
-            ))
-        {
-            return false;
-        }
-
-        state = playerState;
-        return true;
     }
 }

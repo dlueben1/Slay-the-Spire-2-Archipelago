@@ -195,6 +195,15 @@ public static class ApRunData
         return false;
     }
 
+    /// <summary>The AP state of <paramref name="player"/>, when it belongs to a run AP tracks.</summary>
+    public static bool TryGetPlayerState(Player player, out ApPlayerRunState state)
+    {
+        if (player.RunState is RunState runState)
+            return TryGetPlayerState(runState, player.NetId, out state);
+        state = null!;
+        return false;
+    }
+
     public static bool TryGetPlayerState(
         RunState runState,
         ulong netId,
