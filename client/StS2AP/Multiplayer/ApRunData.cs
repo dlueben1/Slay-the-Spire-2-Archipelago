@@ -857,27 +857,13 @@ public static class ApRunData
         && (left.SlotSettings == null) == (right.SlotSettings == null)
         && left.SlotSettings?.AncientRelicLocation == right.SlotSettings?.AncientRelicLocation
         && left.SlotSettings?.AncientRelicPool == right.SlotSettings?.AncientRelicPool
-        && RelicReceiptMapsEqual(
+        && ApProgressDelta.RelicReceiptMapsEqual(
             left.InitialRelicReceiptIndexesByCharacter,
             right.InitialRelicReceiptIndexesByCharacter)
-        && CountMapsEqual(
+        && ApProgressDelta.CountMapsEqual(
             left.InitialProgressiveAncientsByCharacter,
             right.InitialProgressiveAncientsByCharacter)
         && left.ReceiptSourceReady == right.ReceiptSourceReady;
-
-    private static bool RelicReceiptMapsEqual(
-        IReadOnlyDictionary<long, List<int>> left,
-        IReadOnlyDictionary<long, List<int>> right) =>
-        left.Count == right.Count
-        && left.All(pair =>
-            right.TryGetValue(pair.Key, out List<int>? values)
-            && pair.Value.SequenceEqual(values));
-
-    private static bool CountMapsEqual(
-        IReadOnlyDictionary<long, int> left,
-        IReadOnlyDictionary<long, int> right) =>
-        left.Count == right.Count
-        && left.All(pair => right.TryGetValue(pair.Key, out int value) && value == pair.Value);
 
     private static void OnLobbyStagingChanged(RunSavedDataLobbyStagingEvent evt)
     {

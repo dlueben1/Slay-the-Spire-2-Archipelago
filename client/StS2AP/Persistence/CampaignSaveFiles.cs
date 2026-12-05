@@ -37,17 +37,7 @@ internal static class CampaignSaveFiles
         if (Verify(directory, fileName, hash) == null)
             return (fileName, hash);
 
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+        ApStorageLayout.WriteAtomically(destination, temporary => File.WriteAllBytes(temporary, bytes));
         return (fileName, hash);
     }
 
