@@ -14,24 +14,15 @@ public static class TextUtility
     /// This takes effect immediately for any subsequent LocString lookups.
     /// The publicized game reference makes the internal table a compile-time checked member.
     /// </summary>
-    public static void RegisterLocTableAtRuntime(string tableName, Dictionary<string, string> entries, string? fallbackTableName = null)
+    public static void RegisterLocTableAtRuntime(string tableName, Dictionary<string, string> entries)
     {
         if (LocManager.Instance == null)
         {
             throw new InvalidOperationException("LocManager.Instance is not initialized.");
         }
 
-        Dictionary<string, LocTable> tables = LocManager.Instance._tables;
-
-        LocTable? fallback = null;
-        if (!string.IsNullOrEmpty(fallbackTableName) && tables.TryGetValue(fallbackTableName!, out var fb))
-        {
-            fallback = fb;
-        }
-
         var copy = new Dictionary<string, string>(entries);
-        var newTable = new LocTable(tableName, copy, fallback);
-        tables[tableName] = newTable;
+        LocManager.Instance._tables[tableName] = new LocTable(tableName, copy, null);
     }
 
     /// <summary>
@@ -51,16 +42,5 @@ public static class TextUtility
         {
             Log.Warn($"Loc table '{tableName}' not found. Consider pre-creating it.");
         }
-    }
-
-    /// <summary>
-    /// Retrieve a string from a localization table using the specified key.
-    /// </summary>
-    /// <param name="key">The key to retrieve</param>
-    /// <param name="tableName">The name of the localization table</param>
-    /// <returns>The localized string</returns>
-    public static LocString GetLocString(string key, string tableName)
-    {
-        return new LocString(tableName, key);
     }
 }

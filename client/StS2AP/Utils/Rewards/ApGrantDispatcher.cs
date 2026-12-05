@@ -15,8 +15,6 @@ namespace StS2AP.Utils;
 /// </summary>
 public static class ApGrantDispatcher
 {
-    public const int UniversalBuffGoldValue = UniversalBuffGold.ValuePerBuff;
-
     /// <summary>Rebuilds the raw per-character bank from authoritative AP history.</summary>
     public static void RebuildGoldBank(IReadOnlyList<ItemInfo> receivedItems)
     {

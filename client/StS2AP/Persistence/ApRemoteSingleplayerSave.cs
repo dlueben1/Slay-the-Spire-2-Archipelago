@@ -1,6 +1,5 @@
 using Archipelago.MultiClient.Net.Enums;
 using Newtonsoft.Json.Linq;
-using StS2AP.Utils;
 
 namespace StS2AP.Persistence;
 

@@ -347,7 +347,7 @@ public sealed class ApProgressDelta
 
     private static int? Changed(int before, int after) => before == after ? null : after;
 
-    private static bool RelicReceiptMapsEqual(
+    internal static bool RelicReceiptMapsEqual(
         IReadOnlyDictionary<long, List<int>> left,
         IReadOnlyDictionary<long, List<int>> right) =>
         left.Count == right.Count
@@ -355,7 +355,7 @@ public sealed class ApProgressDelta
             right.TryGetValue(pair.Key, out List<int>? values)
             && pair.Value.SequenceEqual(values));
 
-    private static bool CountMapsEqual(
+    internal static bool CountMapsEqual(
         IReadOnlyDictionary<long, int> left,
         IReadOnlyDictionary<long, int> right) =>
         left.Count == right.Count

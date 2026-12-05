@@ -7,7 +7,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Dread;
 #endif
 using MegaCrit.Sts2.Core.Runs;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 

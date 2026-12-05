@@ -1,6 +1,5 @@
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Extensions;
 using StS2AP.Utils;
 
@@ -54,8 +53,7 @@ public static class MultiplayerLocationChecks
             return true;
         if (!ApPlayerContextResolver.HasCharacterChecks(player))
             return false;
-        if (player.RunState is not RunState runState
-            || !ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
         {
             return false;
         }
@@ -178,8 +176,7 @@ public static class MultiplayerLocationChecks
         bool localOwner,
         out ApReplicaConstructionState construction)
     {
-        if (player.RunState is RunState runState
-            && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state)
+        if (ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
             && state.Participation != ApParticipationKind.VanillaGuest)
         {
             ApRunProgressState baseline;
@@ -203,8 +200,7 @@ public static class MultiplayerLocationChecks
 
     internal static bool TryGetRemoteProgress(Player player, out ApRunProgressState progress)
     {
-        if (player.RunState is RunState runState
-            && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state)
+        if (ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
             && state.Participation != ApParticipationKind.VanillaGuest)
         {
             progress = state.Progress;
@@ -228,8 +224,7 @@ public static class MultiplayerLocationChecks
             out List<int>? liveIndexes)
                 ? liveIndexes
                 : Array.Empty<int>();
-        if (player.RunState is RunState runState
-            && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state)
+        if (ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
             && state.InitialRelicReceiptIndexesByCharacter.TryGetValue(
                 characterOffset.Value,
                 out List<int>? initialIndexes))
@@ -245,8 +240,7 @@ public static class MultiplayerLocationChecks
             return false;
         if (!MultiplayerSupport.IsRealMultiplayerRun)
             return player == GameUtility.CurrentPlayer;
-        if (player.RunState is not RunState runState
-            || !ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
         {
             return false;
         }

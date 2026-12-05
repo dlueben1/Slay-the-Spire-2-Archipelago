@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using StS2AP.UI.Components;
+using StS2AP.UI.RunGraph;
 using static StS2AP.Patches.Patches_APProgressOnCharSelect;
 
 namespace StS2AP.UI
@@ -141,7 +142,6 @@ namespace StS2AP.UI
         #region Constants
 
         // The game font used throughout the mod for consistency
-        private const string FontPath = "res://fonts/kreon_regular.ttf";
 
         // Font size matching the character info panel's body text
         private const int FontSize = 24;
@@ -184,11 +184,6 @@ namespace StS2AP.UI
             _rootPanel != null && GodotObject.IsInstanceValid(_rootPanel);
 
         /// <summary>
-        /// Whether the tracker panel is currently present and visible.
-        /// </summary>
-        public static bool IsVisible => _rootPanel?.Visible ?? false;
-
-        /// <summary>
         /// Injects the tracker panel into the scene tree, creating it if it does not yet exist.
         /// Safe to call multiple times — duplicate injection is ignored.
         /// </summary>
@@ -196,22 +191,11 @@ namespace StS2AP.UI
         {
             try
             {
-                var sceneTree = Engine.GetMainLoop() as SceneTree;
-                if (sceneTree == null)
-                {
-                    LogUtility.Error("[CharTracker] Failed to get SceneTree — cannot inject tracker UI");
+                if (!OverlayUi.TryGetSceneRoot("the tracker UI", out Window? root))
                     return;
-                }
-
-                var root = sceneTree.Root;
-                if (root == null)
-                {
-                    LogUtility.Error("[CharTracker] Failed to get root node — cannot inject tracker UI");
-                    return;
-                }
 
                 // Avoid rebuilding the UI if it is already present
-                if (_rootPanel != null && IsInstanceValid(_rootPanel))
+                if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
                 {
                     Show();
                     return;
@@ -244,7 +228,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void RemoveUI()
         {
-            if (_canvasLayer != null && IsInstanceValid(_canvasLayer))
+            if (_canvasLayer != null && GodotObject.IsInstanceValid(_canvasLayer))
             {
                 _canvasLayer.QueueFree();
                 _canvasLayer         = null;
@@ -292,20 +276,9 @@ namespace StS2AP.UI
         /// </summary>
         public static void Show()
         {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
+            if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
             {
                 _rootPanel.Visible = true;
-            }
-        }
-
-        /// <summary>
-        /// Hides the tracker panel without removing it from the tree.
-        /// </summary>
-        public static void Hide()
-        {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
-            {
-                _rootPanel.Visible = false;
             }
         }
 
@@ -316,7 +289,7 @@ namespace StS2AP.UI
         /// <param name="bbcodeText">BBCode-formatted string to display.</param>
         public static void SetContent(string bbcodeText)
         {
-            if (_contentLabel != null && IsInstanceValid(_contentLabel))
+            if (_contentLabel != null && GodotObject.IsInstanceValid(_contentLabel))
             {
                 // Re-apply the font size each time — the game sometimes resets theme overrides
                 _contentLabel.RemoveThemeFontSizeOverride("normal_font_size");
@@ -333,7 +306,7 @@ namespace StS2AP.UI
         /// <param name="row">The ItemCountLabel to add.</param>
         public static void AddCheckRow(ItemCountLabel row)
         {
-            if (_leftListContainer == null || !IsInstanceValid(_leftListContainer))
+            if (_leftListContainer == null || !GodotObject.IsInstanceValid(_leftListContainer))
             {
                 LogUtility.Warn("[CharTracker] Left list container not yet initialized; row will not be added");
                 return;
@@ -349,7 +322,7 @@ namespace StS2AP.UI
         /// <param name="row">The ItemCountLabel to add.</param>
         public static void AddItemRow(ItemCountLabel row)
         {
-            if (_rightListContainer == null || !IsInstanceValid(_rightListContainer))
+            if (_rightListContainer == null || !GodotObject.IsInstanceValid(_rightListContainer))
             {
                 LogUtility.Warn("[CharTracker] Right list container not yet initialized; row will not be added");
                 return;
@@ -378,138 +351,103 @@ namespace StS2AP.UI
         /// </code>
         /// </summary>
         /// <param name="character">The initial character to display information for</param>
+        private static HBoxContainer CreateListContainer(string name, float offsetLeft)
+        {
+            var list = new HBoxContainer
+            {
+                Name = name,
+                AnchorLeft = 0f,
+                AnchorRight = 0f,
+                AnchorTop = 0f,
+                OffsetLeft = offsetLeft,
+                SizeFlagsVertical = Control.SizeFlags.Fill,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            list.AddThemeConstantOverride("separation", 4);
+            return list;
+        }
+
         private static Control CreateUI(CharacterModel character)
         {
             ArchipelagoSettings settings = ArchipelagoClient.Settings
                 ?? throw new InvalidOperationException(
                     "Cannot build the character tracker without AP slot settings."
                 );
-            // Create the Root
-            var root = new Control();
-            root.Name = "ArchipelagoCharTrackerUI";
+            // Every node passes the mouse through, so the tracker never blocks game input.
+            var root = new Control { Name = "ArchipelagoCharTrackerUI", MouseFilter = Control.MouseFilterEnum.Ignore };
             root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            // Pass all mouse events through so we don't block game input
-            root.MouseFilter = Control.MouseFilterEnum.Ignore;
 
-            // Setup the Panel
-            var panel = new PanelContainer();
-            panel.Name = "CharTrackerPanel";
-            panel.CustomMinimumSize = new Vector2(PanelWidth, PanelHeight);
-
-            // Panel Anchors
-            panel.AnchorLeft   = 0f;
-            panel.AnchorRight  = 0f;
-            panel.AnchorTop    = 0f;
-            panel.AnchorBottom = 0f;
-
-            // Panel Offsets
-            panel.OffsetLeft   = PanelLeftOffset;
-            panel.OffsetRight  = PanelLeftOffset + PanelWidth;
-            panel.OffsetTop    = PanelTopOffset;
-            panel.OffsetBottom = PanelTopOffset + PanelHeight;
-
-            // Mouse passthrough — we don't need interaction on the tracker panel itself
-            panel.MouseFilter = Control.MouseFilterEnum.Ignore;
-
-            // Background Panel
-            var panelStyle = new StyleBoxFlat();
-            panelStyle.BgColor = PanelBgColor;
-            panelStyle.SetBorderWidthAll(0);
-            panelStyle.SetCornerRadiusAll(10);
-            panelStyle.ContentMarginLeft   = PanelPadding;
-            panelStyle.ContentMarginRight  = PanelPadding;
-            panelStyle.ContentMarginTop    = PanelPadding;
-            panelStyle.ContentMarginBottom = PanelPadding;
-            panel.AddThemeStyleboxOverride("panel", panelStyle);
-
+            // Anchored to the top-left corner.
+            var panel = new PanelContainer
+            {
+                Name = "CharTrackerPanel",
+                CustomMinimumSize = new Vector2(PanelWidth, PanelHeight),
+                AnchorLeft = 0f,
+                AnchorRight = 0f,
+                AnchorTop = 0f,
+                AnchorBottom = 0f,
+                OffsetLeft = PanelLeftOffset,
+                OffsetRight = PanelLeftOffset + PanelWidth,
+                OffsetTop = PanelTopOffset,
+                OffsetBottom = PanelTopOffset + PanelHeight,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            panel.AddThemeStyleboxOverride("panel",
+                RunGraphStyle.Box(PanelBgColor, PanelBgColor, radius: 10, margin: PanelPadding, borderWidth: 0));
             root.AddChild(panel);
 
-            // Main content layout
-            var mainVbox = new VBoxContainer();
-            mainVbox.Name = "MainContentVBox";
+            var mainVbox = new VBoxContainer
+            {
+                Name = "MainContentVBox",
+                SizeFlagsHorizontal = Control.SizeFlags.Fill,
+                SizeFlagsVertical = Control.SizeFlags.Fill,
+            };
             mainVbox.AddThemeConstantOverride("separation", 8);
-            mainVbox.SizeFlagsHorizontal = Control.SizeFlags.Fill;
-            mainVbox.SizeFlagsVertical   = Control.SizeFlags.Fill;
             panel.AddChild(mainVbox);
 
-            // Header label
-            _contentLabel = new MegaRichTextLabel();
-            _contentLabel.Name = "CharTrackerHeaderLabel";
-            _contentLabel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-            _contentLabel.SizeFlagsVertical   = 0;
-            _contentLabel.FitContent          = true; // Fit to actual text height
-            _contentLabel.AutowrapMode        = TextServer.AutowrapMode.Word;
-            _contentLabel.BbcodeEnabled       = true; // Required for MegaRichTextLabel effects
-            _contentLabel.MouseFilter         = Control.MouseFilterEnum.Ignore;
-            _contentLabel.CustomMinimumSize   = new Vector2(PanelWidth - (PanelPadding * 2), 0);
-            _contentLabel.Text = "[gold]Checks Found[/gold]                                 [gold]Received Items[/gold]";
+            _contentLabel = new MegaRichTextLabel
+            {
+                Name = "CharTrackerHeaderLabel",
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
+                SizeFlagsVertical = 0,
+                FitContent = true, // Fit to actual text height
+                AutowrapMode = TextServer.AutowrapMode.Word,
+                BbcodeEnabled = true, // Required for MegaRichTextLabel effects
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                CustomMinimumSize = new Vector2(PanelWidth - (PanelPadding * 2), 0),
+                Text = "[gold]Checks Found[/gold]                                 [gold]Received Items[/gold]",
+            };
 
             // Apply the game font so the text matches the rest of the UI
-            try
-            {
-                var font = GD.Load<Font>(FontPath);
-                if (font != null)
-                {
-                    _contentLabel.AddThemeFontOverride("normal_font", font);
-                }
-                else
-                {
-                    LogUtility.Warn($"[CharTracker] Could not load font: {FontPath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                LogUtility.Warn($"[CharTracker] Failed to load header label font: {ex.Message}");
-            }
+            OverlayUi.ApplyKreon(_contentLabel, "normal_font", "CharTracker");
 
             /// Font size is intentionally NOT set here — MegaRichTextLabel._Ready() fires when the
             /// node enters the tree and resets font size overrides. SetContent() applies it at runtime
             /// after _Ready() has already fired, matching the pattern in ArchipelagoNotificationUI.
             mainVbox.AddChild(_contentLabel);
 
-            // Two-list layout for checks + items
-            var listsRow = new Control();
-            listsRow.Name = "ListsRow";
-            listsRow.SizeFlagsHorizontal = Control.SizeFlags.Fill;
-            listsRow.SizeFlagsVertical   = Control.SizeFlags.Fill;
-            listsRow.MouseFilter         = Control.MouseFilterEnum.Ignore;
+            // Two lists side by side: checks at the left edge, items from the panel's midpoint.
+            var listsRow = new Control
+            {
+                Name = "ListsRow",
+                SizeFlagsHorizontal = Control.SizeFlags.Fill,
+                SizeFlagsVertical = Control.SizeFlags.Fill,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
             mainVbox.AddChild(listsRow);
-
-            // List for AP Checks, anchored at the left edge of the panel interior
-            _leftListContainer = new HBoxContainer();
-            _leftListContainer.Name        = "LeftListContainer";
-            _leftListContainer.AnchorLeft  = 0f;
-            _leftListContainer.AnchorRight = 0f;
-            _leftListContainer.AnchorTop   = 0f;
-            _leftListContainer.OffsetLeft  = ChecksListLeft;
-            _leftListContainer.AddThemeConstantOverride("separation", 4);
-            _leftListContainer.SizeFlagsVertical = Control.SizeFlags.Fill;
-            _leftListContainer.MouseFilter       = Control.MouseFilterEnum.Ignore;
+            _leftListContainer = CreateListContainer("LeftListContainer", ChecksListLeft);
             listsRow.AddChild(_leftListContainer);
-
-            // List for AP Items, anchored at the panel midpoint regardless of left list width
-            _rightListContainer = new HBoxContainer();
-            _rightListContainer.Name        = "RightListContainer";
-            _rightListContainer.AnchorLeft  = 0f;
-            _rightListContainer.AnchorRight = 0f;
-            _rightListContainer.AnchorTop   = 0f;
-            _rightListContainer.OffsetLeft  = ItemsListLeft;
-            _rightListContainer.AddThemeConstantOverride("separation", 4);
-            _rightListContainer.SizeFlagsVertical = Control.SizeFlags.Fill;
-            _rightListContainer.MouseFilter       = Control.MouseFilterEnum.Ignore;
+            _rightListContainer = CreateListContainer("RightListContainer", ItemsListLeft);
             listsRow.AddChild(_rightListContainer);
 
             // ── AP Checks ───────────────────────────────────────────────────────
 
-            // Card Checks Counter
             CardChecks = new ItemCountLabel("res://images/ui/reward_screen/reward_icon_card.png", "(0 / 0)", "AP_REWARD_CARD_CHECKS");
             AddCheckRow(CardChecks);
 
-            // Rare Card Checks Counter
             RareCardChecks = new ItemCountLabel("res://images/ui/reward_screen/reward_icon_rare.png", "(0 / 0)", "AP_REWARD_RARE_CARD_CHECKS");
             AddCheckRow(RareCardChecks);
 
-            // Relic Checks Counter
             RelicChecks = new ItemCountLabel(ModelDb.Relic<CallingBell>().IconPath, "(0 / 0)", "AP_REWARD_RELIC_CHECKS");
             AddCheckRow(RelicChecks);
 
@@ -554,33 +492,26 @@ namespace StS2AP.UI
                 AddCheckRow(ShopsanityChecks);
             }
 
-            // Press Start Counter
             PressStartCheck = new ItemCountLabel("res://images/ui/run_history/neow.png", "—", "AP_REWARD_PRESS_START_CHECK");
             AddCheckRow(PressStartCheck);
 
-            // Slayed the Spire Counter
             ClearedCheck = new ItemCountLabel(ModelDb.Relic<Pantograph>().IconPath, "—", "AP_REWARD_CLEARED_CHECK");
             AddCheckRow(ClearedCheck);
 
             // ── AP Items ──────────────────────────────────────────────────────
 
-            // Card Rewards Counter
             CardRewards = new ItemCountLabel("res://images/ui/reward_screen/reward_icon_card.png", "0", "AP_REWARD_CARD_REWARDS");
             AddItemRow(CardRewards);
 
-            // Rare Card Rewards Counter
             RareCardRewards = new ItemCountLabel("res://images/ui/reward_screen/reward_icon_rare.png", "0", "AP_REWARD_RARE_CARD_REWARDS");
             AddItemRow(RareCardRewards);
 
-            // Relics Counter
             RelicRewards = new ItemCountLabel(ModelDb.Relic<Circlet>().IconPath, "0", "AP_REWARD_RELIC_REWARDS");
             AddItemRow(RelicRewards);
 
-            // Ancients Counter
             ProgressiveAncients = new ItemCountLabel("res://images/relics/tezcataras_candle.png", "0", "AP_REWARD_PROGRESSIVE_ANCIENTS");
             AddItemRow(ProgressiveAncients);
     
-            // Potions Counter
             PotionRewards = new ItemCountLabel(ModelDb.Potion<GlowwaterPotion>().ImagePath, "0", "AP_REWARD_POTION_REWARDS");
             AddItemRow(PotionRewards);
 
@@ -663,14 +594,6 @@ namespace StS2AP.UI
         #region Helpers
 
         /// <summary>
-        /// Checks whether a GodotObject instance is still valid (not null and not freed).
-        /// </summary>
-        private static bool IsInstanceValid(GodotObject obj)
-        {
-            return GodotObject.IsInstanceValid(obj);
-        }
-
-        /// <summary>
         /// Adds <paramref name="row"/> to <paramref name="listContainer"/>, automatically
         /// creating a new <see cref="VBoxContainer"/> sub-column whenever
         /// <see cref="MaxRowsPerColumn"/> rows have been placed in the current one.
@@ -682,7 +605,7 @@ namespace StS2AP.UI
             ref int            columnRowCount)
         {
             // Spin up a new column if we haven't started one yet, or the current one is full
-            if (currentColumn == null || !IsInstanceValid(currentColumn) || columnRowCount >= MaxRowsPerColumn)
+            if (currentColumn == null || !GodotObject.IsInstanceValid(currentColumn) || columnRowCount >= MaxRowsPerColumn)
             {
                 currentColumn = new VBoxContainer();
                 currentColumn.AddThemeConstantOverride("separation", 4);

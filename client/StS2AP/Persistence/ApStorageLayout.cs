@@ -192,13 +192,21 @@ internal static class ApStorageLayout
         return Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*.json").Any();
     }
 
-    internal static void WriteAtomically(string destination, string contents)
+    internal static void WriteAtomically(string destination, string contents) =>
+        WriteAtomically(destination, temporary => File.WriteAllText(temporary, contents));
+
+    /// <summary>
+    /// Writes a file through <paramref name="writeTemporary"/> into a temporary sibling, then moves
+    /// it over <paramref name="destination"/>, so a crash never leaves a half-written file. The
+    /// ".tmp-" suffix is what ApStorageMigration recognises as a leftover.
+    /// </summary>
+    internal static void WriteAtomically(string destination, Action<string> writeTemporary)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllText(temporary, contents);
+            writeTemporary(temporary);
             File.Move(temporary, destination, overwrite: true);
         }
         finally

@@ -2,7 +2,6 @@
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Localization;
-using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
@@ -279,33 +278,36 @@ namespace StS2AP.Patches
                 // Change the name of "Settings" to "Game Settings" to avoid confusion with the injected Archipelago Settings button
                 settingsButton!.label!.Text = "Game Settings";
 
-                /// Configure the injected settings button after its label
-                /// reference has been initialized by the vanilla _Ready method.
-                if (archipelagoSettingsButton?.label != null)
-                {
-                    archipelagoSettingsButton.Visible = true;
-                    archipelagoSettingsButton.Enable();
-                    archipelagoSettingsButton.label.Text = "Archipelago Settings";
-                }
-
-                /// Configure the injected Past AP Runs button after its label
-                /// reference has been initialized by the vanilla _Ready method.
-                if (pastRunsButton?.label != null)
-                {
-                    pastRunsButton.Visible = true;
-                    pastRunsButton.Enable();
-                    pastRunsButton.label.Text = "Past AP Runs";
-                }
-
-                /// Configure the injected Visit Website button after its label
-                /// reference has been initialized by the vanilla _Ready method.
-                if (visitWebsiteButton?.label != null)
-                {
-                    visitWebsiteButton.Visible = true;
-                    visitWebsiteButton.Enable();
-                    visitWebsiteButton.label.Text = "Mod Website & YAML Builder";
-                }
+                // The injected buttons' labels exist only once the vanilla _Ready has run.
+                ShowInjectedButton(archipelagoSettingsButton, "Archipelago Settings");
+                ShowInjectedButton(pastRunsButton, "Past AP Runs");
+                ShowInjectedButton(visitWebsiteButton, "Mod Website & YAML Builder");
             }
+        }
+
+        private static void ShowInjectedButton(NMainMenuTextButton? button, string text)
+        {
+            if (button?.label == null)
+                return;
+            button.Visible = true;
+            button.Enable();
+            button.label.Text = text;
+        }
+
+        /// <summary>
+        /// Duplicates the vanilla Settings button, which keeps the game's styling, sounds,
+        /// animations and controller behaviour. Focus never moves sideways off the new button.
+        /// </summary>
+        private static NMainMenuTextButton CloneMenuButton(
+            NMainMenuTextButton settingsButton, string name, Action onReleased)
+        {
+            var button = (NMainMenuTextButton)settingsButton.Duplicate();
+            button.Name = name;
+            button.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => onReleased()));
+            var selfNodePath = new NodePath(".");
+            button.FocusNeighborLeft = selfNodePath;
+            button.FocusNeighborRight = selfNodePath;
+            return button;
         }
 
         /// <summary>
@@ -330,12 +332,7 @@ namespace StS2AP.Patches
             Node buttonContainer = singleplayerButton.GetParent();
             int singleplayerIndex = singleplayerButton.GetIndex();
 
-            var connectButton = (NMainMenuTextButton)settingsButton.Duplicate();
-            connectButton.Name = ConnectButtonName;
-            connectButton.Connect(
-                NClickableControl.SignalName.Released,
-                Callable.From<NButton>(_ => OnConnectButtonPressed())
-            );
+            var connectButton = CloneMenuButton(settingsButton, ConnectButtonName, OnConnectButtonPressed);
             singleplayerButton.AddSibling(connectButton);
             buttonContainer.MoveChild(connectButton, singleplayerIndex);
             connectButton.CustomMinimumSize = new Vector2(
@@ -343,18 +340,12 @@ namespace StS2AP.Patches
                 connectButton.CustomMinimumSize.Y
             );
 
-            // Create the new Archipelago Settings button by duplicating the vanilla Settings button
-            var archipelagoSettingsButton = (NMainMenuTextButton)settingsButton.Duplicate();
-            archipelagoSettingsButton.Name = ArchipelagoSettingsButtonName;
-            archipelagoSettingsButton.Connect(
-                NClickableControl.SignalName.Released,
-                Callable.From<NButton>(_ =>
-                {
-                    // Forget the pending play destination; settings may change before the next one.
-                    MultiplayerSupport.ClearPendingPlaySelection();
-                    MenuUtility.OpenArchipelagoSettings();
-                })
-            );
+            var archipelagoSettingsButton = CloneMenuButton(settingsButton, ArchipelagoSettingsButtonName, () =>
+            {
+                // Forget the pending play destination; settings may change before the next one.
+                MultiplayerSupport.ClearPendingPlaySelection();
+                MenuUtility.OpenArchipelagoSettings();
+            });
             multiplayerButton.AddSibling(archipelagoSettingsButton);
             archipelagoSettingsButton.CustomMinimumSize = new Vector2(
                 300f,
@@ -363,40 +354,18 @@ namespace StS2AP.Patches
 
             // Create a "Past AP Runs" button. The vanilla Compendium, which holds Run History, is
             // hidden here, so this is how players reach the run graphs of earlier AP runs.
-            var pastRunsButton = (NMainMenuTextButton)settingsButton.Duplicate();
-            pastRunsButton.Name = PastRunsButtonName;
-            pastRunsButton.Connect(
-                NClickableControl.SignalName.Released,
-                Callable.From<NButton>(_ => ApPastRunsOverlay.Show(mainMenu))
-            );
+            var pastRunsButton = CloneMenuButton(settingsButton, PastRunsButtonName, () => ApPastRunsOverlay.Show(mainMenu));
             archipelagoSettingsButton.AddSibling(pastRunsButton);
 
-            // Create a "Website & YAML Builder" button
-            var websiteButton = (NMainMenuTextButton)settingsButton.Duplicate();
-            websiteButton.Name = WebsiteButtonName;
-            websiteButton.Connect(
-                NClickableControl.SignalName.Released,
-                Callable.From<NButton>(_ =>
-                {
-                    // The beta site has the builder for options that sts2ap.net has not published
-                    // yet. Point this back at https://sts2ap.net/#/builder once it catches up.
-                    var url = "https://sts2ap.terairk.dev/#/builder";
-                    Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-                })
-            );
+            var websiteButton = CloneMenuButton(settingsButton, WebsiteButtonName, () =>
+            {
+                // The beta site has the builder for options that sts2ap.net has not published
+                // yet. Point this back at https://sts2ap.net/#/builder once it catches up.
+                var url = "https://sts2ap.terairk.dev/#/builder";
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            });
             settingsButton.AddSibling(websiteButton);
             settingsButton.CustomMinimumSize = new Vector2(300f, websiteButton.CustomMinimumSize.Y);
-
-            // Adjust button focusing
-            var selfNodePath = new NodePath(".");
-            connectButton.FocusNeighborLeft = selfNodePath;
-            connectButton.FocusNeighborRight = selfNodePath;
-            archipelagoSettingsButton.FocusNeighborLeft = selfNodePath;
-            archipelagoSettingsButton.FocusNeighborRight = selfNodePath;
-            pastRunsButton.FocusNeighborLeft = selfNodePath;
-            pastRunsButton.FocusNeighborRight = selfNodePath;
-            websiteButton.FocusNeighborLeft = selfNodePath;
-            websiteButton.FocusNeighborRight = selfNodePath;
 
             var connectionStatus = new Label
             {
@@ -701,17 +670,18 @@ namespace StS2AP.Patches
         /// AP owns multiplayer save selection. Keep Host available and remove the native
         /// single-save Load/Abandon bypasses from the AP multiplayer submenu.
         /// </summary>
+        private static bool IsPendingOwnSlotMultiplayer =>
+            MultiplayerSupport.PendingDestination == ApPlayDestination.Multiplayer
+            && MultiplayerSupport.PendingParticipation == ApParticipationKind.OwnApSlot;
+
         [HarmonyPatch(typeof(NMultiplayerSubmenu), nameof(NMultiplayerSubmenu.UpdateButtons))]
         private static class UseUnifiedApCampaignButton
         {
             [HarmonyPostfix]
             private static void Postfix(NMultiplayerSubmenu __instance)
             {
-                if (MultiplayerSupport.PendingDestination != ApPlayDestination.Multiplayer
-                    || MultiplayerSupport.PendingParticipation != ApParticipationKind.OwnApSlot)
-                {
+                if (!IsPendingOwnSlotMultiplayer)
                     return;
-                }
 
                 __instance._hostButton.Visible = true;
                 __instance._loadButton.Visible = false;
@@ -729,11 +699,8 @@ namespace StS2AP.Patches
             [HarmonyPostfix]
             private static void Postfix(NMultiplayerSubmenu __instance, ref Control __result)
             {
-                if (MultiplayerSupport.PendingDestination != ApPlayDestination.Multiplayer
-                    || MultiplayerSupport.PendingParticipation != ApParticipationKind.OwnApSlot)
-                {
+                if (!IsPendingOwnSlotMultiplayer)
                     return;
-                }
 
                 __result = __instance._hostButton;
             }

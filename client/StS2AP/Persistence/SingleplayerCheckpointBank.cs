@@ -114,16 +114,6 @@ internal sealed class SingleplayerCheckpointBank(string root)
         return (target.Identity, target.Checkpoints.Values.Select(s => (DateTimeOffset?)s.SavedAt).Max());
     }
 
-    private void Write(Bank bank)
-    {
-        Directory.CreateDirectory(DirectoryFor(bank.Identity));
-        string destination = Manifest(bank.Identity);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(bank, Options));
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
+    private void Write(Bank bank) =>
+        ApStorageLayout.WriteAtomically(Manifest(bank.Identity), JsonSerializer.Serialize(bank, Options));
 }

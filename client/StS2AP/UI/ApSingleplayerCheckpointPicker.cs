@@ -109,31 +109,9 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
             "Archipelago singleplayer",
             CharacterName(character, _character),
             characterColor,
-            SlotInfo()));
+            CreateSlotInfo("AP slot")));
 
-        var body = HBox(28);
-        body.SizeFlagsVertical = SizeFlags.ExpandFill;
-        var padded = Padded(body, 32, 24);
-        padded.SizeFlagsVertical = SizeFlags.ExpandFill;
-        window.AddChild(padded);
-        body.AddChild(BuildActions());
-        body.AddChild(new ColorRect { Color = PanelBorder, CustomMinimumSize = new Vector2(1f, 0f) });
-        body.AddChild(BuildCheckpoints());
-    }
-
-    private static Control? SlotInfo()
-    {
-        string slot = ArchipelagoClient.PlayerName ?? "";
-        if (slot.Length == 0)
-            return null;
-        var info = VBox(2);
-        var name = Label(slot, 20, Text, bold: true);
-        name.HorizontalAlignment = HorizontalAlignment.Right;
-        info.AddChild(name);
-        var caption = Caps("AP slot", 11, TextMuted);
-        caption.HorizontalAlignment = HorizontalAlignment.Right;
-        info.AddChild(caption);
-        return info;
+        CreateBody(window, BuildActions()).AddChild(BuildCheckpoints());
     }
 
     /// <summary>The left column: a new run, the remote save, and leaving.</summary>
@@ -142,9 +120,7 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
         var column = VBox(14);
         column.CustomMinimumSize = new Vector2(340f, 0f);
 
-        var start = CreateCard(ActionCardContent(
-            "Start new run", "A fresh run with this character. Your checkpoints are kept.", Gold), 128f, Gold);
-        start.AddThemeStyleboxOverride("normal", Box(Card, Gold.Darkened(0.3f), 12, 0f, borderWidth: 2));
+        var start = CreateStartCard("Start new run", "A fresh run with this character. Your checkpoints are kept.");
         start.Pressed += StartNewRun;
         column.AddChild(start);
         _defaultFocus = start;
@@ -170,14 +146,6 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
     {
         if (!_loading)
             NModalContainer.Instance?.Clear();
-    }
-
-    private static Control ActionCardContent(string title, string text, Color color)
-    {
-        var box = VBox(6);
-        box.AddChild(Label(title, 24, color, bold: true));
-        box.AddChild(CreateLabel(text, 15, TextMuted));
-        return box;
     }
 
     /// <summary>The checkpoints, one column per act in the order a run reaches them.</summary>
@@ -299,39 +267,30 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
         _screen.Lobby.SetReady(ready: true);
     }
 
-    private async Task Load(SingleplayerCheckpointBank.BankKey bankKey, string key)
+    private Task Load(SingleplayerCheckpointBank.BankKey bankKey, string key) => RunLoad(
+        () => ApSingleplayerSaves.Load(bankKey, key),
+        $"local AP checkpoint {bankKey.Character}/{key}",
+        ex => $"Could not load checkpoint: {ex.Message}. Saved checkpoints were preserved.");
+
+    private Task LoadRemote(SingleplayerCheckpointBank.BankKey bankKey) => RunLoad(
+        () => ApSingleplayerSaves.LoadRemote(bankKey),
+        $"remote AP checkpoint {bankKey.Character}",
+        ex => $"Could not load remote save: {ex.Message}");
+
+    private async Task RunLoad(Func<Task> load, string description, Func<Exception, string> failureNotice)
     {
         _loading = true;
         NModalContainer.Instance?.Clear();
         try
         {
-            await ApSingleplayerSaves.Load(bankKey, key);
+            await load();
         }
         catch (Exception ex)
         {
-            LogUtility.Error($"Failed to load local AP checkpoint {bankKey.Character}/{key}: {ex}");
-            NotificationUtility.ShowRawText($"Could not load checkpoint: {ex.Message}. Saved checkpoints were preserved.");
+            LogUtility.Error($"Failed to load {description}: {ex}");
+            NotificationUtility.ShowRawText(failureNotice(ex));
             // Setup may have partially initialized the native run. Return through its cleanup
             // with AP ownership still active, instead of allowing a second setup on stale state.
-            if (ApSingleplayerSaves.IsHandlingSingleplayerRun)
-                if (MegaCrit.Sts2.Core.Nodes.NGame.Instance is { } game)
-                    await game.ReturnToMainMenuAfterRun();
-        }
-        finally { _loading = false; }
-    }
-
-    private async Task LoadRemote(SingleplayerCheckpointBank.BankKey bankKey)
-    {
-        _loading = true;
-        NModalContainer.Instance?.Clear();
-        try
-        {
-            await ApSingleplayerSaves.LoadRemote(bankKey);
-        }
-        catch (Exception ex)
-        {
-            LogUtility.Error($"Failed to load remote AP checkpoint {bankKey.Character}: {ex}");
-            NotificationUtility.ShowRawText($"Could not load remote save: {ex.Message}");
             if (ApSingleplayerSaves.IsHandlingSingleplayerRun)
                 if (MegaCrit.Sts2.Core.Nodes.NGame.Instance is { } game)
                     await game.ReturnToMainMenuAfterRun();

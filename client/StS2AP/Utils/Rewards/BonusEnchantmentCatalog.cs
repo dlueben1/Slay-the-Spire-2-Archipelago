@@ -1,8 +1,6 @@
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Enchantments;
 using StS2AP.Models.Enchantments;
-using StS2AP.Multiplayer;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 
@@ -68,9 +66,6 @@ internal static class BonusEnchantmentCatalog
 
     public static BonusEnchantment? FindByName(string name) =>
         All.FirstOrDefault(entry => Normalize(entry.Name) == Normalize(name));
-
-    public static BonusEnchantment? FindById(ModelId id) =>
-        All.FirstOrDefault(entry => entry.Canonical().Id == id);
 
     /// <summary>The enchantments a YAML entry may give: its named Value, or every one in its Pools.</summary>
     public static IReadOnlyList<BonusEnchantment> Candidates(BonusItemDefinition definition)

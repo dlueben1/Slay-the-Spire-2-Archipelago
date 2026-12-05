@@ -1,6 +1,5 @@
 using Godot;
 using MegaCrit.Sts2.Core.Saves;
-using StS2AP.Utils;
 
 namespace StS2AP.Persistence;
 

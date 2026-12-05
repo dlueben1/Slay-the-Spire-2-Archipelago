@@ -1,5 +1,4 @@
 using Godot;
-using StS2AP.Utils;
 using static StS2AP.UI.RunGraph.RunGraphStyle;
 
 namespace StS2AP.UI.RunGraph;

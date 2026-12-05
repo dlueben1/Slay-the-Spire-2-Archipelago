@@ -168,22 +168,13 @@ namespace StS2AP.Patches
         }
 
         /// <summary>
-        /// Subscribes to `Patches_ItemProcessor.CharacterUnlocked` when the character select screen opens,
-        /// so that receiving an unlock item while the screen is open immediately enables the correct button
-        /// without having to close and re-open the screen.
-        ///
-        /// We store the generated handler delegate per screen instance in a Dictionary so that
-        /// OnSubmenuClosed can look up and remove the exact same delegate — extension method calls
-        /// create a new delegate object each time, so storing the instance is the only safe way to
-        /// unsubscribe correctly.
+        /// Subscribes to `Patches_ItemProcessor.CharacterUnlocked` while the character select screen
+        /// is open, so an unlock received there enables its button at once. Each screen's handler is
+        /// kept so the exact same delegate can be removed when the screen closes.
         /// </summary>
         [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.OnSubmenuOpened), [])]
         public static class SubscribeToUnlockEventOnOpen
         {
-            /// <summary>
-            /// Per-screen-instance handler storage.
-            /// Keyed on the screen instance so UnsubscribeFromUnlockEventOnClose can remove the exact delegate.
-            /// </summary>
             internal static readonly Dictionary<NCharacterSelectScreen, Action<CharacterConfig>> Handlers = new();
 
             [HarmonyPostfix]
@@ -192,56 +183,32 @@ namespace StS2AP.Patches
                 if (MultiplayerSupport.IsLocalGuest)
                     return;
 
-                if (__instance == null)
-                {
-                    LogUtility.Debug("SubscribeToUnlockEventOnOpen: __instance is null — skipping subscription");
-                    return;
-                }
+                // Guards against a second open without a close in between.
+                Unsubscribe(__instance);
 
-                /// If there's already a handler registered for this instance, remove the old one first
-                /// (guards against double-open without a matching close, which shouldn't happen but is defensive)
-                if (Handlers.TryGetValue(__instance, out var existing))
-                {
-                    LogUtility.Debug("SubscribeToUnlockEventOnOpen: Found stale handler for this instance — removing before re-subscribing");
-                    Patches_ItemProcessor.CharacterUnlocked -= existing;
-                    Handlers.Remove(__instance);
-                }
-
-                // Create a closure-bound handler and store it so we can unsubscribe the exact same delegate later
                 Action<CharacterConfig> handler = config => HandleCharacterUnlocked(__instance, config);
                 Handlers[__instance] = handler;
                 Patches_ItemProcessor.CharacterUnlocked += handler;
-                LogUtility.Debug($"SubscribeToUnlockEventOnOpen: Subscribed CharacterUnlocked handler for screen instance. Total active handlers: {Handlers.Count}");
+            }
+
+            internal static void Unsubscribe(NCharacterSelectScreen screen)
+            {
+                if (Handlers.Remove(screen, out var handler))
+                    Patches_ItemProcessor.CharacterUnlocked -= handler;
             }
 
             /// <summary>
             /// Called when a character unlock item arrives while this screen is open.
             /// Finds the corresponding button by its raw game name and calls UnlockIfPossible() on it.
             /// </summary>
-            public static void HandleCharacterUnlocked(NCharacterSelectScreen? screen, CharacterConfig config)
+            public static void HandleCharacterUnlocked(NCharacterSelectScreen screen, CharacterConfig config)
             {
-                // Null check
-                if (screen is null)
-                {
-                    LogUtility.Debug("HandleCharacterUnlocked: screen is null — ignoring");
-                    return;
-                }
-
-                // Check if we're a stale handler (screen is disposed)
+                // A screen freed without closing leaves a stale handler behind.
                 if (!GodotObject.IsInstanceValid(screen))
                 {
-                    // Remove this handler
-                    if (Handlers.TryGetValue(screen, out var handler))
-                    {
-                        Patches_ItemProcessor.CharacterUnlocked -= handler;
-                    }
-                    Handlers.Remove(screen);
-
-                    // And ignore the rest of the function
+                    Unsubscribe(screen);
                     return;
                 }
-
-                LogUtility.Debug($"HandleCharacterUnlocked: Received unlock event for {config.OfficialName} on screen instance {screen.GetInstanceId()}");
 
                 if (screen._charButtonContainer is not Control container)
                 {
@@ -264,11 +231,9 @@ namespace StS2AP.Patches
 
                 if (button == null)
                 {
-                    LogUtility.Debug($"HandleCharacterUnlocked: No button found matching '{config.OfficialName}' (case-insensitive) — check the node dump above for real button names. Unlock will take effect next time the screen opens.");
+                    LogUtility.Debug($"HandleCharacterUnlocked: No button matches '{config.OfficialName}'. The unlock takes effect next time the screen opens.");
                     return;
                 }
-
-                LogUtility.Debug($"HandleCharacterUnlocked: Found button '{config.OfficialName}'. IsLocked={button.IsLocked}. Calling UnlockIfPossible()...");
 
                 // UnlockIfPossible checks the unlock state internally — safe to call even if already unlocked
                 button.UnlockIfPossible();
@@ -277,35 +242,15 @@ namespace StS2AP.Patches
         }
 
         /// <summary>
-        /// Unsubscribes from `Patches_ItemProcessor.CharacterUnlocked` when the character select screen closes,
-        /// so we don't hold a stale reference to a closed screen.
-        /// Uses the Handlers dictionary to look up the exact delegate that was registered on open.
+        /// Unsubscribes from `Patches_ItemProcessor.CharacterUnlocked` when the character select screen
+        /// closes, so no handler keeps a closed screen alive.
         /// </summary>
         [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.OnSubmenuClosed), [])]
         public static class UnsubscribeFromUnlockEventOnClose
         {
             [HarmonyPostfix]
-            public static void Postfix(NCharacterSelectScreen __instance)
-            {
-                LogUtility.Debug($"UnsubscribeFromUnlockEventOnClose: OnSubmenuClosed postfix fired for instance {__instance?.GetInstanceId()}");
-
-                if (__instance == null)
-                {
-                    LogUtility.Debug("UnsubscribeFromUnlockEventOnClose: __instance is null — nothing to unsubscribe");
-                    return;
-                }
-
-                if (SubscribeToUnlockEventOnOpen.Handlers.TryGetValue(__instance, out var handler))
-                {
-                    Patches_ItemProcessor.CharacterUnlocked -= handler;
-                    SubscribeToUnlockEventOnOpen.Handlers.Remove(__instance);
-                    LogUtility.Debug($"UnsubscribeFromUnlockEventOnClose: Unsubscribed and removed handler. Remaining active handlers: {SubscribeToUnlockEventOnOpen.Handlers.Count}");
-                }
-                else
-                {
-                    LogUtility.Debug("UnsubscribeFromUnlockEventOnClose: No handler found in dictionary for this instance — nothing to unsubscribe");
-                }
-            }
+            public static void Postfix(NCharacterSelectScreen __instance) =>
+                SubscribeToUnlockEventOnOpen.Unsubscribe(__instance);
         }
 
         [HarmonyPatch(typeof(CharacterModel), nameof(CharacterModel.GetUnlockText))]

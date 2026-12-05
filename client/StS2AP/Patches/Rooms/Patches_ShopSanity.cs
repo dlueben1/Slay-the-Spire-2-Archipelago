@@ -48,7 +48,7 @@ namespace StS2AP.Patches
 
         // This is the one intentional reflection boundary left in shop handling. The CLR clone
         // preserves already-rolled entries without advancing the player's shop RNG a second time.
-        private static readonly MethodInfo? MemberwiseCloneMethod =
+        private static readonly MethodInfo MemberwiseCloneMethod =
             AccessTools.Method(typeof(object), "MemberwiseClone");
 
         private static readonly ConditionalWeakTable<MerchantInventory, MerchantInventory> ApInventories = new();
@@ -201,11 +201,7 @@ namespace StS2AP.Patches
                 return true;
             }
 
-            if (player.RunState is not RunState runState
-                || !ApRunData.TryGetPlayerState(
-                    runState,
-                    player.NetId,
-                    out ApPlayerRunState playerState))
+            if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState playerState))
             {
                 LogUtility.Error(
                     $"ShopSanity: no frozen AP player state for local player {player.NetId}; "
@@ -321,8 +317,7 @@ namespace StS2AP.Patches
                 return false;
 
             ApInventories.Remove(stock);
-            ApInventories.Remove(host);
-            ApInventories.Add(host, apInventory);
+            ApInventories.AddOrUpdate(host, apInventory);
             return true;
         }
 
@@ -333,37 +328,24 @@ namespace StS2AP.Patches
             ApSlotCounts counts,
             ArchipelagoSettings settings)
         {
-            EnsureCloneAvailable();
-
             var apInventory = new MerchantInventory(player);
-            PopulateCardCategory(
-                vanillaInventory.CharacterCardEntries,
-                apInventory._characterCardEntries,
-                counts.Cards,
-                ctx,
-                settings,
-                vanillaInventory);
-            PopulateCardCategory(
-                vanillaInventory.ColorlessCardEntries,
-                apInventory._colorlessCardEntries,
-                counts.Neutral,
-                ctx,
-                settings,
-                vanillaInventory);
-            PopulateRelicCategory(
-                vanillaInventory.RelicEntries,
-                apInventory._relicEntries,
-                counts.Relics,
-                ctx,
-                settings,
-                vanillaInventory);
-            PopulatePotionCategory(
-                vanillaInventory.PotionEntries,
-                apInventory._potionEntries,
-                counts.Potions,
-                ctx,
-                settings,
-                vanillaInventory);
+            void StockCard(MerchantCardEntry entry, string itemName, string playerName,
+                ApItemClassification classification, long locationId) =>
+                entry.CreationResult = new CardCreationResult(
+                    ApItemCardModelBase.CreateForSlot(itemName, playerName, classification, locationId));
+
+            PopulateCategory(vanillaInventory.CharacterCardEntries, apInventory._characterCardEntries,
+                counts.Cards, ctx, settings, vanillaInventory, StockCard);
+            PopulateCategory(vanillaInventory.ColorlessCardEntries, apInventory._colorlessCardEntries,
+                counts.Neutral, ctx, settings, vanillaInventory, StockCard);
+            PopulateCategory(vanillaInventory.RelicEntries, apInventory._relicEntries,
+                counts.Relics, ctx, settings, vanillaInventory,
+                (entry, itemName, playerName, classification, locationId) =>
+                    entry.Model = ApItemRelicModel.CreateForSlot(itemName, playerName, classification, locationId));
+            PopulateCategory(vanillaInventory.PotionEntries, apInventory._potionEntries,
+                counts.Potions, ctx, settings, vanillaInventory,
+                (entry, itemName, playerName, classification, locationId) =>
+                    entry.Model = ApItemPotionModel.CreateForSlot(itemName, playerName, classification, locationId));
 
             // Initialize the cloned scene's removal node, then keep it permanently empty/hidden.
             MerchantCardRemovalEntry sourceRemovalEntry = vanillaInventory.CardRemovalEntry
@@ -381,103 +363,39 @@ namespace StS2AP.Patches
         /// </summary>
         private static T CloneEntry<T>(T source, MerchantInventory vanillaInventory) where T : MerchantEntry
         {
-            var clone = (T)MemberwiseCloneMethod!.Invoke(source, null)!;
+            var clone = (T)MemberwiseCloneMethod.Invoke(source, null)!;
             clone.PurchaseCompleted -= vanillaInventory.UpdateEntries;
             return clone;
         }
 
-        private static void PopulateCardCategory(
-            IReadOnlyList<MerchantCardEntry> vanillaEntries,
-            List<MerchantCardEntry> apEntries,
+        /// <summary>
+        /// Clones each vanilla entry for the AP page. The first <paramref name="candidateCount"/>
+        /// clones, while checks remain, are stocked with the next check; the rest stay empty.
+        /// </summary>
+        private static void PopulateCategory<T>(
+            IReadOnlyList<T> vanillaEntries,
+            List<T> apEntries,
             int candidateCount,
             ShopVisitContext ctx,
             ArchipelagoSettings settings,
-            MerchantInventory vanillaInventory)
+            MerchantInventory vanillaInventory,
+            Action<T, string, string, ApItemClassification, long> stock)
+            where T : MerchantEntry
         {
             for (int i = 0; i < vanillaEntries.Count; i++)
             {
-                MerchantCardEntry entry = CloneEntry(vanillaEntries[i], vanillaInventory);
+                T entry = CloneEntry(vanillaEntries[i], vanillaInventory);
                 if (i < candidateCount && ctx.HasMore)
                 {
                     ShopCheckTarget target = ctx.GetNext();
                     var (itemName, playerName, classification) = ResolveApItem(target);
-                    ApItemCardModelBase apCard = ApItemCardModelBase.CreateForSlot(
-                        itemName,
-                        playerName,
-                        classification,
-                        target.LocationId
-                    );
-                    entry.CreationResult = new CardCreationResult(apCard);
+                    stock(entry, itemName, playerName, classification, target.LocationId);
                     ApCheckTargets.Add(entry, target);
                     PriceCheck(entry, classification, target.LocationId, settings);
                 }
                 else
                 {
-                    entry.CreationResult = null;
-                }
-                apEntries.Add(entry);
-            }
-        }
-
-        private static void PopulateRelicCategory(
-            IReadOnlyList<MerchantRelicEntry> vanillaEntries,
-            List<MerchantRelicEntry> apEntries,
-            int candidateCount,
-            ShopVisitContext ctx,
-            ArchipelagoSettings settings,
-            MerchantInventory vanillaInventory)
-        {
-            for (int i = 0; i < vanillaEntries.Count; i++)
-            {
-                MerchantRelicEntry entry = CloneEntry(vanillaEntries[i], vanillaInventory);
-                if (i < candidateCount && ctx.HasMore)
-                {
-                    ShopCheckTarget target = ctx.GetNext();
-                    var (itemName, playerName, classification) = ResolveApItem(target);
-                    entry.Model = ApItemRelicModel.CreateForSlot(
-                            itemName,
-                            playerName,
-                            classification,
-                            target.LocationId
-                        );
-                    ApCheckTargets.Add(entry, target);
-                    PriceCheck(entry, classification, target.LocationId, settings);
-                }
-                else
-                {
-                    entry.Model = null;
-                }
-                apEntries.Add(entry);
-            }
-        }
-
-        private static void PopulatePotionCategory(
-            IReadOnlyList<MerchantPotionEntry> vanillaEntries,
-            List<MerchantPotionEntry> apEntries,
-            int candidateCount,
-            ShopVisitContext ctx,
-            ArchipelagoSettings settings,
-            MerchantInventory vanillaInventory)
-        {
-            for (int i = 0; i < vanillaEntries.Count; i++)
-            {
-                MerchantPotionEntry entry = CloneEntry(vanillaEntries[i], vanillaInventory);
-                if (i < candidateCount && ctx.HasMore)
-                {
-                    ShopCheckTarget target = ctx.GetNext();
-                    var (itemName, playerName, classification) = ResolveApItem(target);
-                    entry.Model = ApItemPotionModel.CreateForSlot(
-                            itemName,
-                            playerName,
-                            classification,
-                            target.LocationId
-                        );
-                    ApCheckTargets.Add(entry, target);
-                    PriceCheck(entry, classification, target.LocationId, settings);
-                }
-                else
-                {
-                    entry.Model = null;
+                    ClearApEntry(entry);
                 }
                 apEntries.Add(entry);
             }
@@ -490,22 +408,7 @@ namespace StS2AP.Patches
         {
             int lockedCount = Math.Clamp(entries.Count - availableSlots, 0, entries.Count);
             for (int i = 0; i < lockedCount; i++)
-            {
-                switch (entries[i])
-                {
-                    case MerchantCardEntry card: card.CreationResult = null; break;
-                    case MerchantRelicEntry relic: relic.Model = null; break;
-                    case MerchantPotionEntry potion: potion.Model = null; break;
-                }
-            }
-        }
-
-        private static void EnsureCloneAvailable()
-        {
-            if (MemberwiseCloneMethod == null)
-            {
-                throw new MissingMemberException("ShopSanity: object.MemberwiseClone could not be resolved.");
-            }
+                ClearApEntry(entries[i]);
         }
 
         #endregion
@@ -561,7 +464,6 @@ namespace StS2AP.Patches
 
                 try
                 {
-                    EnsureCloneAvailable();
                     MerchantInventory? apInventory = null;
                     if (showApChecks)
                     {
@@ -582,8 +484,7 @@ namespace StS2AP.Patches
 
                     if (apInventory != null)
                     {
-                        ApInventories.Remove(__result);
-                        ApInventories.Add(__result, apInventory);
+                        ApInventories.AddOrUpdate(__result, apInventory);
                         // showApChecks already restricts this inventory to the local AP check
                         // writer. Hint through that player's connection, never a remote replica.
                         HintApInventory(apInventory);
@@ -616,39 +517,15 @@ namespace StS2AP.Patches
         /// <summary>Determines whether a merchant entry is one of our AP fakes and if so returns its backing location ID.</summary>
         internal static bool TryGetApLocationId(MerchantEntry entry, out long locationId)
         {
-            locationId = -1;
-
-            if (entry is MerchantCardEntry cardEntry)
+            long? id = entry switch
             {
-                if (cardEntry.CreationResult?.originalCard is ApItemCardModelBase apCard)
-                {
-                    locationId = apCard.ApLocationId;
-                    return true;
-                }
-                return false;
-            }
-
-            if (entry is MerchantRelicEntry relicEntry)
-            {
-                if (relicEntry.Model is ApItemRelicModel apRelic)
-                {
-                    locationId = apRelic.ApLocationId;
-                    return true;
-                }
-                return false;
-            }
-
-            if (entry is MerchantPotionEntry potionEntry)
-            {
-                if (potionEntry.Model is ApItemPotionModel apPotion)
-                {
-                    locationId = apPotion.ApLocationId;
-                    return true;
-                }
-                return false;
-            }
-
-            return false;
+                MerchantCardEntry { CreationResult.originalCard: ApItemCardModelBase apCard } => apCard.ApLocationId,
+                MerchantRelicEntry { Model: ApItemRelicModel apRelic } => apRelic.ApLocationId,
+                MerchantPotionEntry { Model: ApItemPotionModel apPotion } => apPotion.ApLocationId,
+                _ => null,
+            };
+            locationId = id ?? -1;
+            return id.HasValue;
         }
 
         private static void ClearApEntry(MerchantEntry entry)
@@ -718,7 +595,7 @@ namespace StS2AP.Patches
         public static class InterceptApPurchase
         {
             [HarmonyPrefix]
-            public static bool Prefix(MerchantEntry __instance, MerchantInventory? inventory, bool ignoreCost, ref Task<bool> __result)
+            public static bool Prefix(MerchantEntry __instance, bool ignoreCost, ref Task<bool> __result)
             {
                 // AP shop entries are local-only; their concrete gold loss is synchronized below.
                 if (!MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.Shops))
@@ -743,13 +620,12 @@ namespace StS2AP.Patches
                     return false;
                 }
 
-                __result = DoApPurchase(__instance, inventory, target, ignoreCost);
+                __result = DoApPurchase(__instance, target, ignoreCost);
                 return false;
             }
 
             private static async Task<bool> DoApPurchase(
                 MerchantEntry entry,
-                MerchantInventory? inventory,
                 ShopCheckTarget target,
                 bool ignoreCost)
             {
@@ -1001,16 +877,6 @@ namespace StS2AP.Patches
             }
         }
 
-        /// <summary>Short label ("Prog.", "Useful", "Filler", "Trap"), matching the private
-        /// ClassificationLabel switch already duplicated in ApItemRelicModel/ApItemPotionModel.</summary>
-        private static string ClassificationLabel(ApItemClassification classification) => classification switch
-        {
-            ApItemClassification.Progression => "Prog.",
-            ApItemClassification.Useful => "Useful",
-            ApItemClassification.Trap => "Trap",
-            _ => "Filler",
-        };
-
         /// <summary>
         /// Builds a LocString against a real game loc table (e.g. "relics"/"potions"),
         /// populated with the same item_name/player_name/classification tokens
@@ -1021,7 +887,7 @@ namespace StS2AP.Patches
             var locString = new LocString(table, key);
             locString.Add("item_name", itemName);
             locString.Add("player_name", playerName);
-            locString.Add("classification", ClassificationLabel(classification));
+            locString.Add("classification", classification.ShortLabel());
             return locString;
         }
 

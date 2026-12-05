@@ -2,7 +2,6 @@
 using MegaCrit.Sts2.Core.Nodes.Screens.GameOverScreen;
 using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Saves.Managers;
-using MegaCrit.Sts2.Core.Timeline;
 
 namespace StS2AP.Patches
 {
@@ -11,7 +10,7 @@ namespace StS2AP.Patches
         [HarmonyPatch(typeof(ProgressSaveManager), nameof(ProgressSaveManager.TryObtainEpochInternal))]
         public class BlockEpochUnlocksPatch
         {
-            static bool Prefix(EpochModel epoch)
+            static bool Prefix()
             {
                 // Block all epoch unlocks
                 return false;

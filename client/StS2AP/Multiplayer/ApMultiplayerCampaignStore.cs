@@ -10,7 +10,6 @@ using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Extensions;
-using StS2AP.Persistence;
 using StS2AP.Utils;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -144,10 +143,13 @@ public static class ApMultiplayerCampaignStore
     }
 
     internal static bool IsCurrentApIdentity(CampaignMetadata metadata) =>
-        TryGetCurrentIdentity(out string roomSeed, out int teamId, out int slotId)
-        && string.Equals(metadata.ApRoomSeed, roomSeed, StringComparison.Ordinal)
-        && metadata.ApTeamId == teamId
-        && metadata.ApSlotId == slotId;
+        IsCurrentApIdentity(metadata.ApRoomSeed, metadata.ApTeamId, metadata.ApSlotId);
+
+    private static bool IsCurrentApIdentity(string? roomSeed, int? teamId, int? slotId) =>
+        TryGetCurrentIdentity(out string currentRoomSeed, out int currentTeamId, out int currentSlotId)
+        && string.Equals(roomSeed, currentRoomSeed, StringComparison.Ordinal)
+        && teamId == currentTeamId
+        && slotId == currentSlotId;
 
     internal static bool TryGetActiveCampaignForRoster(
         StartRunLobby lobby,
@@ -209,11 +211,7 @@ public static class ApMultiplayerCampaignStore
         CampaignMetadata metadata = ReadMetadata(campaignId);
         metadata.Status = CampaignStatus.Archived;
         WriteMetadata(metadata);
-        if (string.Equals(_selectedCampaignId, campaignId, StringComparison.Ordinal))
-        {
-            DeleteCanonicalSaveIfPresent();
-            _selectedCampaignId = null;
-        }
+        DeselectIfSelected(campaignId);
     }
 
     internal static void DeleteCampaign(CampaignMetadata campaign)
@@ -221,11 +219,16 @@ public static class ApMultiplayerCampaignStore
         string directory = GetCampaignDirectory(campaign);
         if (Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
-        if (string.Equals(_selectedCampaignId, campaign.CampaignId, StringComparison.Ordinal))
-        {
-            DeleteCanonicalSaveIfPresent();
-            _selectedCampaignId = null;
-        }
+        DeselectIfSelected(campaign.CampaignId);
+    }
+
+    /// <summary>A selected campaign that goes away also takes the game's copy of its save with it.</summary>
+    private static void DeselectIfSelected(string campaignId)
+    {
+        if (!string.Equals(_selectedCampaignId, campaignId, StringComparison.Ordinal))
+            return;
+        DeleteCanonicalSaveIfPresent();
+        _selectedCampaignId = null;
     }
 
     /// <summary>
@@ -334,7 +337,7 @@ public static class ApMultiplayerCampaignStore
         int teamId = hostState.ApTeamId.Value;
         int slotId = hostState.ApSlotId.Value;
         string characterId = hostPlayer.getInternalName();
-        List<CampaignRosterEntry> importedRoster = BuildImportedRoster(
+        List<CampaignRosterEntry> importedRoster = BuildRoster(
             importedRun,
             read.SaveData.PlatformType
         );
@@ -367,15 +370,9 @@ public static class ApMultiplayerCampaignStore
             ApRoomSeed = roomSeed,
             ApTeamId = teamId,
             ApSlotId = slotId,
-            ApSlotName = TryGetCurrentIdentity(
-                    out string currentRoomSeed,
-                    out int currentTeamId,
-                    out int currentSlotId)
-                && string.Equals(currentRoomSeed, roomSeed, StringComparison.Ordinal)
-                && currentTeamId == teamId
-                && currentSlotId == slotId
-                    ? ArchipelagoClient.PlayerName ?? $"AP Slot {slotId}"
-                    : $"AP Slot {slotId}",
+            ApSlotName = IsCurrentApIdentity(roomSeed, teamId, slotId)
+                ? ArchipelagoClient.PlayerName ?? $"AP Slot {slotId}"
+                : $"AP Slot {slotId}",
             HostCharacterId = characterId,
             HostCharacterOffset = TryGetAPCharacterNumber(characterId),
             HostNetId = hostPlayer.NetId,
@@ -520,7 +517,7 @@ public static class ApMultiplayerCampaignStore
             HostCharacterId = characterId,
             HostCharacterOffset = GameUtility.CurrentConfig?.CharOffset ?? TryGetAPCharacterNumber(characterId),
             HostNetId = hostNetId,
-            Roster = BuildRuntimeRoster(runState),
+            Roster = BuildRoster(runState, RunManager.Instance.NetService.Platform),
             CreatedAtUtc = DateTimeOffset.UtcNow,
             LastSavedAtUtc = DateTimeOffset.UtcNow,
             Act = snapshot.CurrentActIndex + 1,
@@ -581,29 +578,6 @@ public static class ApMultiplayerCampaignStore
         );
     }
 
-    private static List<CampaignRosterEntry> BuildRuntimeRoster(RunState runState)
-    {
-        var roster = new List<CampaignRosterEntry>();
-        foreach (Player player in runState.Players)
-        {
-            ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState playerState);
-            roster.Add(new CampaignRosterEntry
-            {
-                NetId = player.NetId,
-                DisplayName = ResolvePlayerName(
-                    RunManager.Instance.NetService.Platform,
-                    player.NetId
-                ),
-                CharacterId = player.getInternalName(),
-                Participation = playerState?.Participation ?? ApParticipationKind.VanillaGuest,
-                ApRoomSeed = playerState?.ApRoomSeed,
-                ApTeamId = playerState?.ApTeamId,
-                ApSlotId = playerState?.ApSlotId,
-            });
-        }
-        return roster;
-    }
-
     private static bool HasSameRoster(
         IReadOnlyCollection<CampaignRosterEntry> savedRoster,
         IReadOnlyCollection<(ulong NetId, string CharacterId)> candidateRoster)
@@ -631,7 +605,8 @@ public static class ApMultiplayerCampaignStore
             second.Select(player => (player.NetId, player.CharacterId)).ToArray()
         );
 
-    private static List<CampaignRosterEntry> BuildImportedRoster(
+    /// <summary>The run's players, named through <paramref name="platform"/>'s player names.</summary>
+    private static List<CampaignRosterEntry> BuildRoster(
         RunState runState,
         PlatformType platform)
     {
@@ -711,7 +686,7 @@ public static class ApMultiplayerCampaignStore
     private static void WriteMetadata(CampaignMetadata metadata)
     {
         ValidateCampaignId(metadata.CampaignId);
-        AtomicWriteText(
+        ApStorageLayout.WriteAtomically(
             Path.Combine(GetCampaignDirectory(metadata), MetadataFileName),
             JsonSerializer.Serialize(metadata, JsonOptions)
         );
@@ -843,43 +818,8 @@ public static class ApMultiplayerCampaignStore
             ? (PlatformType)1
             : (PlatformType)0;
 
-    private static void AtomicCopy(string source, string destination)
-    {
-        string? directory = Path.GetDirectoryName(destination);
-        if (string.IsNullOrWhiteSpace(directory))
-            throw new InvalidOperationException("Campaign destination directory is unavailable.");
-        Directory.CreateDirectory(directory);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.Copy(source, temporary, overwrite: true);
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
-    }
-
-    private static void AtomicWriteText(string destination, string contents)
-    {
-        string? directory = Path.GetDirectoryName(destination);
-        if (string.IsNullOrWhiteSpace(directory))
-            throw new InvalidOperationException("Campaign metadata directory is unavailable.");
-        Directory.CreateDirectory(directory);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllText(temporary, contents);
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
-    }
+    private static void AtomicCopy(string source, string destination) =>
+        ApStorageLayout.WriteAtomically(destination, temporary => File.Copy(source, temporary, overwrite: true));
 
     private static void DeleteCanonicalSaveIfPresent()
     {

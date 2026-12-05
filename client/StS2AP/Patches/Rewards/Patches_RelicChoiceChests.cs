@@ -1,5 +1,4 @@
 using HarmonyLib;
-using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using StS2AP.Utils;
 
@@ -19,7 +18,7 @@ public static class Patches_RelicChoiceChests
     public static class ReturnUnpicked
     {
         [HarmonyPrefix]
-        public static void Prefix(TreasureRoomRelicSynchronizer __instance, Player player, int? index) =>
+        public static void Prefix(TreasureRoomRelicSynchronizer __instance, int? index) =>
             RelicRewardChoices.OnChestPicked(__instance, index);
     }
 

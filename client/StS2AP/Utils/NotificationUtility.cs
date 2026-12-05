@@ -5,7 +5,6 @@ using Archipelago.MultiClient.Net.MessageLog.Messages;
 using Archipelago.MultiClient.Net.Models;
 using MegaCrit.Sts2.Core.Models;
 using StS2AP.Data;
-using StS2AP.Multiplayer;
 using static StS2AP.Data.ItemTable;
 
 namespace StS2AP.Utils
@@ -23,19 +22,6 @@ namespace StS2AP.Utils
         private static readonly NotificationBoard _board = new();
         private static readonly ConcurrentQueue<string> _devQueue = new();
 
-        /// <summary>
-        /// Types of notifications.
-        /// Not directly used now, but maybe useful for future styling or categorization of messages.
-        /// </summary>
-        public enum NotificationType
-        {
-            Info,
-            ItemReceived,
-            LocationCheck,
-            Error,
-            Warning,
-        }
-
         public enum NotificationPriority
         {
             Normal,
@@ -52,7 +38,6 @@ namespace StS2AP.Utils
         /// </summary>
         private static void EnqueueNotification(
             string message,
-            NotificationType type = NotificationType.Info,
             bool devConsoleOnly = false,
             double timeout = 3.0,
             NotificationPriority priority = NotificationPriority.Normal,
@@ -75,7 +60,7 @@ namespace StS2AP.Utils
             {
                 _devQueue.Enqueue(message);
             }
-            LogUtility.Debug($"Notification queued ({type}): {message}");
+            LogUtility.Debug($"Notification queued: {message}");
         }
 
         /// <summary>
@@ -166,29 +151,13 @@ namespace StS2AP.Utils
             {
                 return;
             }
-            if (msg.GetType() == typeof(HintItemSendLogMessage))
+            if (msg is HintItemSendLogMessage { IsFound: true })
             {
-                if (((HintItemSendLogMessage)msg).IsFound)
-                {
-                    return;
-                }
+                return;
             }
             var result = ToColoredString(msg);
-            NotificationType type = NotificationType.Info;
-            if (msg.GetType() != typeof(HintItemSendLogMessage))
-            {
-                if (msg.IsReceiverTheActivePlayer)
-                {
-                    type = NotificationType.ItemReceived;
-                }
-                else if (msg.IsSenderTheActivePlayer)
-                {
-                    type = NotificationType.LocationCheck;
-                }
-            }
             EnqueueNotification(
                 result,
-                type,
                 devConsoleOnly: AnnouncedWhenReceiptIsQueued(msg),
                 canSpeedUp: true
             );
@@ -216,7 +185,7 @@ namespace StS2AP.Utils
         )
         {
             var result = ToColoredString(message, null);
-            EnqueueNotification(result, NotificationType.Info, devConsoleOnly, timeout);
+            EnqueueNotification(result, devConsoleOnly, timeout);
         }
 
         private static String ToColoredString(ItemSendLogMessage msg)
@@ -313,7 +282,6 @@ namespace StS2AP.Utils
         {
             EnqueueNotification(
                 msg,
-                NotificationType.Info,
                 timeout: timeout,
                 priority: priority,
                 includeInDevConsole: includeInDevConsole,
@@ -338,7 +306,7 @@ namespace StS2AP.Utils
 
             // Wrap the entire message in red color and sine animation BBcode tags
             string message = $"[sine][color=red]{cause}[/color][/sine]";
-            EnqueueNotification(message, NotificationType.Info);
+            EnqueueNotification(message);
         }
 
         /// <summary>
@@ -350,18 +318,13 @@ namespace StS2AP.Utils
                 return;
             EnqueueNotification(
                 $"[color=magenta]{info.Player}[/color] sent [color=red]{info.ItemDisplayName}[/color]. Trap queued!",
-                NotificationType.ItemReceived,
                 canSpeedUp: true);
         }
 
         public static void ShowBuffReceived(ItemInfo? info)
         {
-            // Ignore if null
-            if (info == null)
-                return;
-
-            // Ignore if self (we don't want two messages for receiving a single check)
-            if (info.Player.Name == ArchipelagoClient.PlayerName)
+            // Ignore our own sends: receiving the check already shows a message.
+            if (info == null || info.Player.Name == ArchipelagoClient.PlayerName)
                 return;
 
             // Buffs wait in receipt order and only one applies per combat, so a new buff can
@@ -369,7 +332,7 @@ namespace StS2AP.Utils
             string message =
                 $"[color=magenta]{info.Player}[/color] provides you [sine][color=yellow]{info.ItemDisplayName}[/color][/sine]! "
                     + "Buffs are queued and apply one per combat.";
-            EnqueueNotification(message, NotificationType.ItemReceived, canSpeedUp: true);
+            EnqueueNotification(message, canSpeedUp: true);
         }
 
         #endregion

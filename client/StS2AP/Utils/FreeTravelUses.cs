@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 

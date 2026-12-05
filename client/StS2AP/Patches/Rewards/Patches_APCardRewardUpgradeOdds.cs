@@ -9,7 +9,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Enchantments;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Random;
-using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Utils;
 using StS2AP.Utils.Combat;
@@ -62,23 +61,6 @@ public static class Patches_APCardRewardUpgradeOdds
         return new RewardActScope(previous);
     }
 
-    /// <summary>
-    /// Populates one new AP reward under a temporary act override. CardReward.Populate is
-    /// synchronous, so the override is always cleared before control returns to the UI.
-    /// </summary>
-    public static void PopulateForAct(CardReward reward, int actIndex)
-    {
-        var previousActIndex = s_rewardActIndex;
-        try
-        {
-            s_rewardActIndex = actIndex;
-            reward.Populate();
-        }
-        finally
-        {
-            s_rewardActIndex = previousActIndex;
-        }
-    }
 
     internal static T RunDeferringOptionHooks<T>(Func<T> materialize)
     {
@@ -103,13 +85,7 @@ public static class Patches_APCardRewardUpgradeOdds
     private static class DeferReplicaMaterializationOptionHooks
     {
         [HarmonyPrefix]
-        private static bool Prefix(
-            IRunState runState,
-            Player player,
-            List<CardCreationResult> cardRewardOptions,
-            CardCreationOptions creationOptions,
-            ref bool __result,
-            ref List<AbstractModel> modifiers)
+        private static bool Prefix(ref bool __result, ref List<AbstractModel> modifiers)
         {
             if (s_deferOptionHooks)
             {
@@ -204,12 +180,7 @@ public static class Patches_APCardRewardUpgradeOdds
             }
             else
             {
-                bool scarcity = AscensionMultiplayer.TryHasLevel(
-                    AscensionLevel.Scarcity,
-                    out bool multiplayerScarcity
-                )
-                    ? multiplayerScarcity
-                    : ArchipelagoClient.Progress.Ascensions.HasLevel(AscensionLevel.Scarcity);
+                bool scarcity = IsScarcityActive();
                 float rareChance = scarcity ? 0.03f : 0.06f;
                 float uncommonChance = 0.37f;
                 float roll = s_apRewardRng.NextFloat();
@@ -312,12 +283,11 @@ public static class Patches_APCardRewardUpgradeOdds
     /// </summary>
     internal static decimal UpgradeOddsPerAct()
     {
-        bool scarcity = AscensionMultiplayer.TryHasLevel(
-            AscensionLevel.Scarcity,
-            out bool multiplayerScarcity
-        )
+        return IsScarcityActive() ? 0.125m : 0.25m;
+    }
+
+    private static bool IsScarcityActive() =>
+        AscensionMultiplayer.TryHasLevel(AscensionLevel.Scarcity, out bool multiplayerScarcity)
             ? multiplayerScarcity
             : ArchipelagoClient.Progress.Ascensions.HasLevel(AscensionLevel.Scarcity);
-        return scarcity ? 0.125m : 0.25m;
-    }
 }
