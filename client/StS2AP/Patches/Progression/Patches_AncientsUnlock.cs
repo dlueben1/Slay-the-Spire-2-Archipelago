@@ -1,3 +1,4 @@
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Acts;
@@ -27,9 +28,7 @@ namespace StS2AP.Patches
         {
             // Run routing is shared, so every replica applies the same AP decision even when
             // this process's local player is a Vanilla Guest.
-            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.Ancients
-                ))
+            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.Ancients))
                 return true;
 
             if (__instance.State is RunState runState)
@@ -41,43 +40,19 @@ namespace StS2AP.Patches
         }
     }
 
-    [HarmonyPatch(typeof(Overgrowth), nameof(Overgrowth.GetUnlockedAncients))]
-    public static class Patches_AncientsUnlock_Overgrowth
+    /// <summary>The act's own Ancients, without the epoch filtering that drops Neow.</summary>
+    [HarmonyPatch]
+    public static class Patches_AncientsUnlock_Acts
     {
-        [HarmonyPostfix]
-        static void UnlockAllAncients(ref IEnumerable<AncientEventModel> __result, Overgrowth __instance)
-        {
-            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.Ancients
-                ))
-                return;
-            __result = __instance.AllAncients;
-        }
-    }
+        [HarmonyTargetMethods]
+        static IEnumerable<MethodBase> TargetMethods() =>
+            new[] { typeof(Overgrowth), typeof(Hive), typeof(Glory), typeof(Underdocks) }
+                .Select(act => AccessTools.DeclaredMethod(act, nameof(ActModel.GetUnlockedAncients)));
 
-    [HarmonyPatch(typeof(Hive), nameof(Hive.GetUnlockedAncients))]
-    public static class Patches_AncientsUnlock_Hive
-    {
         [HarmonyPostfix]
-        static void UnlockAllAncients(ref IEnumerable<AncientEventModel> __result, Hive __instance)
+        static void UnlockAllAncients(ref IEnumerable<AncientEventModel> __result, ActModel __instance)
         {
-            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.Ancients
-                ))
-                return;
-            __result = __instance.AllAncients;
-        }
-    }
-
-    [HarmonyPatch(typeof(Glory), nameof(Glory.GetUnlockedAncients))]
-    public static class Patches_AncientsUnlock_Glory
-    {
-        [HarmonyPostfix]
-        static void UnlockAllAncients(ref IEnumerable<AncientEventModel> __result, Glory __instance)
-        {
-            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.Ancients
-                ))
+            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.Ancients))
                 return;
             __result = __instance.AllAncients;
         }
@@ -93,25 +68,9 @@ namespace StS2AP.Patches
         [HarmonyPostfix]
         static void UnlockAllSharedAncients(ref IEnumerable<AncientEventModel> __result)
         {
-            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.Ancients
-                ))
+            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.Ancients))
                 return;
             __result = ModelDb.AllSharedAncients;
-        }
-    }
-
-    [HarmonyPatch(typeof(Underdocks), nameof(Underdocks.GetUnlockedAncients))]
-    public static class Patches_AncientsUnlock_Underdocks
-    {
-        [HarmonyPostfix]
-        static void UnlockAllAncients(ref IEnumerable<AncientEventModel> __result, Underdocks __instance)
-        {
-            if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.Ancients
-                ))
-                return;
-            __result = __instance.AllAncients;
         }
     }
 }

@@ -13,7 +13,7 @@ namespace StS2AP.Patches;
 
 public static class Patches_APBossPresentation
 {
-    private static bool DoubleBossDisabled =>
+    internal static bool DoubleBossDisabled =>
         MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.AscensionEffects)
         && AscensionMultiplayer.TryHasLevel(AscensionLevel.DoubleBoss, out bool enabled)
         && !enabled;

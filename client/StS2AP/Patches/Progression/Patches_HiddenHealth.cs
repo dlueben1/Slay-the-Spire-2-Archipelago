@@ -1,3 +1,4 @@
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -42,20 +43,16 @@ public static class Patches_HiddenHealth
     /// <summary>
     /// Lethal poison and doom recolour the bar and its label, which would reveal low health.
     /// </summary>
-    [HarmonyPatch(typeof(NHealthBar), nameof(NHealthBar.IsPoisonLethal))]
-    public static class HidePoisonLethal
+    [HarmonyPatch]
+    public static class HideLethalColours
     {
-        [HarmonyPostfix]
-        public static void Postfix(NHealthBar __instance, ref bool __result)
-        {
-            if (IsHiddenAlive(__instance._creature))
-                __result = false;
-        }
-    }
+        [HarmonyTargetMethods]
+        static IEnumerable<MethodBase> TargetMethods() =>
+        [
+            AccessTools.DeclaredMethod(typeof(NHealthBar), nameof(NHealthBar.IsPoisonLethal)),
+            AccessTools.DeclaredMethod(typeof(NHealthBar), nameof(NHealthBar.IsDoomLethal)),
+        ];
 
-    [HarmonyPatch(typeof(NHealthBar), nameof(NHealthBar.IsDoomLethal))]
-    public static class HideDoomLethal
-    {
         [HarmonyPostfix]
         public static void Postfix(NHealthBar __instance, ref bool __result)
         {
