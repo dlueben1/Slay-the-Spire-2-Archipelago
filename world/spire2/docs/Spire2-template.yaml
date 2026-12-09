@@ -303,7 +303,8 @@ Slay the Spire II:
   # Release a character's remaining checks when they win.
   release_on_victory: true
 
-  # Give each character a fixed seed for their runs.
+  # Give each character 3 fixed seeds; choose one when starting a run.
+  # Early game logic is slightly more lenient.
   seeded: false
 
   ###############

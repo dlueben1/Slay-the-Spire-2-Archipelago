@@ -31,6 +31,18 @@ internal static class ApRunGraphRecorder
             .LoadHistory($"{log.StartTime}.run");
     }
 
+    private static ApRunGraphStore SlotStore(string seed, int team, int slot) =>
+        new(ApStorageLayout.RunGraphsDirectory(ApLocalStorage.SlotDirectory(seed, team, slot)));
+
+    /// <summary>The run logs of the connected AP slot, or null while no slot is connected.</summary>
+    internal static ApRunGraphStore? CurrentSlotStore()
+    {
+        var session = ArchipelagoClient.Session;
+        if (!ArchipelagoClient.HasAuthenticatedSlot || session == null)
+            return null;
+        return SlotStore(session.RoomState.Seed, session.ConnectionInfo.Team, session.ConnectionInfo.Slot);
+    }
+
     /// <summary>Opens the log for a new or continued run, or stops recording for a non-AP run.</summary>
     internal static void BeginRun(RunState state)
     {
@@ -47,8 +59,7 @@ internal static class ApRunGraphRecorder
             int team = session.ConnectionInfo.Team;
             int slot = session.ConnectionInfo.Slot;
             // A continued run keeps the folder its log is already in.
-            var store = Archive.Find(startTime) ?? new ApRunGraphStore(ApStorageLayout.RunGraphsDirectory(
-                ApLocalStorage.SlotDirectory(seed, team, slot)));
+            var store = Archive.Find(startTime) ?? SlotStore(seed, team, slot);
             var log = store.Load(startTime, out string? error) ?? new ApRunGraphLog
             {
                 StartTime = startTime,
@@ -59,6 +70,7 @@ internal static class ApRunGraphRecorder
 
             var me = LocalContext.GetMe(state) ?? state.Players.FirstOrDefault();
             log.Seed = seed;
+            log.RunSeed = state.Rng.StringSeed;
             log.Team = team;
             log.Slot = slot;
             log.ProfileId = SaveManager.Instance.CurrentProfileId;

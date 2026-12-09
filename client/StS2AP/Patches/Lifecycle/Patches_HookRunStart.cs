@@ -53,9 +53,9 @@ namespace StS2AP.Patches
                 GameUtility.CurrentConfig = config;
                 // Not 100% sure 10 is correct, but in testing it didn't have a negative impact.
                 ascensionLevel = config.Ascension.Count == 0 ? 0 : 10;
-                if (!string.IsNullOrEmpty(config.Seed))
+                if (ApSeededRun.TakeSeedForNewRun(config) is { } seededRunSeed)
                 {
-                    seed = config.Seed;
+                    seed = seededRunSeed;
                 }
 #if STS2_AT_LEAST_0_113_0
                 // The standard character select starts this run, so a Dread slot only has to

@@ -60,6 +60,8 @@ public sealed class ApRunGraphLog
     public int Version { get; set; } = CurrentVersion;
     public long StartTime { get; set; }
     public string Seed { get; set; } = "";
+    /// <summary>The game's own seed for the run; empty in logs from before it was recorded.</summary>
+    public string RunSeed { get; set; } = "";
     public string SlotName { get; set; } = "";
     /// <summary>The AP team and slot played; null in logs from before they were recorded.</summary>
     public int? Team { get; set; }
