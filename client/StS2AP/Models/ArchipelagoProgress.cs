@@ -1,5 +1,4 @@
 ﻿using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.Rewards;
@@ -82,23 +81,6 @@ namespace StS2AP.Models
         /// The maximum Progressive Shop Card Removal level a player could receive (one per Act).
         /// </summary>
         public const int _maxShopRemoves = 3;
-
-        /// <summary>
-        /// Maximum possible number of Campfire Rewards that a player could find.
-        /// </summary>
-        public const int _maxCampfireChecks = 6;
-
-        public const int _maxAncientChecks = 3;
-
-        /// <summary>
-        /// Maximum number of Ancient Rewards a player could find. Depends on settings.
-        /// </summary>
-        public static int MaxConfiguredAncients { 
-            get {
-                return ArchipelagoClient.Settings?.NeowSanity ?? false ? 3 : 2;
-            } 
-        }
-
 
         #region Per-Run Tracker
 
@@ -376,14 +358,13 @@ namespace StS2AP.Models
         /// <summary>
         /// Fires when a run starts, to make sure that all progress trackers are reset and ready to go.
         /// </summary>
-        /// <param name="player">The current player, needed to initialize trackers.</param>
-        public void InitializeTrackers(Player player)
+        public void InitializeTrackers()
         {
             ResetTrackers();
-            InitializeFromServer(player);
+            InitializeFromServer();
         }
 
-        public void InitializeFromServer(Player player)
+        public void InitializeFromServer()
         {
             RefreshCheckedCampfiresFromClient();
             CharacterConfig? currentConfig = GameUtility.CurrentConfig;
@@ -669,35 +650,23 @@ namespace StS2AP.Models
         /// </summary>
         /// <param name="character">The Character's offset</param>
         /// <returns>The highest Act (one-based) that the character can rest at</returns>
-        public int? MaxRestLevel(long offset)
-        {
-            var canRest = ProgressiveRests.TryGetValue(offset, out int act);
-            if (!canRest) return null;
-            return act;
-        }
+        public int? MaxRestLevel(long offset) =>
+            ProgressiveRests.TryGetValue(offset, out int act) ? act : null;
 
         /// <summary>
         /// Gets the highest Act that a character can smith at
         /// </summary>
         /// <param name="character">The Character's offset</param>
         /// <returns>The highest Act (one-based) that the character can smith at</returns>
-        public int? MaxSmithLevel(long offset)
-        {
-            var canSmith = ProgressiveSmiths.TryGetValue(offset, out int act);
-            if (!canSmith) return null;
-            return act;
-        }
+        public int? MaxSmithLevel(long offset) =>
+            ProgressiveSmiths.TryGetValue(offset, out int act) ? act : null;
         public Dictionary<long, int> ShopCardSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopNeutralSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopRelicSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopPotionSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopRemovesReceived = new Dictionary<long, int>();
-        public int? MaxShopRemoveLevel(long character)
-        {
-            var canRemove = ShopRemovesReceived.TryGetValue(character, out int act);
-            if (!canRemove) return null;
-            return act;
-        }
+        public int? MaxShopRemoveLevel(long character) =>
+            ShopRemovesReceived.TryGetValue(character, out int act) ? act : null;
         public Dictionary<string, bool> ShopSlotsChecked { get; set; } = new Dictionary<string, bool>();
 
         /// <summary>
@@ -714,16 +683,8 @@ namespace StS2AP.Models
                 LogUtility.Error(message);
                 throw new InvalidOperationException(message);
             }
-            int count;
-            if(!ProgressiveAncients.TryGetValue(offset, out count))
-            {
-                count = 0;
-            }
-            if(!settings.NeowSanity)
-            {
-                count++;
-            }
-            return count;
+            // Without Neow Sanity, Neow is open from the start.
+            return ProgressiveAncients.GetValueOrDefault(offset) + (settings.NeowSanity ? 0 : 1);
         }
 
         #endregion
@@ -757,22 +718,8 @@ namespace StS2AP.Models
                 ),
                 UsedItems = new List<int>(UsedItems),
                 GoldRedeemed = GoldRedeemed,
-                RelicChoiceAssignments = RelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<string>>(
-                        kv.Key,
-                        kv.Value.Select(relic => SerializeAssignment(
-                            (relic.IsMutable ? relic : relic.ToMutable()).ToSerializable()
-                        )).ToList()
-                    )
-                ).ToDictionary(),
-                AncientRelicChoiceAssignments = AncientRelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<string>>(
-                        kv.Key,
-                        kv.Value.Select(relic => SerializeAssignment(
-                            (relic.IsMutable ? relic : relic.ToMutable()).ToSerializable()
-                        )).ToList()
-                    )
-                ).ToDictionary(),
+                RelicChoiceAssignments = SerializeRelicChoices(RelicChoiceAssignments),
+                AncientRelicChoiceAssignments = SerializeRelicChoices(AncientRelicChoiceAssignments),
                 ProgressiveAncients = new Dictionary<long, int>(ProgressiveAncients),
                 ProgressiveRests = new Dictionary<long, int>(ProgressiveRests),
                 ProgressiveSmiths = new Dictionary<long, int>(ProgressiveSmiths),
@@ -785,22 +732,20 @@ namespace StS2AP.Models
                 ProgressiveStarterRelicTier = ProgressiveStarterRelicTier,
                 CardAssignments = CardAssignments.ToDictionary(
                     kv => kv.Key,
-                    kv => new ApCardAssignmentState
+                    kv =>
                     {
-                        SerializedCards = kv.Value.Cards
-                            .Select(card => SerializeAssignment(card.ToSerializable()))
-                            .ToList(),
-                        CanReroll = kv.Value.CanReroll,
-                        IsRare = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward native
-                            && native.IsRare,
-                        RewardActIndex = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward assigned
-                            ? assigned.RewardActIndex
-                            : null,
-                        HasBeenRevealed = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward revealed
-                            && revealed.HasBeenRevealed,
-                        MaterializationStrategyId = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward materialized
-                            ? materialized.MaterializationStrategyId
-                            : string.Empty,
+                        var native = kv.Value as ApMirroredRewardDispatcher.ApNativeCardReward;
+                        return new ApCardAssignmentState
+                        {
+                            SerializedCards = kv.Value.Cards
+                                .Select(card => SerializeAssignment(card.ToSerializable()))
+                                .ToList(),
+                            CanReroll = kv.Value.CanReroll,
+                            IsRare = native != null && native.IsRare,
+                            RewardActIndex = native?.RewardActIndex,
+                            HasBeenRevealed = native != null && native.HasBeenRevealed,
+                            MaterializationStrategyId = native != null ? native.MaterializationStrategyId : string.Empty,
+                        };
                     }
                 ),
                 StrictCardRevealCount = StrictCardRevealCount,
@@ -874,22 +819,8 @@ namespace StS2AP.Models
                 ),
                 Items = ApReceivedItemLedger.FromUsedIndexes(saveData.UsedItems),
                 GoldRedeemed = saveData.GoldRedeemed,
-                RelicChoiceAssignments = saveData.RelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<RelicModel>>(
-                        kv.Key,
-                        kv.Value.Select(json => RelicModel.FromSerializable(
-                            DeserializeAssignment<SerializableRelic>(json)
-                        )).ToList()
-                    )
-                ).ToDictionary(),
-                AncientRelicChoiceAssignments = saveData.AncientRelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<RelicModel>>(
-                        kv.Key,
-                        kv.Value.Select(json => RelicModel.FromSerializable(
-                            DeserializeAssignment<SerializableRelic>(json)
-                        )).ToList()
-                    )
-                ).ToDictionary(),
+                RelicChoiceAssignments = DeserializeRelicChoices(saveData.RelicChoiceAssignments),
+                AncientRelicChoiceAssignments = DeserializeRelicChoices(saveData.AncientRelicChoiceAssignments),
                 ProgressiveAncients = new Dictionary<long, int>(saveData.ProgressiveAncients),
                 ProgressiveRests = new Dictionary<long, int>(saveData.ProgressiveRests),
                 ProgressiveSmiths = new Dictionary<long, int>(saveData.ProgressiveSmiths),
@@ -942,6 +873,20 @@ namespace StS2AP.Models
 
             return progress;
         }
+
+        private static Dictionary<int, List<string>> SerializeRelicChoices(Dictionary<int, List<RelicModel>> choices) =>
+            choices.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value
+                    .Select(relic => SerializeAssignment((relic.IsMutable ? relic : relic.ToMutable()).ToSerializable()))
+                    .ToList());
+
+        private static Dictionary<int, List<RelicModel>> DeserializeRelicChoices(Dictionary<int, List<string>> saved) =>
+            saved.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value
+                    .Select(json => RelicModel.FromSerializable(DeserializeAssignment<SerializableRelic>(json)))
+                    .ToList());
 
         private static string SerializeAssignment<T>(T value) =>
             JsonSerializer.Serialize(value, SerializationUtility.CombinedOptions);

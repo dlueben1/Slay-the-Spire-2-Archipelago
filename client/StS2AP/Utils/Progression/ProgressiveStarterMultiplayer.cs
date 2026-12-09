@@ -8,7 +8,6 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Extensions;
-using StS2AP.Domain;
 using STS2RitsuLib.Networking.ManagedActions;
 
 namespace StS2AP.Utils;
@@ -28,14 +27,8 @@ public static class ProgressiveStarterMultiplayer
     private const string ActionKey = "progressive_starter";
 
     private static readonly RitsuLibManagedNetActionDescriptor<ApProgressiveStarterActionMessage>
-        ActionDescriptor = new(
-            ModuleId: ModEntry.ModId,
-            ActionKey: ActionKey,
-            Serialize: static message => JsonSerializer.SerializeToUtf8Bytes(message),
-            Deserialize: DeserializeMessage,
-            Execute: ExecuteAction,
-            ActionType: GameActionType.NonCombat
-        );
+        ActionDescriptor = ApManagedActions.Json<ApProgressiveStarterActionMessage>(
+            ActionKey, ExecuteAction, GameActionType.NonCombat, () => new(), "Progressive Starter");
     private static readonly Dictionary<
         (Guid RunId, ulong PlayerNetId, StarterKind Kind),
         StarterState<CapturedStarterRecipe>
@@ -161,34 +154,19 @@ public static class ProgressiveStarterMultiplayer
         if (!offset.HasValue)
             return;
 
-        if (IsEnabledFor(player, StarterKind.Card))
+        foreach (StarterKind kind in new[] { StarterKind.Card, StarterKind.Relic })
         {
-            var specification = GetOrCaptureSpecification(
-                player,
-                StarterKind.Card
-            );
+            if (!IsEnabledFor(player, kind))
+                continue;
+            var specification = GetOrCaptureSpecification(player, kind);
+            var received = kind == StarterKind.Card
+                ? ArchipelagoClient.Progress.ProgressiveStarterCards
+                : ArchipelagoClient.Progress.ProgressiveStarterRelics;
             targets.Add(new ApProgressiveStarterActionMessage.Target
             {
                 PlayerNetId = player.NetId,
-                Kind = StarterKind.Card,
-                TargetTier = StarterProgression.ReceivedTarget(specification,
-                    ArchipelagoClient.Progress.ProgressiveStarterCards.GetValueOrDefault(offset.Value)),
-                Specification = StarterProgression.ToSaved(specification),
-            });
-        }
-
-        if (IsEnabledFor(player, StarterKind.Relic))
-        {
-            var specification = GetOrCaptureSpecification(
-                player,
-                StarterKind.Relic
-            );
-            targets.Add(new ApProgressiveStarterActionMessage.Target
-            {
-                PlayerNetId = player.NetId,
-                Kind = StarterKind.Relic,
-                TargetTier = StarterProgression.ReceivedTarget(specification,
-                    ArchipelagoClient.Progress.ProgressiveStarterRelics.GetValueOrDefault(offset.Value)),
+                Kind = kind,
+                TargetTier = StarterProgression.ReceivedTarget(specification, received.GetValueOrDefault(offset.Value)),
                 Specification = StarterProgression.ToSaved(specification),
             });
         }
@@ -277,7 +255,7 @@ public static class ProgressiveStarterMultiplayer
                 || tooth.AncientCard?.Id is not ModelId upgradedId)
                 throw new InvalidOperationException("Archaic Tooth produced an incomplete recipe.");
 
-            CardModel? baseCard = FindDeckCard(player, baseId.ToString());
+            CardModel? baseCard = ProgressiveStarterUtility.FindDeckCard(player, baseId.ToString());
             if (baseCard == null)
                 throw new InvalidOperationException(
                     $"Archaic Tooth selected absent starter card {baseId}."
@@ -310,7 +288,7 @@ public static class ProgressiveStarterMultiplayer
             || touch.UpgradedRelic is not ModelId upgradedId)
             throw new InvalidOperationException("Touch of Orobas produced an incomplete recipe.");
 
-        RelicModel? baseRelic = FindOwnedRelic(player, baseId.ToString());
+        RelicModel? baseRelic = ProgressiveStarterUtility.FindOwnedRelic(player, baseId.ToString());
         if (baseRelic == null)
             throw new InvalidOperationException(
                 $"Touch of Orobas selected absent starter relic {baseId}."
@@ -390,18 +368,6 @@ public static class ProgressiveStarterMultiplayer
         NotificationUtility.ShowRawText("Could not synchronize a Progressive Starter item.");
     }
 
-    private static ApProgressiveStarterActionMessage DeserializeMessage(ReadOnlySpan<byte> bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<ApProgressiveStarterActionMessage>(bytes) ?? new();
-        }
-        catch (JsonException ex)
-        {
-            LogUtility.Warn($"Could not deserialize managed Progressive Starter payload: {ex.Message}");
-            return new ApProgressiveStarterActionMessage();
-        }
-    }
 
     private static async Task ExecuteAction(
         RitsuLibManagedNetActionContext<ApProgressiveStarterActionMessage> context)
@@ -598,13 +564,13 @@ public static class ProgressiveStarterMultiplayer
         recipe.Mapping.Kind.Match(
             async () =>
             {
-                CardModel? card = FindDeckCard(player, recipe.Mapping.BaseId);
+                CardModel? card = ProgressiveStarterUtility.FindDeckCard(player, recipe.Mapping.BaseId);
                 if (card != null)
                     await CardPileCmd.RemoveFromDeck(card, showPreview: false);
             },
             async () =>
             {
-                RelicModel? relic = FindOwnedRelic(player, recipe.Mapping.BaseId);
+                RelicModel? relic = ProgressiveStarterUtility.FindOwnedRelic(player, recipe.Mapping.BaseId);
                 if (relic != null)
                     await RelicCmd.Remove(relic);
             });
@@ -613,7 +579,7 @@ public static class ProgressiveStarterMultiplayer
         recipe.Mapping.Kind.Match(
             async () =>
             {
-                if (FindDeckCard(player, recipe.Mapping.BaseId) != null)
+                if (ProgressiveStarterUtility.FindDeckCard(player, recipe.Mapping.BaseId) != null)
                     return;
                 CardModel card = player.RunState.LoadCard(Deserialize<SerializableCard>(recipe.SerializedBaseModel), player);
                 var addResult = await CardPileCmd.Add(card, PileType.Deck, skipVisuals: true);
@@ -622,11 +588,11 @@ public static class ProgressiveStarterMultiplayer
             },
             async () =>
             {
-                if (FindOwnedRelic(player, recipe.Mapping.BaseId) != null)
+                if (ProgressiveStarterUtility.FindOwnedRelic(player, recipe.Mapping.BaseId) != null)
                     return;
                 RelicModel relic = RelicModel.FromSerializable(Deserialize<SerializableRelic>(recipe.SerializedBaseModel));
                 await RelicCmd.Obtain(relic, player);
-                if (FindOwnedRelic(player, recipe.Mapping.BaseId) == null)
+                if (ProgressiveStarterUtility.FindOwnedRelic(player, recipe.Mapping.BaseId) == null)
                     throw new InvalidOperationException($"The game rejected starter relic {recipe.Mapping.BaseId}.");
             });
 
@@ -637,11 +603,11 @@ public static class ProgressiveStarterMultiplayer
         RelicModel relic = RelicModel.FromSerializable(
             Deserialize<SerializableRelic>(state.SerializedUpgradeRelic)
         );
-        if (FindOwnedRelic(player, relic.Id.ToString()) != null)
+        if (ProgressiveStarterUtility.FindOwnedRelic(player, relic.Id.ToString()) != null)
             return;
 
         await RelicCmd.Obtain(relic, player);
-        if (FindOwnedRelic(player, relic.Id.ToString()) == null)
+        if (ProgressiveStarterUtility.FindOwnedRelic(player, relic.Id.ToString()) == null)
             throw new InvalidOperationException($"The game rejected Orobas relic {relic.Id}.");
     }
 
@@ -652,14 +618,6 @@ public static class ProgressiveStarterMultiplayer
     private static void SetKind(ApProgressiveStarterPlayerState state, StarterKind kind,
         ApProgressiveStarterKindState value) => kind.Match(
             () => state.Card = value, () => state.Relic = value);
-
-    private static CardModel? FindDeckCard(Player player, string idEntry) =>
-        player.Deck.Cards.FirstOrDefault(card =>
-            string.Equals(card.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
-
-    private static RelicModel? FindOwnedRelic(Player player, string idEntry) =>
-        player.Relics.FirstOrDefault(relic =>
-            string.Equals(relic.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
 
     private static bool IdEquals(string? left, string? right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

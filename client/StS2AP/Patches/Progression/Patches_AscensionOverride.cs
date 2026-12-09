@@ -1,4 +1,5 @@
 ﻿using Godot;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.sts2.Core.Nodes.TopBar;
 using MegaCrit.Sts2.addons.mega_text;
@@ -50,24 +51,17 @@ namespace StS2AP.Patches
         }
 
         private static MegaLabel? _ascensionLabel;
-        public static MegaLabel? AscensionLabel
-        {
-            get
-            {
-                if(_ascensionLabel == null || !GodotObject.IsInstanceValid(_ascensionLabel))
-                {
-                    return null;
-                }
-                return _ascensionLabel;
-            }
-        }
 
         /// <summary>
         /// Sets the Ascension number in the top left during a run to be the number of enabled ascensions.
         /// </summary>
         public static void ChangeAscensionLabel(String newText)
         {
-            Callable.From(() => AscensionLabel?.SetTextAutoSize(newText)).CallDeferred();
+            Callable.From(() =>
+            {
+                if (_ascensionLabel != null && GodotObject.IsInstanceValid(_ascensionLabel))
+                    _ascensionLabel.SetTextAutoSize(newText);
+            }).CallDeferred();
         }
 
 
@@ -78,18 +72,18 @@ namespace StS2AP.Patches
         public static class CaptureAscensionLabel
         {
             [HarmonyPostfix]
-            public static void PostFix(NTopBar __instance, MegaLabel ____ascensionLabel, IRunState runState)
+            public static void PostFix(NTopBar __instance, IRunState runState)
             {
                 // AP_MP: Ascension UI overrides require a host-authoritative shared set.
                 if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
                         MultiplayerFeature.AscensionEffects))
                     return;
 
-                _ascensionLabel = ____ascensionLabel;
+                _ascensionLabel = __instance._ascensionLabel;
                 // Initialize is already on the UI thread. Replace the native 10 before drawing.
-                ____ascensionLabel.SetTextAutoSize(AscensionMultiplayer.GetCurrentCount().ToString());
+                __instance._ascensionLabel.SetTextAutoSize(AscensionMultiplayer.GetCurrentCount().ToString());
                 // A Dread run hides the label while the base game's Dread streak is zero.
-                ____ascensionLabel.Visible = true;
+                __instance._ascensionLabel.Visible = true;
                 if (DreadRuns.IsDreadRun(runState))
                     ArchipelagoClient.Progress.Ascensions.InvalidateHoverTip();
                 __instance._ascensionIcon.Visible = true;
@@ -122,28 +116,25 @@ namespace StS2AP.Patches
         }
         
         /// <summary>
-        /// Helps disable Double Boss when that ascension was active, but is no longer.
+        /// Helps disable Double Boss when that ascension was active, but is no longer. Both map
+        /// kinds are covered, and the change must be identical on every multiplayer peer.
         /// </summary>
-        [HarmonyPatch(typeof(SavedActMap), nameof(SavedActMap.SecondBossMapPoint), MethodType.Getter)]
-        public static class DisableSecondBossMapPointSaved
+        [HarmonyPatch]
+        public static class DisableSecondBossMapPoint
         {
+            [HarmonyTargetMethods]
+            static IEnumerable<MethodBase> TargetMethods() =>
+            [
+                AccessTools.DeclaredPropertyGetter(typeof(SavedActMap), nameof(SavedActMap.SecondBossMapPoint)),
+                AccessTools.DeclaredPropertyGetter(typeof(StandardActMap), nameof(StandardActMap.SecondBossMapPoint)),
+            ];
+
             [HarmonyPostfix]
             public static void Postfix(ref MapPoint? __result)
             {
-                // AP_MP: Double-boss map changes must be identical on every peer.
-                if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                        MultiplayerFeature.AscensionEffects))
-                    return;
-
-                if (AscensionMultiplayer.TryHasLevel(
-                        AscensionLevel.DoubleBoss,
-                        out bool enabled)
-                    && !enabled)
-                {
+                if (Patches_APBossPresentation.DoubleBossDisabled)
                     __result = null;
-                }
             }
-
         }
 
         /// <summary>
@@ -159,45 +150,9 @@ namespace StS2AP.Patches
             [HarmonyPostfix]
             public static void Postfix(ref SerializableMapPoint? __result)
             {
-                // AP_MP: Double-boss serialization waits for synchronized ascension state.
-                if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                        MultiplayerFeature.AscensionEffects))
-                    return;
-
-                if (AscensionMultiplayer.TryHasLevel(
-                        AscensionLevel.DoubleBoss,
-                        out bool enabled)
-                    && !enabled)
-                {
+                if (Patches_APBossPresentation.DoubleBossDisabled)
                     __result = null;
-                }
             }
-
-        }
-
-        /// <summary>
-        /// Helps disable Double Boss when that ascension was active, but is no longer.
-        /// </summary>
-        [HarmonyPatch(typeof(StandardActMap), nameof(StandardActMap.SecondBossMapPoint), MethodType.Getter)]
-        public static class DisableSecondBossMapPoint
-        {
-            [HarmonyPostfix]
-            public static void Postfix(ref MapPoint? __result)
-            {
-                // AP_MP: Double-boss restore waits for synchronized ascension state.
-                if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                        MultiplayerFeature.AscensionEffects))
-                    return;
-
-                if (AscensionMultiplayer.TryHasLevel(
-                        AscensionLevel.DoubleBoss,
-                        out bool enabled)
-                    && !enabled)
-                {
-                    __result = null;
-                }
-            }
-
         }
 
         #endregion
@@ -211,7 +166,7 @@ namespace StS2AP.Patches
         public static void UpdateCharacterSelectAscension(
             NCharacterSelectScreen screen,
             NCharacterSelectButton? characterButton,
-            CharacterModel character
+            CharacterModel? character
         )
         {
             if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.AscensionEffects))
@@ -240,6 +195,11 @@ namespace StS2AP.Patches
                 panel.Visible = true;
                 return;
             }
+
+            // A new host lobby raises the ascension signals while the panel is set up, before
+            // the local player has a character. Leave the panel alone until one is selected.
+            if (character == null)
+                return;
 
             ArchipelagoSettings? settings = ArchipelagoClient.Settings;
             if (characterButton?.IsLocked == true
@@ -273,9 +233,19 @@ namespace StS2AP.Patches
             panel.Visible = true;
         }
 
-        [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.AscensionChanged))]
+        /// <summary>Redraws the AP ascension panel whenever the lobby's ascension state changes.</summary>
+        [HarmonyPatch]
         public static class RefreshLobbyAscension
         {
+            [HarmonyTargetMethods]
+            static IEnumerable<MethodBase> TargetMethods() =>
+                new[]
+                {
+                    nameof(NCharacterSelectScreen.AscensionChanged),
+                    nameof(NCharacterSelectScreen.MaxAscensionChanged),
+                    nameof(NCharacterSelectScreen.OnSubmenuOpened),
+                }.Select(name => AccessTools.DeclaredMethod(typeof(NCharacterSelectScreen), name));
+
             [HarmonyPostfix]
             public static void Postfix(NCharacterSelectScreen __instance)
             {
@@ -284,22 +254,6 @@ namespace StS2AP.Patches
                 UpdateCharacterSelectAscension(__instance, __instance._selectedButton,
                     __instance.Lobby.LocalPlayer.character);
             }
-        }
-
-        [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.MaxAscensionChanged))]
-        public static class RefreshLobbyMaxAscension
-        {
-            [HarmonyPostfix]
-            public static void Postfix(NCharacterSelectScreen __instance) =>
-                RefreshLobbyAscension.Postfix(__instance);
-        }
-
-        [HarmonyPatch(typeof(NCharacterSelectScreen), nameof(NCharacterSelectScreen.OnSubmenuOpened))]
-        public static class RefreshOpenedLobbyAscension
-        {
-            [HarmonyPostfix]
-            public static void Postfix(NCharacterSelectScreen __instance) =>
-                RefreshLobbyAscension.Postfix(__instance);
         }
 
         private static HashSet<AscensionLevel> GetEffectiveAscensions(CharacterConfig config)
@@ -349,19 +303,8 @@ namespace StS2AP.Patches
                 if (!MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.AscensionEffects))
                     return;
 
-                // Access Left/Right Ascension Modifying Arrows
-                Control? leftObj = __instance._leftArrow;
-                Control? rightObj = __instance._rightArrow;
-
-                if (leftObj != null)
-                {
-                    leftObj.Visible = false;
-                }
-
-                if (rightObj != null)
-                {
-                    rightObj.Visible = false;
-                }
+                __instance._leftArrow?.Visible = false;
+                __instance._rightArrow?.Visible = false;
             }
         }
 

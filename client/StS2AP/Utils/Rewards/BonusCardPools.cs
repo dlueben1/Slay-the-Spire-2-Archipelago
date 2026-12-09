@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Odds;
 using MegaCrit.Sts2.Core.Random;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 
@@ -111,7 +110,7 @@ internal static class BonusCardPools
         List<BonusCardPool> pools = definition.Pools
             .Select(BonusCardPool.Parse)
             .OfType<BonusCardPool>()
-            .Where(pool => IsAvailable(pool, player))
+            .Where(IsAvailable)
             .ToList();
         if (pools.Count == 0)
         {
@@ -160,7 +159,7 @@ internal static class BonusCardPools
         return card is MadScience ? null : card;
     }
 
-    private static bool IsAvailable(BonusCardPool pool, Player player) =>
+    private static bool IsAvailable(BonusCardPool pool) =>
         pool.IsRandom
         || !BonusCardPool.IsNamedCharacter(pool.Source)
         || BonusCardPool.FindCharacter(pool.Source!) != null;

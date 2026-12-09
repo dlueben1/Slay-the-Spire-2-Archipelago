@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Characters;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 

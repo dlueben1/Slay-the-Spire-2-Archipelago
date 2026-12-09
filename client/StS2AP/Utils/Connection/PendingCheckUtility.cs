@@ -1,5 +1,3 @@
-using StS2AP.Persistence;
-using StS2AP.Data;
 using Archipelago.MultiClient.Net;
 using System.Text.Json;
 
@@ -145,29 +143,7 @@ namespace StS2AP.Utils
                 return;
             }
 
-            if (pending.Count == 0)
-                return;
-
-            var recognized = pending
-                .Where(bound.Session.Locations.AllLocations.Contains)
-                .ToHashSet();
-            int unrecognizedCount = pending.Count - recognized.Count;
-            if (unrecognizedCount > 0)
-            {
-                LogUtility.Warn(
-                    $"Kept {unrecognizedCount} pending location check(s) that are not present "
-                        + $"in AP session {bound.Identity}"
-                );
-            }
-            if (recognized.Count == 0)
-                return;
-
-            ArchipelagoClient.CheckedLocations.UnionWith(recognized);
-
-            LogUtility.Info(
-                $"Replaying {recognized.Count} pending location check(s) after reconnecting"
-            );
-            _ = SendAsync(bound, recognized.ToArray(), replaying: true);
+            ReplayPending(bound, pending, "location");
         }
 
         private static LocationCheckSendResult.DispatchStatus RecordAndSendMultiplayer(long[] locationIds)
@@ -201,9 +177,15 @@ namespace StS2AP.Utils
             pending.ExceptWith(bound.Session.Locations.AllLocationsChecked);
             if (GameUtility.CurrentPlayer is { } player)
                 ApRunData.PublishLocalProgress(player);
-            if (pending.Count == 0)
-                return;
+            ReplayPending(bound, pending, "multiplayer");
+        }
 
+        /// <summary>
+        /// Resends the pending checks this session knows about. Unknown ones stay pending, since
+        /// they may belong to a session that is not connected.
+        /// </summary>
+        private static void ReplayPending(BoundApSession bound, HashSet<long> pending, string kind)
+        {
             var recognized = pending
                 .Where(bound.Session.Locations.AllLocations.Contains)
                 .ToHashSet();
@@ -211,15 +193,15 @@ namespace StS2AP.Utils
             if (unrecognizedCount > 0)
             {
                 LogUtility.Warn(
-                    $"Kept {unrecognizedCount} pending multiplayer check(s) that are not "
-                        + $"present in AP session {bound.Identity}"
+                    $"Kept {unrecognizedCount} pending {kind} check(s) that are not present "
+                        + $"in AP session {bound.Identity}"
                 );
             }
             if (recognized.Count == 0)
                 return;
 
             ArchipelagoClient.CheckedLocations.UnionWith(recognized);
-            LogUtility.Info($"Replaying {recognized.Count} pending multiplayer check(s)");
+            LogUtility.Info($"Replaying {recognized.Count} pending {kind} check(s)");
             _ = SendAsync(bound, recognized.ToArray(), replaying: true);
         }
 

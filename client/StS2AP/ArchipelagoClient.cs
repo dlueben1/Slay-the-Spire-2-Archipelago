@@ -11,7 +11,6 @@ using MegaCrit.Sts2.Core.Models;
 using Newtonsoft.Json.Linq;
 using System.Text.Json;
 using StS2AP.Data;
-using StS2AP.Persistence;
 using StS2AP.Patches;
 using StS2AP.UI;
 using StS2AP.Utils;
@@ -51,10 +50,10 @@ namespace StS2AP
 
         private const string ModManifestResourceName = "StS2AP.Archipelago.json";
         private const string ApWorldManifestResourceName = "StS2AP.Spire2Archipelago.json";
-        private static readonly Lazy<System.Version> ModManifestVersion =
-            new(ReadModManifestVersion);
-        private static readonly Lazy<System.Version> BundledApWorldManifestVersion =
-            new(ReadBundledApWorldManifestVersion);
+        private static readonly Lazy<System.Version> ModManifestVersion = new(() =>
+            ReadEmbeddedSemanticVersion(ModManifestResourceName, "version", "mod manifest"));
+        private static readonly Lazy<System.Version> BundledApWorldManifestVersion = new(() =>
+            ReadEmbeddedSemanticVersion(ApWorldManifestResourceName, "world_version", "bundled APWorld manifest"));
 
         /// <summary>
         /// The version of the Archipelago Mod (semantic version: major.minor.patch)
@@ -63,7 +62,7 @@ namespace StS2AP
         {
             get
             {
-                System.Version version = GetClientSemanticVersion();
+                System.Version version = ModManifestVersion.Value;
                 return $"v{version.Major}.{version.Minor}.{version.Build}";
             }
         }
@@ -144,12 +143,6 @@ namespace StS2AP
             );
 
             Settings = settings;
-        }
-
-        internal static void RebuildUnlockedCharactersFromSettings()
-        {
-            Progress.UnlockedCharacters.Clear();
-            SetupUnlockedCharacters();
         }
 
         /// <summary>
@@ -1131,21 +1124,6 @@ namespace StS2AP
             }
         }
 
-        private static System.Version GetClientSemanticVersion() => ModManifestVersion.Value;
-
-        private static System.Version ReadModManifestVersion() => ReadEmbeddedSemanticVersion(
-            ModManifestResourceName,
-            "version",
-            "mod manifest"
-        );
-
-        private static System.Version ReadBundledApWorldManifestVersion() =>
-            ReadEmbeddedSemanticVersion(
-                ApWorldManifestResourceName,
-                "world_version",
-                "bundled APWorld manifest"
-            );
-
         private static System.Version ReadEmbeddedSemanticVersion(
             string resourceName,
             string propertyName,
@@ -1341,27 +1319,13 @@ namespace StS2AP
             try
             {
                 // Enable/Disable the Death Link Service based on user settings
-                LogUtility.Info(
-                    $"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled.ToString()}"
-                );
-                LogUtility.Info(
-                    $"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent.ToString()}%"
-                );
-                LogUtility.Info(
-                    $"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Settings Override: {LocalSettings.Value.OverrideDeathLinkOptions.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Opt-In to Death Link: {LocalSettings.Value.EnableDeathLink.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Override Damage Percentage: {LocalSettings.Value.DeathLinkPercentDamage.ToString()}%"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Override Curse Enabled: {LocalSettings.Value.EnableDeathFragments.ToString()}"
-                );
+                LogUtility.Info($"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled}");
+                LogUtility.Info($"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent}%");
+                LogUtility.Info($"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments}");
+                LogUtility.Info($"LOCAL - Death Link Settings Override: {LocalSettings.Value.OverrideDeathLinkOptions}");
+                LogUtility.Info($"LOCAL - Opt-In to Death Link: {LocalSettings.Value.EnableDeathLink}");
+                LogUtility.Info($"LOCAL - Death Link Override Damage Percentage: {LocalSettings.Value.DeathLinkPercentDamage}%");
+                LogUtility.Info($"LOCAL - Death Link Override Curse Enabled: {LocalSettings.Value.EnableDeathFragments}");
                 if (DeathLinkUtility.IsDeathLinkEnabled)
                 {
                     deathLinkController.EnableDeathLink();
@@ -1451,7 +1415,8 @@ namespace StS2AP
                 IReadOnlyList<ItemInfo> receivedItems = Session.Items.AllItemsReceived;
                 // A different AP owner may have used this process previously. Rebuild the
                 // selectable set only from this slot's settings and authoritative history.
-                RebuildUnlockedCharactersFromSettings();
+                Progress.UnlockedCharacters.Clear();
+                SetupUnlockedCharacters();
                 if (!MultiplayerSupport.PrepareApSession(
                         Seed,
                         Session.ConnectionInfo.Team,
@@ -1861,30 +1826,31 @@ namespace StS2AP
                 APWorldVersion = apWorldVersion,
             };
 
-            // Apply all found settings
-            if (slotData.ContainsKey("seeded"))
-                settings.IsSeeded = Convert.ToBoolean(slotData["seeded"]);
-            if (slotData.ContainsKey("death_link"))
-                settings.IsDeathLinkEnabled = Convert.ToBoolean(slotData["death_link"]);
-            if (slotData.ContainsKey("shuffle_all_cards"))
-                settings.ShouldShuffleAllCards = Convert.ToBoolean(slotData["shuffle_all_cards"]);
+            // Apply all found settings. A key the slot leaves out keeps the setting's default.
+            void ReadBool(string key, Action<bool> apply)
+            {
+                if (slotData.TryGetValue(key, out object? value))
+                    apply(Convert.ToBoolean(value));
+            }
+            void ReadInt(string key, Action<int> apply)
+            {
+                if (slotData.TryGetValue(key, out object? value))
+                    apply(Convert.ToInt32(value));
+            }
+
+            ReadBool("seeded", value => settings.IsSeeded = value);
+            ReadBool("death_link", value => settings.IsDeathLinkEnabled = value);
+            ReadBool("shuffle_all_cards", value => settings.ShouldShuffleAllCards = value);
             // Older APWorlds omit this key; their slots keep free card reward browsing.
-            if (slotData.ContainsKey("strict_card_rewards"))
-                settings.StrictCardRewards = Convert.ToBoolean(slotData["strict_card_rewards"]);
+            ReadBool("strict_card_rewards", value => settings.StrictCardRewards = value);
             // Older APWorlds omit these keys, so nothing is hidden on their slots. The values are
             // Sight copies in the pool, and 0 turns the challenge off.
-            if (slotData.ContainsKey("hidden_intents"))
-                settings.HiddenIntents = Convert.ToInt32(slotData["hidden_intents"]) > 0;
-            if (slotData.ContainsKey("hidden_health"))
-                settings.HiddenHealth = Convert.ToInt32(slotData["hidden_health"]) > 0;
-            if (slotData.ContainsKey("hidden_piles"))
-                settings.HiddenPiles = Convert.ToInt32(slotData["hidden_piles"]) > 0;
-            if (slotData.ContainsKey("hidden_map"))
-                settings.HiddenMap = Convert.ToInt32(slotData["hidden_map"]) > 0;
-            if (slotData.ContainsKey("hidden_cards"))
-                settings.HiddenCards = Convert.ToInt32(slotData["hidden_cards"]) > 0;
-            if (slotData.ContainsKey("hidden_relics"))
-                settings.HiddenRelics = Convert.ToInt32(slotData["hidden_relics"]) > 0;
+            ReadInt("hidden_intents", value => settings.HiddenIntents = value > 0);
+            ReadInt("hidden_health", value => settings.HiddenHealth = value > 0);
+            ReadInt("hidden_piles", value => settings.HiddenPiles = value > 0);
+            ReadInt("hidden_map", value => settings.HiddenMap = value > 0);
+            ReadInt("hidden_cards", value => settings.HiddenCards = value > 0);
+            ReadInt("hidden_relics", value => settings.HiddenRelics = value > 0);
             if (slotData.TryGetValue("sight_bonuses", out object? sightBonusesValue)
                 && sightBonusesValue is Newtonsoft.Json.Linq.JArray sightBonuses)
             {
@@ -1898,17 +1864,10 @@ namespace StS2AP
                 // already in their pool is no longer a dead item.
                 settings.SightBonuses = ChallengeSightItems.AllBonusNames.ToHashSet();
             }
-            if (slotData.ContainsKey("lock_characters"))
-                settings.NoCharactersLocked = Convert.ToInt32(slotData["lock_characters"]) == 0;
-            if (slotData.ContainsKey("enable_death_fragments"))
-                settings.EnableDeathFragments =
-                    Convert.ToInt32(slotData["enable_death_fragments"]) == 1;
-            if (slotData.ContainsKey("death_link_damage_percent"))
-                settings.DeathLinkDamagePercent = Convert.ToInt32(
-                    slotData["death_link_damage_percent"]
-                );
-            if (slotData.ContainsKey("num_chars_goal"))
-                settings.NumCharsGoal = Convert.ToInt32(slotData["num_chars_goal"]);
+            ReadInt("lock_characters", value => settings.NoCharactersLocked = value == 0);
+            ReadInt("enable_death_fragments", value => settings.EnableDeathFragments = value == 1);
+            ReadInt("death_link_damage_percent", value => settings.DeathLinkDamagePercent = value);
+            ReadInt("num_chars_goal", value => settings.NumCharsGoal = value);
             if (playerCharacters is System.Collections.IList charsList)
             {
                 // Grab the total number of characters
@@ -1934,20 +1893,15 @@ namespace StS2AP
 
             }
 
-            if (slotData.ContainsKey("neow_sanity"))
-                settings.NeowSanity = Convert.ToInt32(slotData["neow_sanity"]) != 0;
+            ReadInt("neow_sanity", value => settings.NeowSanity = value != 0);
 
-            if(slotData.ContainsKey("ancient_relic_location"))
-                settings.AncientRelicLocation = (AncientRelicLocation)Convert.ToInt32(slotData["ancient_relic_location"]);
-            if(slotData.ContainsKey("ancient_relic_pool"))
-                settings.AncientRelicPool = (AncientRelicPoolMode)Convert.ToInt32(slotData["ancient_relic_pool"]);
+            ReadInt("ancient_relic_location", value => settings.AncientRelicLocation = (AncientRelicLocation)value);
+            ReadInt("ancient_relic_pool", value => settings.AncientRelicPool = (AncientRelicPoolMode)value);
             AncientSlotDefaults = new(settings.AncientRelicLocation, settings.AncientRelicPool);
             // These keys are one APWorld/client contract. Missing values should reject the slot
             // instead of silently changing the run's reward rules.
-            if(slotData.ContainsKey("relic_rewards_available_anytime"))
-                settings.RelicRewardsAvailableAnytime = Convert.ToInt32(slotData["relic_rewards_available_anytime"]);
-            if(slotData.ContainsKey("release_on_victory"))
-                settings.ReleaseOnVictory = Convert.ToBoolean(slotData["release_on_victory"]);
+            ReadInt("relic_rewards_available_anytime", value => settings.RelicRewardsAvailableAnytime = value);
+            ReadBool("release_on_victory", value => settings.ReleaseOnVictory = value);
             // Older APWorlds omit this key; their slots keep every relic.
             if (slotData.GetValueOrDefault("remove_op_relics") is JArray categoryNames)
             {
@@ -1959,8 +1913,7 @@ namespace StS2AP
             }
 
             // Older APWorlds omit this key; their slots keep events in their usual acts.
-            if (slotData.ContainsKey("events_in_any_act"))
-                settings.EventsInAnyAct = Convert.ToBoolean(slotData["events_in_any_act"]);
+            ReadBool("events_in_any_act", value => settings.EventsInAnyAct = value);
 
             if (slotData.TryGetValue("bonus_items", out object? bonusItemsValue))
             {
@@ -1980,37 +1933,24 @@ namespace StS2AP
                 settings.Boons = boons.Select(token => token.ToString()).ToList();
                 LogUtility.Info($"SLOT - Boons: [{string.Join(",", settings.Boons)}]");
             }
-            if (slotData.ContainsKey("enemy_hp_scaling"))
-                settings.EnemyHpScaling = Convert.ToInt32(slotData["enemy_hp_scaling"]);
-            if (slotData.ContainsKey("enemy_damage_scaling"))
-                settings.EnemyDamageScaling = Convert.ToInt32(slotData["enemy_damage_scaling"]);
+            ReadInt("enemy_hp_scaling", value => settings.EnemyHpScaling = value);
+            ReadInt("enemy_damage_scaling", value => settings.EnemyDamageScaling = value);
             // Older APWorlds omit this key; their slots play standard runs.
-            if (slotData.ContainsKey("dread_mode"))
-                settings.DreadMode = Convert.ToInt32(slotData["dread_mode"]) != 0;
-            if (slotData.ContainsKey("blitz_merchant_chance"))
-                settings.BlitzMerchantChance = Convert.ToInt32(slotData["blitz_merchant_chance"]);
+            ReadInt("dread_mode", value => settings.DreadMode = value != 0);
+            ReadInt("blitz_merchant_chance", value => settings.BlitzMerchantChance = value);
 
-            if (slotData.ContainsKey("campfire_sanity"))
-                settings.CampfireSanity = Convert.ToInt32(slotData["campfire_sanity"]) != 0;
+            ReadInt("campfire_sanity", value => settings.CampfireSanity = value != 0);
 
-            if (slotData.ContainsKey("gold_sanity"))
-                settings.GoldSanity = Convert.ToInt32(slotData["gold_sanity"]) != 0;
+            ReadInt("gold_sanity", value => settings.GoldSanity = value != 0);
 
-            if (slotData.ContainsKey("potion_sanity"))
-                settings.PotionSanity = Convert.ToInt32(slotData["potion_sanity"]) != 0;
+            ReadInt("potion_sanity", value => settings.PotionSanity = value != 0);
 
-            if (slotData.ContainsKey("include_floor_checks"))
-                settings.Floorsanity = Convert.ToInt32(slotData["include_floor_checks"]) != 0;
+            ReadInt("include_floor_checks", value => settings.Floorsanity = value != 0);
 
-            if(slotData.ContainsKey("progressive_starter_card"))
-                settings.ProgressiveStarterCard =
-                    Convert.ToInt32(slotData["progressive_starter_card"]) != 0;
-            if(slotData.ContainsKey("progressive_starter_relic"))
-                settings.ProgressiveStarterRelic =
-                    Convert.ToInt32(slotData["progressive_starter_relic"]) != 0;
+            ReadInt("progressive_starter_card", value => settings.ProgressiveStarterCard = value != 0);
+            ReadInt("progressive_starter_relic", value => settings.ProgressiveStarterRelic = value != 0);
 
-            if (slotData.ContainsKey("shop_sanity"))
-                settings.ShopSanity = Convert.ToInt32(slotData["shop_sanity"]) != 0;
+            ReadInt("shop_sanity", value => settings.ShopSanity = value != 0);
                 
             if (slotData.ContainsKey("shop_sanity_options") && slotData["shop_sanity_options"] is Newtonsoft.Json.Linq.JObject shopOptions)
             {

@@ -23,7 +23,7 @@ public static class AncientMultiplayer
     public static void BindRun(RunState runState)
     {
         EndRun();
-        if (!MultiplayerSupport.IsExperimentalMultiplayerRun)
+        if (!MultiplayerSupport.IsRealMultiplayerRun)
             return;
 
         _runState = runState;

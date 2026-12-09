@@ -2,7 +2,6 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Saves;
 using StS2AP.Utils;
 using StS2AP.Utils.RunGraph;
 
@@ -27,28 +26,26 @@ namespace StS2AP.Patches
         [HarmonyPatch(typeof(NRun), nameof(NRun.ShowGameOverScreen))]
         public static class OnRunFailed
         {
-            static bool Prefix(NRun __instance)
+            static void Prefix(NRun __instance)
             {
                 // AP_MP: multiplayer uses a replicated individual-death boundary instead.
                 if (!MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.DeathLink))
-                    return true;
+                    return;
 
                 // Multiplayer sends at the individual player's actual death boundary instead of
                 // waiting for the shared game-over screen.
                 if (MultiplayerSupport.IsRealMultiplayerRun)
-                    return true;
+                    return;
 
                 // If Death Link isn't enabled, there's nothing to do
-                if (!DeathLinkUtility.IsDeathLinkEnabled) return true;
+                if (!DeathLinkUtility.IsDeathLinkEnabled) return;
 
                 // Grab the state of the Run
                 RunState? runState = __instance._state;
 
                 // Don't send death link if the player won (died to the Architect)
                 if (runState?.CurrentRoom?.IsVictoryRoom ?? false)
-                {
-                    return true;
-                }
+                    return;
 
                 /// If the timestamp is within the suppression window, this death was caused by an
                 /// incoming Death Link — don't echo it back out or we'll create an infinite loop.
@@ -66,8 +63,7 @@ namespace StS2AP.Patches
                         // Clear the timestamp so future deaths are not incorrectly suppressed
                         ArchipelagoClient.LastDeathLinkReceivedAt = null;
 
-                        // Still return true so the Game Over screen shows normally
-                        return true;
+                        return;
                     }
 
                     // Outside the window — clear the stale timestamp and fall through to send
@@ -83,13 +79,11 @@ namespace StS2AP.Patches
                 if (deathLinkController == null)
                 {
                     LogUtility.Error("Could not send Death Link because the service is unavailable.");
-                    return true;
+                    return;
                 }
                 deathLinkController.SendDeathLink(new DeathLink(ArchipelagoClient.PlayerName, causeMsg));
                 ApRunGraphRecorder.RecordDeathLinkSent();
 
-                // Finally, return control to the function
-                return true;
             }
         }
     }

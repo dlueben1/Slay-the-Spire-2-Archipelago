@@ -9,9 +9,6 @@ using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Models.Cards;
-using StS2AP.Models;
-using StS2AP.Multiplayer;
-using StS2AP.Utils;
 
 namespace StS2AP.Patches;
 
@@ -50,8 +47,6 @@ public static class Patches_RandomShopCards
         Colorless,
         Event,
     }
-
-    private static readonly ShopCardKind[] Kinds = Enum.GetValues<ShopCardKind>();
 
     /// <summary>
     /// A merchant card entry's constructor arguments: a pool plus either a card type (with the
@@ -249,18 +244,10 @@ public static class Patches_RandomShopCards
 
     private static bool TryGetWeights(Player player, out Dictionary<ShopCardKind, int> weights)
     {
-        weights = new Dictionary<ShopCardKind, int>();
-        if (!MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.Shops)
-            || !ApPlayerContextResolver.TryGetRewardSettings(player, out ArchipelagoSettings settings))
-        {
-            return false;
-        }
-
-        foreach ((string name, int weight) in settings.ShopCardWeights)
-        {
-            if (Enum.TryParse(name, ignoreCase: true, out ShopCardKind kind) && weight > 0)
-                weights[kind] = weight;
-        }
+        weights = MultiplayerSupport.ShouldRunReplicatedConstruction(MultiplayerFeature.Shops)
+            && ApPlayerContextResolver.TryGetRewardSettings(player, out ArchipelagoSettings settings)
+                ? ShopKindWeights.Parse<ShopCardKind>(settings.ShopCardWeights)
+                : [];
         return weights.Count > 0;
     }
 
@@ -273,7 +260,7 @@ public static class Patches_RandomShopCards
 
         for (int slot = 0; slot < CharacterSlotCount + ColorlessSlotCount; slot++)
         {
-            ShopCardKind kind = RollKind(player, weights);
+            ShopCardKind kind = ShopKindWeights.Roll(player, weights);
             CardRequest preferred = PreferredRequest(player, kind);
             CardRequest? request = FallbackOrder(preferred)
                 .FirstOrDefault(candidate => HasCandidates(inventory, candidate));
@@ -314,20 +301,6 @@ public static class Patches_RandomShopCards
             inventory._colorlessCardEntries.Add(entry);
     }
 
-    private static ShopCardKind RollKind(Player player, Dictionary<ShopCardKind, int> weights)
-    {
-        int roll = player.PlayerRng.Shops.NextInt(weights.Values.Sum());
-        // Walk the kinds in a fixed order so every replica maps the roll to the same kind.
-        foreach (ShopCardKind kind in Kinds)
-        {
-            if (!weights.TryGetValue(kind, out int weight))
-                continue;
-            if (roll < weight)
-                return kind;
-            roll -= weight;
-        }
-        throw new InvalidOperationException("Random Shop Cards: weighted roll fell outside the weights.");
-    }
 
     private static CardRequest PreferredRequest(Player player, ShopCardKind kind) => kind switch
     {

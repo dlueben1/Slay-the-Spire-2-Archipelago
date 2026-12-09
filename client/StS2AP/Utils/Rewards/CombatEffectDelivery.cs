@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Archipelago.MultiClient.Net.Enums;
 using Godot;
 using MegaCrit.Sts2.Core.Combat;
@@ -34,13 +33,11 @@ internal sealed class CombatEffectDelivery
     {
         _trap = trap;
         _queue = new CombatEffectReceiptQueue(traps: trap);
-        ActionDescriptor = new(
-            ModuleId: ModEntry.ModId,
-            ActionKey: trap ? "universal_combat_trap" : "universal_combat_buff",
-            Serialize: static message => JsonSerializer.SerializeToUtf8Bytes(message),
-            Deserialize: DeserializeMessage,
-            Execute: ExecuteAction,
-            ActionType: GameActionType.CombatPlayPhaseOnly);
+        ActionDescriptor = ApManagedActions.Json(
+            trap ? "universal_combat_trap" : "universal_combat_buff",
+            ExecuteAction,
+            GameActionType.CombatPlayPhaseOnly,
+            () => new CombatEffectActionMessage(Guid.Empty, 0, default, null));
     }
 
     private int ConsumedIndex(ApPlayerRunState owner) => _trap
@@ -275,18 +272,6 @@ internal sealed class CombatEffectDelivery
         && ApRunData.TryMatchReturning(
             owner, ApParticipationKind.OwnApSlot, MultiplayerSupport.PreparedSlotIdentity, out _, out _);
 
-    private CombatEffectActionMessage DeserializeMessage(ReadOnlySpan<byte> bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<CombatEffectActionMessage>(bytes)
-                ?? new CombatEffectActionMessage(Guid.Empty, 0, default, null);
-        }
-        catch (JsonException)
-        {
-            return new CombatEffectActionMessage(Guid.Empty, 0, default, null);
-        }
-    }
 
     /// <summary>
     /// Runs on every peer against the native action's receiving player. Every replica records

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Godot;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
@@ -23,6 +24,17 @@ namespace StS2AP.Patches
 
         public static NMerchantInventory? VanillaPageInstance => _vanillaPage;
         public static NMerchantInventory? ApPageInstance => _apPage;
+
+        /// <summary>Both registered pages, when both still exist.</summary>
+        internal static bool TryGetLivePages(
+            [NotNullWhen(true)] out NMerchantInventory? vanillaPage,
+            [NotNullWhen(true)] out NMerchantInventory? apPage)
+        {
+            vanillaPage = _vanillaPage;
+            apPage = _apPage;
+            return vanillaPage != null && apPage != null
+                && GodotObject.IsInstanceValid(vanillaPage) && GodotObject.IsInstanceValid(apPage);
+        }
 
         /// <summary>Clears any registration left over from a previous shop room, before a new spawn attempt.</summary>
         internal static void Reset()

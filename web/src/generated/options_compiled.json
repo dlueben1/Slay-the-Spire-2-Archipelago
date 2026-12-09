@@ -12,7 +12,7 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "fc05c908f1f69c1c2a33227914dadfbb12fc1288e5a33943d471dae762bc8ead"
+      "sha256": "8ac1bfb69ddde4e46420bd826dbf5b96972435d6e119243145c24b8da2730236"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
@@ -3310,7 +3310,7 @@
       "module": "worlds.spire2.options",
       "kind": "toggle",
       "display_name": "Seeded Run",
-      "description": "Whether each character should have a fixed seed to climb the spire with or not.",
+      "description": "Give each character 3 fixed seeds to climb the spire with. You choose one each time you start a run.\nEarly game logic is slightly more lenient than without it.",
       "default": false,
       "raw_default": 0,
       "visibility": {

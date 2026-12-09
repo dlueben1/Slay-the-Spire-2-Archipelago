@@ -8,13 +8,11 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Factories;
-using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Transport;
 using MegaCrit.Sts2.Core.Rewards;
@@ -22,7 +20,6 @@ using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Data;
-using StS2AP.Domain;
 using StS2AP.Extensions;
 using StS2AP.Patches;
 using StS2AP.UI;
@@ -996,8 +993,8 @@ public static partial class ApMirroredRewardDispatcher
     internal interface IApNativeReward
     {
         bool CanClaim(out string reason);
-        bool HasOriginText { get; }
-        bool UseAncientStyle { get; }
+        bool HasOriginText => true;
+        bool UseAncientStyle => false;
     }
 
     private sealed class ApNativeGoldReward(ApGoldClaim claim, Player player)
@@ -1005,7 +1002,6 @@ public static partial class ApMirroredRewardDispatcher
     {
         public bool CanClaim(out string reason) => MultiplayerSupport.CanClaimGold(out reason);
         public bool HasOriginText => false;
-        public bool UseAncientStyle => false;
 
         protected override async Task<bool> OnSelect()
         {
@@ -1050,7 +1046,6 @@ public static partial class ApMirroredRewardDispatcher
 
         public bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(_kind, out reason);
-        public bool HasOriginText => true;
         public bool UseAncientStyle => _kind == ApMirroredRewardKind.Ancient;
 
         protected override async Task<bool> OnSelect()
@@ -1092,8 +1087,6 @@ public static partial class ApMirroredRewardDispatcher
 
         public bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Potion, out reason);
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         protected override async Task<bool> OnSelect()
         {
@@ -1194,8 +1187,6 @@ public static partial class ApMirroredRewardDispatcher
                     && entry.Value is ApNativeCardReward { HasBeenRevealed: true } other
                     && other.CanOfferDiscard);
 
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         protected override async Task PrepareCards()
         {
@@ -1360,8 +1351,6 @@ public static partial class ApMirroredRewardDispatcher
             return false;
         }
 
-        public bool HasOriginText => true;
-        public bool UseAncientStyle => false;
 
         public override void Populate() { }
         protected override Task<bool> OnSelect() => Task.FromResult(false);

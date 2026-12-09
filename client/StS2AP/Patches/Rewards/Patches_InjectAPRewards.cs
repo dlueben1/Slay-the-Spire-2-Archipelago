@@ -341,10 +341,7 @@ namespace StS2AP.Patches
         public static class GateTreasureRelicPicker
         {
             [HarmonyPrefix]
-            public static bool Prefix(
-                ref List<RelicModel> ____currentRelics,
-                ref PlayerVote ____predictedVote
-            )
+            public static bool Prefix(TreasureRoomRelicSynchronizer __instance)
             {
                 if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
                     MultiplayerFeature.CombatRewardLocations
@@ -361,7 +358,7 @@ namespace StS2AP.Patches
                     return true;
                 }
 
-                if (____currentRelics != null)
+                if (__instance._currentRelics != null)
                 {
                     throw new InvalidOperationException(
                         "Attempted to start new relic picking session while one was already occurring!"
@@ -378,8 +375,8 @@ namespace StS2AP.Patches
                     return true;
                 }
 
-                ____currentRelics = new List<RelicModel>();
-                ____predictedVote = new PlayerVote
+                __instance._currentRelics = new List<RelicModel>();
+                __instance._predictedVote = new PlayerVote
                 {
                     voteReceived = true,
                     index = 0,
@@ -388,7 +385,7 @@ namespace StS2AP.Patches
             }
 
             [HarmonyPostfix]
-            public static void Postfix(ref List<RelicModel> ____currentRelics)
+            public static void Postfix(TreasureRoomRelicSynchronizer __instance)
             {
                 if (!MultiplayerSupport.IsRealMultiplayerRun
                     || !MultiplayerSupport.ShouldRunReplicatedConstruction(
@@ -400,7 +397,7 @@ namespace StS2AP.Patches
 
                 var decision = RelicReceiptMultiplayer.GetChest(runState);
                 var generated = decision.Candidates.Where(c => c.GeneratesRelic).ToList();
-                if (generated.Count != (____currentRelics?.Count ?? 0)
+                if (generated.Count != (__instance._currentRelics?.Count ?? 0)
                     || !decision.Candidates.Select(c => c.PlayerNetId).SequenceEqual(runState.Players.Select(p => p.NetId))
                     || decision.Candidates.Where((c, i) =>
                         c.GeneratesRelic != Hook.ShouldGenerateTreasure(runState, runState.Players[i])).Any())
@@ -411,19 +408,19 @@ namespace StS2AP.Patches
                 // Every replica rolls every native candidate with MegaCrit's synchronized RNG and
                 // shared bag state. Filter only by the immutable host receipt mask, never by this
                 // peer's live AP history. Native multiplayer remains responsible for RNG agreement.
-                if (____currentRelics != null)
+                if (__instance._currentRelics != null)
                     for (int i = generated.Count - 1; i >= 0; i--)
-                        if (!generated[i].Keep) ____currentRelics.RemoveAt(i);
+                        if (!generated[i].Keep) __instance._currentRelics.RemoveAt(i);
 
                 LogUtility.Info(
                     $"Treasure AP picker: act={runState.CurrentActIndex + 1}, coord={runState.CurrentMapCoord}, "
-                        + $"candidates=[{string.Join(",", ____currentRelics?.Select(relic => relic.Id.ToString()) ?? [])}]."
+                        + $"candidates=[{string.Join(",", __instance._currentRelics?.Select(relic => relic.Id.ToString()) ?? [])}]."
                 );
-                if (____currentRelics?.Count > 0
-                    && ____currentRelics.Count < runState.Players.Count)
+                if (__instance._currentRelics?.Count > 0
+                    && __instance._currentRelics.Count < runState.Players.Count)
                 {
                     LogUtility.Info(
-                        $"Opening shared scarcity chest: {____currentRelics.Count} relic candidate(s) "
+                        $"Opening shared scarcity chest: {__instance._currentRelics.Count} relic candidate(s) "
                             + $"for {runState.Players.Count} players"
                     );
                 }

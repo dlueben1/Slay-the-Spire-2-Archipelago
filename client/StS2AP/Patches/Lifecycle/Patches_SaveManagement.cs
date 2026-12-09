@@ -1,5 +1,4 @@
-﻿using Godot;
-using HarmonyLib;
+﻿using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Logging;
@@ -13,7 +12,6 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
-using StS2AP.Data;
 using StS2AP.Extensions;
 using StS2AP.UI;
 using StS2AP.Utils;
@@ -263,7 +261,7 @@ namespace StS2AP.Patches
             ArchipelagoClient.Progress.ProgressiveSmiths.Clear();
             Patches_ItemProcessor.ReprocessItems();
             RelicRewardUtility.ReconcileBankedRewards(currentPlayer);
-            ArchipelagoClient.Progress.InitializeFromServer(currentPlayer);
+            ArchipelagoClient.Progress.InitializeFromServer();
 
             NGame game = NGame.Instance
                 ?? throw new InvalidOperationException(

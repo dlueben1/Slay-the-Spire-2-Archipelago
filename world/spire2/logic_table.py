@@ -34,7 +34,7 @@ class PowerCheck:
     smith: float | None = None
     remove: bool = False  # this act's card removal; without it, only earlier acts' removals
     shop: bool = False    # this act's shop choices
-    # Power with Seeded Run, where every run replays the same map, when it differs.
+    # Power with Seeded Run, where every run replays one of a few fixed maps, when it differs.
     seeded_power: float | None = None
 
     def power_for(self, seeded: bool) -> float:
@@ -103,9 +103,10 @@ REGIONS: dict[str, PowerCheck] = {
     # sanities run is too difficult with literally 0 support or you get very lucky with events
     "Act 1 Hallway":    PowerCheck(1,  0.0,   3,  0.0),
     #                        act  power  card rewards  min cards
-    # Seeded Run replays one map, which may force an elite, so it keeps elite-inclusive power.
-    "Mid Act 1":        PowerCheck(1,  2.5,   3,  1.0, rest=True, smith=SMITHS_MID, seeded_power=4.0),
-    "Late Act 1":       PowerCheck(1,  7.0,   5,  1.0, rest=True, smith=SMITHS_LATE, shop=True, seeded_power=10.0),
+    # Seeded Run replays one of three fixed maps, so a forced elite is likelier than in an
+    # unseeded run but rarer than with a single map: its power sits between the two.
+    "Mid Act 1":        PowerCheck(1,  2.5,   3,  1.0, rest=True, smith=SMITHS_MID, seeded_power=3.25),
+    "Late Act 1":       PowerCheck(1,  7.0,   5,  1.0, rest=True, smith=SMITHS_LATE, shop=True, seeded_power=8.5),
     "Act 1 Elite 1":    PowerCheck(1,  5.0,   5,  1.0, rest=True, smith=SMITHS_FIRST_ELITE, shop=True),
     "Act 1 Elite 2":    PowerCheck(1,  8.0,   5,  1.0, rest=True, smith=SMITHS_LATE, shop=True),
     "Act 1 Elite 3":    PowerCheck(1, 14.0,   5,  1.0, rest=True, smith=SMITHS_LATE, shop=True),

@@ -543,7 +543,8 @@ class SightBonuses(OptionSet):
     default = frozenset(valid_keys)
 
 class SeededRun(Toggle):
-    """Whether each character should have a fixed seed to climb the spire with or not."""
+    """Give each character 3 fixed seeds to climb the spire with. You choose one each time you start a run.
+    Early game logic is slightly more lenient than without it."""
     display_name = "Seeded Run"
     default = 0
 

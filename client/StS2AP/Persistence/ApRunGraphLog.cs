@@ -60,6 +60,8 @@ public sealed class ApRunGraphLog
     public int Version { get; set; } = CurrentVersion;
     public long StartTime { get; set; }
     public string Seed { get; set; } = "";
+    /// <summary>The game's own seed for the run; empty in logs from before it was recorded.</summary>
+    public string RunSeed { get; set; } = "";
     public string SlotName { get; set; } = "";
     /// <summary>The AP team and slot played; null in logs from before they were recorded.</summary>
     public int? Team { get; set; }
@@ -196,21 +198,12 @@ public sealed class ApRunGraphStore(string root)
     /// <summary>Replaces the run's snapshot with <paramref name="json"/>, the game's own JSON for its save.</summary>
     public void SaveSnapshot(long startTime, string json)
     {
-        Directory.CreateDirectory(root);
-        string destination = SnapshotPathFor(startTime);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
+        ApStorageLayout.WriteAtomically(SnapshotPathFor(startTime), temporary =>
         {
-            using (var file = File.Create(temporary))
-            using (var gzip = new GZipStream(file, CompressionLevel.Fastest))
-                gzip.Write(Encoding.UTF8.GetBytes(json));
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+            using var file = File.Create(temporary);
+            using var gzip = new GZipStream(file, CompressionLevel.Fastest);
+            gzip.Write(Encoding.UTF8.GetBytes(json));
+        });
     }
 
     /// <summary>The snapshot's JSON, or null when the run has none or it is unreadable; <paramref name="error"/> says which.</summary>
@@ -263,22 +256,8 @@ public sealed class ApRunGraphStore(string root)
         return path;
     }
 
-    public void Save(ApRunGraphLog log)
-    {
-        Directory.CreateDirectory(root);
-        string destination = PathFor(log.StartTime);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(log, Options));
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
-    }
+    public void Save(ApRunGraphLog log) =>
+        ApStorageLayout.WriteAtomically(PathFor(log.StartTime), JsonSerializer.Serialize(log, Options));
 }
 
 /// <summary>

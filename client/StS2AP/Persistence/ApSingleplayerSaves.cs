@@ -1,5 +1,3 @@
-using StS2AP.Data;
-using Godot;
 using MegaCrit.Sts2.Core.Saves;
 using StS2AP.Patches;
 using StS2AP.Utils;

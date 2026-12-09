@@ -3,7 +3,6 @@ using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Utils;
-using StS2AP.Domain;
 using STS2RitsuLib;
 using STS2RitsuLib.Networking.Sidecar;
 using STS2RitsuLib.RunData;
@@ -71,8 +70,6 @@ public static class ApRunData
             ProgressDeltaSerializer.Deserialize,
             Required: true
         );
-    private static IDisposable? _progressSnapshotSubscription;
-    private static IDisposable? _progressDeltaSubscription;
     private static bool _initialized;
     private static long _localProgressRevision;
     private static ApRunProgressState? _lastPublishedLocalProgress;
@@ -103,11 +100,11 @@ public static class ApRunData
         );
 
         _initialized = true;
-        _progressSnapshotSubscription = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+        RitsuLibSidecarTypedMessageRegistry.Subscribe(
             ProgressSnapshotDescriptor,
             OnProgressSnapshotReceived
         );
-        _progressDeltaSubscription = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+        RitsuLibSidecarTypedMessageRegistry.Subscribe(
             ProgressDeltaDescriptor,
             OnProgressDeltaReceived
         );
@@ -185,18 +182,6 @@ public static class ApRunData
         }
     }
 
-    public static bool TryGetLocalPlayerState(
-        RunState runState,
-        ulong localNetId,
-        out ApPlayerRunState state)
-    {
-        if (_initialized)
-            return _players.TryGet(runState, localNetId, out state);
-
-        state = null!;
-        return false;
-    }
-
     public static ApRunSharedState GetSharedState(RunState runState) => _sharedRun.Get(runState);
 
     public static void ModifyRelicReceipts(RunState runState, Action<ApRelicReceiptState> update) =>
@@ -206,6 +191,15 @@ public static class ApRunData
     {
         if (_initialized)
             return _sharedRun.TryGet(runState, out state);
+        state = null!;
+        return false;
+    }
+
+    /// <summary>The AP state of <paramref name="player"/>, when it belongs to a run AP tracks.</summary>
+    public static bool TryGetPlayerState(Player player, out ApPlayerRunState state)
+    {
+        if (player.RunState is RunState runState)
+            return TryGetPlayerState(runState, player.NetId, out state);
         state = null!;
         return false;
     }
@@ -872,27 +866,13 @@ public static class ApRunData
         && (left.SlotSettings == null) == (right.SlotSettings == null)
         && left.SlotSettings?.AncientRelicLocation == right.SlotSettings?.AncientRelicLocation
         && left.SlotSettings?.AncientRelicPool == right.SlotSettings?.AncientRelicPool
-        && RelicReceiptMapsEqual(
+        && ApProgressDelta.RelicReceiptMapsEqual(
             left.InitialRelicReceiptIndexesByCharacter,
             right.InitialRelicReceiptIndexesByCharacter)
-        && CountMapsEqual(
+        && ApProgressDelta.CountMapsEqual(
             left.InitialProgressiveAncientsByCharacter,
             right.InitialProgressiveAncientsByCharacter)
         && left.ReceiptSourceReady == right.ReceiptSourceReady;
-
-    private static bool RelicReceiptMapsEqual(
-        IReadOnlyDictionary<long, List<int>> left,
-        IReadOnlyDictionary<long, List<int>> right) =>
-        left.Count == right.Count
-        && left.All(pair =>
-            right.TryGetValue(pair.Key, out List<int>? values)
-            && pair.Value.SequenceEqual(values));
-
-    private static bool CountMapsEqual(
-        IReadOnlyDictionary<long, int> left,
-        IReadOnlyDictionary<long, int> right) =>
-        left.Count == right.Count
-        && left.All(pair => right.TryGetValue(pair.Key, out int value) && value == pair.Value);
 
     private static void OnLobbyStagingChanged(RunSavedDataLobbyStagingEvent evt)
     {

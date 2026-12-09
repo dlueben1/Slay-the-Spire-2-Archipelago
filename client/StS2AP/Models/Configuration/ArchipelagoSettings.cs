@@ -297,6 +297,25 @@ namespace StS2AP.Models
         /// </summary>
         public bool HasCompat4Locations() => CompatFlag >= 4;
 
+        /// <summary>
+        /// A copy that shares no mutable state with this one: every collection and character
+        /// config is copied, so a new setting is carried over without being listed here.
+        /// </summary>
+        public ArchipelagoSettings Clone()
+        {
+            var clone = (ArchipelagoSettings)MemberwiseClone();
+            clone._characters = CreateCharacterMap(
+                _characters.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Clone())));
+            clone.SightBonuses = new HashSet<string>(SightBonuses);
+            clone.BonusItems = BonusItems.ToArray();
+            clone.RunModifiers = RunModifiers.ToList();
+            clone.Boons = Boons.ToList();
+            clone.ShopCardWeights = new Dictionary<string, int>(ShopCardWeights);
+            clone.ShopRelicWeights = new Dictionary<string, int>(ShopRelicWeights);
+            clone.ShopPotionWeights = new Dictionary<string, int>(ShopPotionWeights);
+            return clone;
+        }
+
         #endregion
 
         private static IDictionary<string, CharacterConfig> CreateCharacterMap(

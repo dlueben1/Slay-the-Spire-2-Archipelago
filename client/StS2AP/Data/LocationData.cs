@@ -1,7 +1,6 @@
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Entities.Players;
 using StS2AP.Extensions;
-using StS2AP.Utils;
 
 namespace StS2AP.Data
 {

@@ -6,7 +6,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using StS2AP.Extensions;
-using StS2AP.Domain;
 
 namespace StS2AP.Utils
 {
@@ -331,11 +330,11 @@ namespace StS2AP.Utils
             return ProgressiveStarterTier.FromReceivedCount(count);
         }
 
-        private static CardModel? FindDeckCard(Player player, string idEntry) =>
+        internal static CardModel? FindDeckCard(Player player, string idEntry) =>
             player.Deck.Cards.FirstOrDefault(card =>
                 string.Equals(card.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
 
-        private static RelicModel? FindOwnedRelic(Player player, string idEntry) =>
+        internal static RelicModel? FindOwnedRelic(Player player, string idEntry) =>
             player.Relics.FirstOrDefault(relic =>
                 string.Equals(relic.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
 

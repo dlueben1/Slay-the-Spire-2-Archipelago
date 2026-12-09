@@ -20,12 +20,12 @@ namespace StS2AP.Patches
     internal static class Patches_AncientEventSynchronization
     {
         [HarmonyPrefix]
-        public static void BeginAncientEncounter(EventModel __0)
+        public static void BeginAncientEncounter(EventModel canonicalEvent)
         {
             if (RunManager.Instance.DebugOnlyGetState() is not RunState runState)
                 return;
 
-            bool isAncient = __0 is AncientEventModel;
+            bool isAncient = canonicalEvent is AncientEventModel;
             AncientMultiplayer.BeginEncounter(runState, isAncient);
             if (!isAncient
                 || !MultiplayerSupport.ShouldRunReplicatedConstruction(
