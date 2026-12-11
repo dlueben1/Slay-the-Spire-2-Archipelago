@@ -223,6 +223,14 @@ def verify_client_archive(path: Path, expected_version: str | None = None) -> No
         raise ReleaseError(
             f"{path.name} contains a client manifest without id {EXPECTED_MOD_ID!r}"
         )
+    # From 0.115.0 the game loads these DLLs itself, from the mod's root folder, and skips the
+    # whole manifest when an entry is not a plain file name.
+    extra_dlls = manifest.get("extra_dlls", [])
+    if not isinstance(extra_dlls, list):
+        raise ReleaseError(f"{path.name} has an Archipelago.json extra_dlls that is not a list")
+    for extra_dll in extra_dlls:
+        if not isinstance(extra_dll, str) or "/" in extra_dll or "\\" in extra_dll or extra_dll not in names:
+            raise ReleaseError(f"{path.name} lists {extra_dll!r} in extra_dlls, but has no such file at its root")
     archive_version = SemVer.parse(manifest.get("version"), "built client version")
     if expected_version is not None and str(archive_version) != expected_version:
         raise ReleaseError(
