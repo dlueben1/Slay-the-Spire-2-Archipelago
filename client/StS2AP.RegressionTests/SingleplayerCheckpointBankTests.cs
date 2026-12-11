@@ -7,9 +7,9 @@ public sealed class SingleplayerCheckpointBankTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ap-checkpoint-bank-" + Guid.NewGuid().ToString("N"));
     private readonly SingleplayerCheckpointBank.BankKey _key = new(new("seed", 0, 1), "IRONCLAD");
-    private SingleplayerCheckpointBank Store => new(_root);
-    private string BankDirectory => Store.DirectoryFor(_key);
-    private int BankCount => Directory.GetFiles(_root, "metadata.json", SearchOption.AllDirectories).Length;
+    private SingleplayerCheckpointBank Store => new(new DirectoryFileStore(_root));
+    private string BankDirectory => Path.Combine(_root, SingleplayerCheckpointBank.FolderFor(_key));
+    private int BankCount => Directory.GetFiles(_root, "meta.json", SearchOption.AllDirectories).Length;
 
     [Fact]
     public void FreshAttemptUsesSamePositionsAndOnlyOverwritesReachedBoundary()
@@ -18,7 +18,7 @@ public sealed class SingleplayerCheckpointBankTests : IDisposable
             Store.Save(_key, key, "old " + key, 1);
         // A new attempt/restart reconstructs the key; there is no playthrough identity.
         var nextAttempt = new SingleplayerCheckpointBank.BankKey(new("seed", 0, 1), "IRONCLAD");
-        var restarted = new SingleplayerCheckpointBank(_root);
+        var restarted = new SingleplayerCheckpointBank(new DirectoryFileStore(_root));
         Assert.Equal(SingleplayerCheckpointBank.Milestones.Length, restarted.Read(nextAttempt).Checkpoints.Count);
         restarted.Save(nextAttempt, "1-ancient", "new start", 0);
         Assert.Equal("new start", Store.Load(_key, "1-ancient").Payload);
@@ -34,7 +34,7 @@ public sealed class SingleplayerCheckpointBankTests : IDisposable
     {
         Store.Save(_key, "1-boss", "early", 17);
         Store.Save(_key, "3-treasure", "late", 40);
-        string manifest = Path.Combine(BankDirectory, "metadata.json");
+        string manifest = Path.Combine(BankDirectory, "meta.json");
         string before = File.ReadAllText(manifest);
         Assert.Equal("early", Store.Load(_key, "1-boss").Payload);
         Assert.Equal(before, File.ReadAllText(manifest));
@@ -103,7 +103,7 @@ public sealed class SingleplayerCheckpointBankTests : IDisposable
     {
         Store.Save(_key, "1-boss", "boss", 17);
         var snapshot = Store.Read(_key).Checkpoints["1-boss"];
-        string manifest = Path.Combine(BankDirectory, "metadata.json");
+        string manifest = Path.Combine(BankDirectory, "meta.json");
         File.WriteAllText(manifest, "{");
         Assert.Throws<System.Text.Json.JsonException>(() => Store.Save(_key, "1-ancient", "new", 0));
         Assert.Equal("{", File.ReadAllText(manifest));

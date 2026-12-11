@@ -171,8 +171,7 @@ public static class ModSettingsRegistration
                 {
                     ApBugReport.TryStart(out _, host.RequestRefresh);
                     host.RequestRefresh();
-                }, description: ModSettingsText.Literal(
-                    "Packages the newest divergence report and available game logs, then opens the ZIP's folder. You can also type ap report in the console."))
+                }, description: ModSettingsText.Literal(ApBugReport.Description))
             .AddInfoCard("bug_report_status", ModSettingsText.Literal("Export status"),
                 ModSettingsText.Dynamic(() => ApBugReport.Status));
     }

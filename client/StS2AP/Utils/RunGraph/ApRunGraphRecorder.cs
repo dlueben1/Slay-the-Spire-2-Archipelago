@@ -18,7 +18,7 @@ internal static class ApRunGraphRecorder
     private static ApRunGraphStore? _activeStore;
 
     /// <summary>Every slot's logs, for looking runs up by StartTime.</summary>
-    internal static ApRunGraphArchive Archive => new(ApLocalStorage.Root);
+    internal static ApRunGraphArchive Archive => new(ApLocalStorage.Store);
 
     /// <summary>
     /// The game's history for a finished run, read from the profile it was played on, since Past
@@ -32,7 +32,7 @@ internal static class ApRunGraphRecorder
     }
 
     private static ApRunGraphStore SlotStore(string seed, int team, int slot) =>
-        new(ApStorageLayout.RunGraphsDirectory(ApLocalStorage.SlotDirectory(seed, team, slot)));
+        new(ApLocalStorage.Store, ApStorageLayout.RunGraphsFolder(ApStorageLayout.SlotFolder(seed, team, slot)));
 
     /// <summary>The run logs of the connected AP slot, or null while no slot is connected.</summary>
     internal static ApRunGraphStore? CurrentSlotStore()

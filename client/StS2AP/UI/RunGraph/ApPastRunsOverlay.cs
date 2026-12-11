@@ -119,7 +119,7 @@ internal sealed partial class ApPastRunsOverlay : Control
         header.AddChild(exportAll);
         var openFolder = ActionButton("Open folder");
         openFolder.TooltipText = "Open the folder that holds the run logs, exports and saved images.";
-        openFolder.Pressed += () => ApRunGraphFiles.ShowInFileManager(ApLocalStorage.Root);
+        openFolder.Pressed += ApLocalStorage.ShowFolder;
         header.AddChild(openFolder);
         // Escape and the controller's back button close it through ApOverlayLayer.
         _close = ActionButton("Close  (Esc)");
@@ -601,7 +601,8 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private void ExportRun(ApRunGraphLog log)
     {
-        string fileName = $"{log.StartTime}-{log.Character.ToLowerInvariant()}.json";
+        // A modded character ID can be long; storage names are capped at 72 characters.
+        string fileName = $"{log.StartTime}-{ApStorageLayout.Segment(log.Character).ToLowerInvariant()}.json";
         Export(fileName, () => ApRunGraphStore.ExportBundle(log, LoadRunHistoryJson(log)));
     }
 
@@ -620,10 +621,10 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private void Export(string fileName, Func<JsonObject> buildBundle)
     {
-        string path;
+        string name;
         try
         {
-            path = _store.WriteExport(fileName, buildBundle());
+            name = _store.WriteExport(fileName, buildBundle());
         }
         catch (Exception ex)
         {
@@ -631,9 +632,9 @@ internal sealed partial class ApPastRunsOverlay : Control
             NotificationUtility.ShowRawText("Export failed: " + ex.Message);
             return;
         }
-        LogUtility.Info($"Exported run graph data to {path}");
-        NotificationUtility.ShowRawText($"Exported to {path}", timeout: 8);
-        ApRunGraphFiles.ShowInFileManager(path);
+        LogUtility.Info($"Exported run graph data to {name}");
+        NotificationUtility.ShowRawText($"Exported to {ApLocalStorage.Describe(name)}", timeout: 8);
+        ApLocalStorage.ShowFolder();
     }
 
     /// <summary>The game's history for a finished run, as the JSON it saves; null for an unfinished one.</summary>

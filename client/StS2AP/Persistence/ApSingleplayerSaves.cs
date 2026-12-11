@@ -12,7 +12,7 @@ internal static class ApSingleplayerSaves
     // Set before native setup, whose reload counter writes through the native save manager.
     internal static bool IsHandlingSingleplayerRun => _selected != null;
 
-    internal static SingleplayerCheckpointBank Bank => new(ApLocalStorage.Root);
+    internal static SingleplayerCheckpointBank Bank => new(ApLocalStorage.Store);
 
     internal static SingleplayerCheckpointBank.Identity CurrentIdentity()
     {

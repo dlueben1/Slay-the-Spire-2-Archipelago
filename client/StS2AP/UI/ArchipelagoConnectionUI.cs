@@ -525,7 +525,6 @@ namespace StS2AP.UI
 
         private class ConnectionData
         {
-            private static string ConnectionFile => ApStorageLayout.ConnectionFile(ApLocalStorage.Root);
             public string SlotName { get; set; } = "Player1";
             public string Connection { get; set; } = "archipelago.gg:38281";
             public string Password { get; set; } = "";
@@ -534,10 +533,10 @@ namespace StS2AP.UI
             {
                 try
                 {
-                    string path = ConnectionFile;
-                    if (!File.Exists(path))
+                    string? json = ApLocalStorage.Store.ReadText(ApStorageLayout.ConnectionFile);
+                    if (json == null)
                         return new ConnectionData();
-                    var connectionData = JsonConvert.DeserializeObject<ConnectionData>(File.ReadAllText(path));
+                    var connectionData = JsonConvert.DeserializeObject<ConnectionData>(json);
                     return connectionData ?? new ConnectionData();
                 }
                 catch(Exception ex)
@@ -551,7 +550,7 @@ namespace StS2AP.UI
             {
                 try
                 {
-                    ApStorageLayout.WriteAtomically(ConnectionFile, JsonConvert.SerializeObject(this));
+                    ApLocalStorage.Store.WriteText(ApStorageLayout.ConnectionFile, JsonConvert.SerializeObject(this));
                 }
                 catch(Exception ex)
                 {

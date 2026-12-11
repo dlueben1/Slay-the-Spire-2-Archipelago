@@ -217,11 +217,11 @@ internal sealed partial class ApRunRecapOverlay : Control
         try
         {
             string fileName = $"{_data.Log.StartTime}-{kind}.png";
-            string? path = await ApRecapImage.SaveAsync(this, build, width, ApRunGraphRecorder.Archive.ExportsDirectory, fileName);
-            if (path != null)
+            string? name = await ApRecapImage.SaveAsync(this, build, width, ApStorageLayout.Export(fileName));
+            if (name != null)
             {
-                NotificationUtility.ShowRawText($"Saved the {kind} to {path}", timeout: 8);
-                ApRunGraphFiles.ShowInFileManager(path);
+                NotificationUtility.ShowRawText($"Saved the {kind} to {ApLocalStorage.Describe(name)}", timeout: 8);
+                ApLocalStorage.ShowFolder();
             }
             else
             {

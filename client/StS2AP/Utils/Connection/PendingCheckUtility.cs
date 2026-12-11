@@ -290,10 +290,9 @@ namespace StS2AP.Utils
         /// rooms has two independent sets of checked locations.
         /// </summary>
         private static string GetPendingCheckPath(ApSessionIdentity identity) =>
-            Path.Combine(
-                ApStorageLayout.PendingChecksDirectory(ApLocalStorage.SlotDirectory(
-                    identity.RoomSeed, identity.ApTeamId, identity.ApSlotId)),
-                $"{identity.GetFileKey()}.json");
+            ApStorageLayout.PendingChecks(
+                ApStorageLayout.SlotFolder(identity.RoomSeed, identity.ApTeamId, identity.ApSlotId),
+                identity.GetFileKey());
 
         /// <summary>
         /// Reads and validates an outbox. Its embedded identity, not its filename, is the
@@ -301,10 +300,11 @@ namespace StS2AP.Utils
         /// </summary>
         private static PendingCheckOutbox Load(string path, ApSessionIdentity expectedIdentity)
         {
-            if (!File.Exists(path))
+            string? json = ApLocalStorage.Store.ReadText(path);
+            if (json == null)
                 return PendingCheckOutbox.Create(expectedIdentity);
 
-            PendingCheckOutbox outbox = JsonSerializer.Deserialize<PendingCheckOutbox>(File.ReadAllText(path))
+            PendingCheckOutbox outbox = JsonSerializer.Deserialize<PendingCheckOutbox>(json)
                 ?? throw new JsonException("The pending-check outbox was empty.");
             if (outbox.SchemaVersion != PendingCheckOutbox.CurrentSchemaVersion)
             {
@@ -331,8 +331,7 @@ namespace StS2AP.Utils
         {
             if (outbox.LocationIds.Count == 0)
             {
-                if (File.Exists(path))
-                    File.Delete(path);
+                ApLocalStorage.Store.Delete(path);
                 return;
             }
 
@@ -342,7 +341,7 @@ namespace StS2AP.Utils
                 Identity = outbox.Identity,
                 LocationIds = new SortedSet<long>(outbox.LocationIds),
             };
-            ApStorageLayout.WriteAtomically(path, JsonSerializer.Serialize(persisted));
+            ApLocalStorage.Store.WriteText(path, JsonSerializer.Serialize(persisted));
         }
     }
 }
