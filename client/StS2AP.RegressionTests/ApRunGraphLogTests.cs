@@ -7,7 +7,8 @@ namespace StS2AP.RegressionTests;
 public sealed class ApRunGraphLogTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "ap-run-graph-" + Guid.NewGuid().ToString("N"));
-    private ApRunGraphStore Store => new(_root);
+    private ApRunGraphStore Store => new(new DirectoryFileStore(_root), "g");
+    private string PathOf(string name) => Path.Combine(_root, name);
 
     [Fact]
     public void LogRoundTripsThroughTheStore()
@@ -19,7 +20,7 @@ public sealed class ApRunGraphLogTests : IDisposable
 
         Store.Save(log);
 
-        Assert.True(File.Exists(Path.Combine(_root, "1780000000.json")));
+        Assert.True(File.Exists(PathOf(Store.NameFor(1_780_000_000))));
         var loaded = Store.Load(1_780_000_000, out string? error);
         Assert.Null(error);
         Assert.NotNull(loaded);
@@ -28,7 +29,7 @@ public sealed class ApRunGraphLogTests : IDisposable
         Assert.Equal(2, loaded.Events.Count);
         Assert.Equal(ApRunGraphItemType.Progression, loaded.Events[0].Classification);
         Assert.Equal(75, loaded.Events[1].Amount);
-        Assert.Single(Directory.GetFiles(_root));
+        Assert.Single(Directory.GetFiles(PathOf("g")));
     }
 
     [Fact]
@@ -37,8 +38,8 @@ public sealed class ApRunGraphLogTests : IDisposable
         Assert.Null(Store.Load(1, out string? missingError));
         Assert.Null(missingError);
 
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Store.PathFor(2), "{ not json");
+        Directory.CreateDirectory(PathOf("g"));
+        File.WriteAllText(PathOf(Store.NameFor(2)), "{ not json");
         Assert.Null(Store.Load(2, out string? corruptError));
         Assert.NotNull(corruptError);
     }
@@ -50,8 +51,8 @@ public sealed class ApRunGraphLogTests : IDisposable
         Store.Save(new ApRunGraphLog { StartTime = 10 });
         Store.Save(new ApRunGraphLog { StartTime = 30 });
         Store.Save(new ApRunGraphLog { StartTime = 20 });
-        File.WriteAllText(Path.Combine(_root, "notes.json"), "{}");
-        File.WriteAllText(Path.Combine(_root, "40.json.tmp-abc"), "{}");
+        File.WriteAllText(PathOf("g/notes.json"), "{}");
+        File.WriteAllText(PathOf("g/.40.json.tmp"), "{}");
 
         Assert.Equal(new long[] { 30, 20, 10 }, Store.ListStartTimes());
     }
@@ -60,7 +61,7 @@ public sealed class ApRunGraphLogTests : IDisposable
     public void LogFromAnotherRunIsRejected()
     {
         Store.Save(new ApRunGraphLog { StartTime = 3 });
-        File.Copy(Store.PathFor(3), Store.PathFor(4));
+        File.Copy(PathOf(Store.NameFor(3)), PathOf(Store.NameFor(4)));
         Assert.Null(Store.Load(4, out string? error));
         Assert.NotNull(error);
     }
@@ -128,9 +129,9 @@ public sealed class ApRunGraphLogTests : IDisposable
         Store.Save(log);
 
         var bundle = ApRunGraphStore.ExportBundle(log, """{ "win": true, "map_point_history": [[{ "unknown_field": 4 }]] }""");
-        string path = ApRunGraphStore.WriteExport(Path.Combine(_root, "exports"), "7-ironclad.json", bundle);
+        string name = ApRunGraphStore.WriteExport(new DirectoryFileStore(_root), "7-ironclad.json", bundle);
 
-        var read = JsonNode.Parse(File.ReadAllText(path))!;
+        var read = JsonNode.Parse(File.ReadAllText(PathOf(name)))!;
         Assert.Equal(ApRunGraphStore.ExportFormat, read["format"]!.GetValue<string>());
         Assert.Equal("Ironclad", read["ap"]!["slot_name"]!.GetValue<string>());
         Assert.Equal("progression", read["ap"]!["events"]![0]!["classification"]!.GetValue<string>());
@@ -168,14 +169,14 @@ public sealed class ApRunGraphLogTests : IDisposable
 
         Store.Delete(9);
         Assert.False(Store.HasSnapshot(9));
-        Assert.Empty(Directory.GetFiles(_root));
+        Assert.Empty(Directory.GetFiles(PathOf("g")));
     }
 
     [Fact]
     public void CorruptSnapshotLoadsAsNullWithAnError()
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Store.SnapshotPathFor(10), "not gzip");
+        Directory.CreateDirectory(PathOf("g"));
+        File.WriteAllText(PathOf(Store.SnapshotNameFor(10)), "not gzip");
         Assert.Null(Store.LoadSnapshot(10, out string? error));
         Assert.NotNull(error);
     }

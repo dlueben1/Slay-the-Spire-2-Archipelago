@@ -11,8 +11,8 @@ Windows game installation; native Windows builds use Windows paths.
 Remove `BuildMode=CompileOnly` and any staging `ModsOutputDir` override from
 `local.props` to enable normal deployment. For a check without deployment, run
 `dotnet build client/StS2AP/StS2AP.csproj -p:BuildMode=CompileOnly`.
-The APWorld is copied from `dist/spire2.apworld` when present; build it on Linux/WSL
-with `.venv/bin/python scripts/build_apworld_local.py`.
+The mod does not include the APWorld: Workshop mods may ship only C# and GDScript
+code. Build it separately on Linux/WSL with `.venv/bin/python scripts/build_apworld_local.py`.
 
 # Game update check
 

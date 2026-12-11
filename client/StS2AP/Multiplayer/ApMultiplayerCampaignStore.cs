@@ -10,8 +10,8 @@ using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Extensions;
-using StS2AP.Persistence;
 using StS2AP.Utils;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -19,12 +19,14 @@ namespace StS2AP.Multiplayer;
 
 /// <summary>
 /// Keeps floor recovery and AP checkpoint saves in a local campaign bank while leaving MegaCrit's
-/// current_run_mp.save as the one active save consumed by the native load lobby.
+/// current_run_mp.save as the one active save consumed by the native load lobby. The bank lives in
+/// the mod's data store; the active save is read and written through the game's own save store.
 /// </summary>
 public static class ApMultiplayerCampaignStore
 {
     private const int MetadataSchemaVersion = 2;
-    private const string MetadataFileName = "metadata.json";
+    private const string MetadataFileName = "meta.json";
+    private const string ActiveSaveFileName = "current_run_mp.save";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -116,24 +118,20 @@ public static class ApMultiplayerCampaignStore
     internal static IReadOnlyList<CampaignEntry> ListCampaigns(bool verifyPayloads = true)
     {
         var result = new List<CampaignEntry>();
-        foreach (string directory in EnumerateCampaignDirectories())
+        foreach (string folder in EnumerateCampaignFolders())
         {
-            string campaignId = Path.GetFileName(directory);
-            if (!Guid.TryParseExact(campaignId, "N", out _))
-                continue;
-
             try
             {
-                CampaignMetadata metadata = ReadMetadata(directory, campaignId);
+                CampaignMetadata metadata = ReadMetadataAt(folder, campaignId: null);
                 string? error = ValidateStoredCampaign(
                     metadata,
                     requirePayload: verifyPayloads && metadata.Status == CampaignStatus.Active
                 );
-                result.Add(new CampaignEntry(campaignId, metadata, error));
+                result.Add(new CampaignEntry(metadata.CampaignId, metadata, error));
             }
-            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException)
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or ArgumentException)
             {
-                result.Add(new CampaignEntry(campaignId, null, ex.GetBaseException().Message));
+                result.Add(new CampaignEntry(folder[(folder.LastIndexOf('/') + 1)..], null, ex.GetBaseException().Message));
             }
         }
 
@@ -144,10 +142,13 @@ public static class ApMultiplayerCampaignStore
     }
 
     internal static bool IsCurrentApIdentity(CampaignMetadata metadata) =>
-        TryGetCurrentIdentity(out string roomSeed, out int teamId, out int slotId)
-        && string.Equals(metadata.ApRoomSeed, roomSeed, StringComparison.Ordinal)
-        && metadata.ApTeamId == teamId
-        && metadata.ApSlotId == slotId;
+        IsCurrentApIdentity(metadata.ApRoomSeed, metadata.ApTeamId, metadata.ApSlotId);
+
+    private static bool IsCurrentApIdentity(string? roomSeed, int? teamId, int? slotId) =>
+        TryGetCurrentIdentity(out string currentRoomSeed, out int currentTeamId, out int currentSlotId)
+        && string.Equals(roomSeed, currentRoomSeed, StringComparison.Ordinal)
+        && teamId == currentTeamId
+        && slotId == currentSlotId;
 
     internal static bool TryGetActiveCampaignForRoster(
         StartRunLobby lobby,
@@ -179,7 +180,7 @@ public static class ApMultiplayerCampaignStore
         if (saveError != null)
             throw new InvalidDataException(saveError);
         CampaignSnapshot snapshot = GetSnapshot(metadata, kind)!;
-        AtomicCopy(GetSnapshotPath(metadata, snapshot), GetActiveSavePath());
+        WriteActiveSave(ReadSnapshotText(metadata, snapshot));
         _selectedCampaignId = metadata.CampaignId;
         IsStartingNewCampaign = false;
         LogUtility.Info(
@@ -196,12 +197,13 @@ public static class ApMultiplayerCampaignStore
             return saveError;
         CampaignSnapshot snapshot = GetSnapshot(metadata, kind)!;
         return ApCampaignCompatibility.GetError(
-            File.ReadAllText(GetSnapshotPath(metadata, snapshot)),
+            ReadSnapshotText(metadata, snapshot),
             ModEntry.ModId, ApRunData.RunSchemaVersion, metadata.Roster.Select(player => player.NetId));
     }
 
     internal static string? GetActiveCompatibilityError(IEnumerable<ulong> playerIds) =>
-        ApCampaignCompatibility.GetError(File.ReadAllText(GetActiveSavePath()),
+        ApCampaignCompatibility.GetError(
+            ReadActiveSave() ?? throw new FileNotFoundException("The game's multiplayer save is missing."),
             ModEntry.ModId, ApRunData.RunSchemaVersion, playerIds);
 
     internal static void ArchiveCampaign(string campaignId)
@@ -209,23 +211,22 @@ public static class ApMultiplayerCampaignStore
         CampaignMetadata metadata = ReadMetadata(campaignId);
         metadata.Status = CampaignStatus.Archived;
         WriteMetadata(metadata);
-        if (string.Equals(_selectedCampaignId, campaignId, StringComparison.Ordinal))
-        {
-            DeleteCanonicalSaveIfPresent();
-            _selectedCampaignId = null;
-        }
+        DeselectIfSelected(campaignId);
     }
 
     internal static void DeleteCampaign(CampaignMetadata campaign)
     {
-        string directory = GetCampaignDirectory(campaign);
-        if (Directory.Exists(directory))
-            Directory.Delete(directory, recursive: true);
-        if (string.Equals(_selectedCampaignId, campaign.CampaignId, StringComparison.Ordinal))
-        {
-            DeleteCanonicalSaveIfPresent();
-            _selectedCampaignId = null;
-        }
+        Store.DeleteFolder(GetCampaignFolder(campaign));
+        DeselectIfSelected(campaign.CampaignId);
+    }
+
+    /// <summary>A selected campaign that goes away also takes the game's copy of its save with it.</summary>
+    private static void DeselectIfSelected(string campaignId)
+    {
+        if (!string.Equals(_selectedCampaignId, campaignId, StringComparison.Ordinal))
+            return;
+        DeleteCanonicalSaveIfPresent();
+        _selectedCampaignId = null;
     }
 
     /// <summary>
@@ -233,20 +234,20 @@ public static class ApMultiplayerCampaignStore
     /// them, and deletes the game's current multiplayer save when it is one of those slots' AP run,
     /// so the next lobby cannot import it back. Returns whether that save was deleted.
     /// </summary>
-    internal static bool ReleaseSlots(IReadOnlyCollection<string> slotDirectories)
+    internal static bool ReleaseSlots(IReadOnlyCollection<string> slotFolders)
     {
         if (GameUtility.IsInRun || MultiplayerSupport.IsMultiplayerScope)
             throw new InvalidOperationException(
                 "Local AP data cannot be forgotten during a run or multiplayer setup."
             );
 
-        if (_selectedCampaignId is { } selected && slotDirectories.Any(slot =>
-                Directory.Exists(Path.Combine(ApStorageLayout.CampaignsDirectory(slot), selected))))
+        if (_selectedCampaignId is { } selected && slotFolders.Any(slot =>
+                Store.Exists($"{ApStorageLayout.CampaignFolder(slot, selected)}/{MetadataFileName}")))
             _selectedCampaignId = null;
         IsStartingNewCampaign = false;
 
         bool deleteActiveSave = TryReadActiveSaveHostSlot(out string seed, out int team, out int slot)
-            && slotDirectories.Contains(ApLocalStorage.SlotDirectory(seed, team, slot));
+            && slotFolders.Contains(ApStorageLayout.SlotFolder(seed, team, slot));
         if (deleteActiveSave)
             DeleteCanonicalSaveIfPresent();
         return deleteActiveSave;
@@ -260,9 +261,9 @@ public static class ApMultiplayerCampaignStore
         slotId = -1;
         try
         {
-            string activeSavePath = GetActiveSavePath();
-            if (!File.Exists(activeSavePath)
-                || !LocalApSaveDeletion.ContainsArchipelagoRunData(File.ReadAllText(activeSavePath), ModEntry.ModId))
+            string? activeSave = ReadActiveSave();
+            if (activeSave == null
+                || !LocalApSaveDeletion.ContainsArchipelagoRunData(activeSave, ModEntry.ModId))
                 return false;
 
             ReadSaveResult<SerializableRun> read = SaveManager.Instance
@@ -293,8 +294,8 @@ public static class ApMultiplayerCampaignStore
     /// <summary>Imports the pre-feature canonical host save once so it is not stranded.</summary>
     internal static void ImportCanonicalSave()
     {
-        string activeSavePath = GetActiveSavePath();
-        if (!File.Exists(activeSavePath))
+        string? activeSave = ReadActiveSave();
+        if (activeSave == null)
             return;
 
         string? compatibilityError = GetActiveCompatibilityError(Array.Empty<ulong>());
@@ -334,7 +335,7 @@ public static class ApMultiplayerCampaignStore
         int teamId = hostState.ApTeamId.Value;
         int slotId = hostState.ApSlotId.Value;
         string characterId = hostPlayer.getInternalName();
-        List<CampaignRosterEntry> importedRoster = BuildImportedRoster(
+        List<CampaignRosterEntry> importedRoster = BuildRoster(
             importedRun,
             read.SaveData.PlatformType
         );
@@ -367,15 +368,9 @@ public static class ApMultiplayerCampaignStore
             ApRoomSeed = roomSeed,
             ApTeamId = teamId,
             ApSlotId = slotId,
-            ApSlotName = TryGetCurrentIdentity(
-                    out string currentRoomSeed,
-                    out int currentTeamId,
-                    out int currentSlotId)
-                && string.Equals(currentRoomSeed, roomSeed, StringComparison.Ordinal)
-                && currentTeamId == teamId
-                && currentSlotId == slotId
-                    ? ArchipelagoClient.PlayerName ?? $"AP Slot {slotId}"
-                    : $"AP Slot {slotId}",
+            ApSlotName = IsCurrentApIdentity(roomSeed, teamId, slotId)
+                ? ArchipelagoClient.PlayerName ?? $"AP Slot {slotId}"
+                : $"AP Slot {slotId}",
             HostCharacterId = characterId,
             HostCharacterOffset = TryGetAPCharacterNumber(characterId),
             HostNetId = hostPlayer.NetId,
@@ -386,7 +381,7 @@ public static class ApMultiplayerCampaignStore
             CompletedFloorCount = read.SaveData.MapPointHistory?.Sum(act => act.Count) ?? 0,
         };
 
-        metadata.ApCheckpoint = StoreSnapshot(metadata, activeSavePath, now,
+        metadata.ApCheckpoint = StoreSnapshot(metadata, activeSave, now,
             metadata.Act, metadata.CompletedFloorCount);
         WriteMetadata(metadata);
         LogUtility.Info($"Imported existing multiplayer host save as AP campaign {campaignId}");
@@ -520,7 +515,7 @@ public static class ApMultiplayerCampaignStore
             HostCharacterId = characterId,
             HostCharacterOffset = GameUtility.CurrentConfig?.CharOffset ?? TryGetAPCharacterNumber(characterId),
             HostNetId = hostNetId,
-            Roster = BuildRuntimeRoster(runState),
+            Roster = BuildRoster(runState, RunManager.Instance.NetService.Platform),
             CreatedAtUtc = DateTimeOffset.UtcNow,
             LastSavedAtUtc = DateTimeOffset.UtcNow,
             Act = snapshot.CurrentActIndex + 1,
@@ -531,9 +526,9 @@ public static class ApMultiplayerCampaignStore
     private static void SyncSavedSnapshot(CampaignMetadata metadata, bool isApCheckpoint)
     {
         string campaignId = metadata.CampaignId;
-        string directory = GetCampaignDirectory(metadata);
-        CampaignMetadata? previous = File.Exists(Path.Combine(directory, MetadataFileName))
-            ? ReadMetadata(directory, campaignId) : null;
+        string folder = GetCampaignFolder(metadata);
+        CampaignMetadata? previous = Store.Exists($"{folder}/{MetadataFileName}")
+            ? ReadMetadataAt(folder, campaignId) : null;
         if (previous != null)
         {
             if (previous.RunId != metadata.RunId
@@ -549,7 +544,9 @@ public static class ApMultiplayerCampaignStore
         CampaignSnapshot? previousRecovery = previous?.FloorRecovery;
         CampaignSnapshot? previousCheckpoint = previous?.ApCheckpoint;
 
-        CampaignSnapshot snapshot = StoreSnapshot(metadata, GetActiveSavePath(), metadata.LastSavedAtUtc,
+        string activeSave = ReadActiveSave()
+            ?? throw new FileNotFoundException("The game's multiplayer save is missing after saving.");
+        CampaignSnapshot snapshot = StoreSnapshot(metadata, activeSave, metadata.LastSavedAtUtc,
             metadata.Act, metadata.CompletedFloorCount);
         metadata.FloorRecovery = snapshot;
         if (isApCheckpoint)
@@ -581,29 +578,6 @@ public static class ApMultiplayerCampaignStore
         );
     }
 
-    private static List<CampaignRosterEntry> BuildRuntimeRoster(RunState runState)
-    {
-        var roster = new List<CampaignRosterEntry>();
-        foreach (Player player in runState.Players)
-        {
-            ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState playerState);
-            roster.Add(new CampaignRosterEntry
-            {
-                NetId = player.NetId,
-                DisplayName = ResolvePlayerName(
-                    RunManager.Instance.NetService.Platform,
-                    player.NetId
-                ),
-                CharacterId = player.getInternalName(),
-                Participation = playerState?.Participation ?? ApParticipationKind.VanillaGuest,
-                ApRoomSeed = playerState?.ApRoomSeed,
-                ApTeamId = playerState?.ApTeamId,
-                ApSlotId = playerState?.ApSlotId,
-            });
-        }
-        return roster;
-    }
-
     private static bool HasSameRoster(
         IReadOnlyCollection<CampaignRosterEntry> savedRoster,
         IReadOnlyCollection<(ulong NetId, string CharacterId)> candidateRoster)
@@ -631,7 +605,8 @@ public static class ApMultiplayerCampaignStore
             second.Select(player => (player.NetId, player.CharacterId)).ToArray()
         );
 
-    private static List<CampaignRosterEntry> BuildImportedRoster(
+    /// <summary>The run's players, named through <paramref name="platform"/>'s player names.</summary>
+    private static List<CampaignRosterEntry> BuildRoster(
         RunState runState,
         PlatformType platform)
     {
@@ -692,17 +667,24 @@ public static class ApMultiplayerCampaignStore
         return null;
     }
 
-    private static CampaignMetadata ReadMetadata(string campaignId) =>
-        ReadMetadata(GetCampaignDirectory(campaignId), campaignId);
+    private static IApFileStore Store => ApLocalStorage.Store;
 
-    private static CampaignMetadata ReadMetadata(string directory, string campaignId)
+    private static CampaignMetadata ReadMetadata(string campaignId) =>
+        ReadMetadataAt(GetCampaignFolder(campaignId), campaignId);
+
+    /// <param name="campaignId">The campaign expected there, or null to accept the one the folder holds.</param>
+    private static CampaignMetadata ReadMetadataAt(string folder, string? campaignId)
     {
-        ValidateCampaignId(campaignId);
-        string json = File.ReadAllText(Path.Combine(directory, MetadataFileName));
+        if (campaignId != null)
+            ValidateCampaignId(campaignId);
+        string json = Store.ReadText($"{folder}/{MetadataFileName}")
+            ?? throw new FileNotFoundException("Campaign metadata is missing.");
         CampaignMetadata metadata = JsonSerializer.Deserialize<CampaignMetadata>(json, JsonOptions)
             ?? throw new InvalidDataException("Campaign metadata was empty.");
-        if (!string.Equals(metadata.CampaignId, campaignId, StringComparison.Ordinal))
-            throw new InvalidDataException("Campaign directory and metadata IDs do not match.");
+        ValidateCampaignId(metadata.CampaignId);
+        if ((campaignId != null && !string.Equals(metadata.CampaignId, campaignId, StringComparison.Ordinal))
+            || !folder.EndsWith("/" + ApStorageLayout.CampaignFolderName(metadata.CampaignId), StringComparison.Ordinal))
+            throw new InvalidDataException("Campaign folder and metadata IDs do not match.");
         if (metadata.SchemaVersion != MetadataSchemaVersion)
             throw new InvalidDataException($"Unsupported campaign metadata schema {metadata.SchemaVersion}.");
         return metadata;
@@ -711,10 +693,8 @@ public static class ApMultiplayerCampaignStore
     private static void WriteMetadata(CampaignMetadata metadata)
     {
         ValidateCampaignId(metadata.CampaignId);
-        AtomicWriteText(
-            Path.Combine(GetCampaignDirectory(metadata), MetadataFileName),
-            JsonSerializer.Serialize(metadata, JsonOptions)
-        );
+        Store.WriteText($"{GetCampaignFolder(metadata)}/{MetadataFileName}",
+            JsonSerializer.Serialize(metadata, JsonOptions));
     }
 
     private static bool TryGetCurrentIdentity(out string roomSeed, out int teamId, out int slotId)
@@ -725,30 +705,30 @@ public static class ApMultiplayerCampaignStore
         return !string.IsNullOrWhiteSpace(roomSeed) && teamId >= 0 && slotId >= 0;
     }
 
-    /// <summary>Every campaign folder, across the slot folders that hold them.</summary>
-    private static IEnumerable<string> EnumerateCampaignDirectories() =>
-        ApStorageLayout.EnumerateSlotDirectories(ApLocalStorage.Root)
-            .Select(ApStorageLayout.CampaignsDirectory)
-            .Where(Directory.Exists)
-            .SelectMany(Directory.EnumerateDirectories)
+    /// <summary>Every campaign folder that holds metadata, across the slot folders.</summary>
+    private static IEnumerable<string> EnumerateCampaignFolders() =>
+        ApStorageLayout.ListSlotFolders(Store)
+            .SelectMany(slot => Store.List(ApStorageLayout.CampaignsFolder(slot)))
+            .Where(name => name.EndsWith("/" + MetadataFileName, StringComparison.Ordinal))
+            .Select(name => name[..^(MetadataFileName.Length + 1)])
             .ToArray();
 
     /// <summary>An existing campaign's folder, found by ID in whichever slot holds it.</summary>
-    private static string GetCampaignDirectory(string campaignId)
+    private static string GetCampaignFolder(string campaignId)
     {
         ValidateCampaignId(campaignId);
-        return ApStorageLayout.EnumerateSlotDirectories(ApLocalStorage.Root)
-            .Select(slot => Path.Combine(ApStorageLayout.CampaignsDirectory(slot), campaignId))
-            .FirstOrDefault(Directory.Exists)
+        return ApStorageLayout.ListSlotFolders(Store)
+            .Select(slot => ApStorageLayout.CampaignFolder(slot, campaignId))
+            .FirstOrDefault(folder => Store.Exists($"{folder}/{MetadataFileName}"))
             ?? throw new DirectoryNotFoundException($"AP campaign {campaignId} was not found.");
     }
 
     /// <summary>The campaign's folder inside the AP slot its metadata names.</summary>
-    private static string GetCampaignDirectory(CampaignMetadata metadata)
+    private static string GetCampaignFolder(CampaignMetadata metadata)
     {
         ValidateCampaignId(metadata.CampaignId);
-        return Path.Combine(ApStorageLayout.CampaignsDirectory(ApLocalStorage.SlotDirectory(
-            metadata.ApRoomSeed, metadata.ApTeamId, metadata.ApSlotId)), metadata.CampaignId);
+        return ApStorageLayout.CampaignFolder(ApStorageLayout.SlotFolder(
+            metadata.ApRoomSeed, metadata.ApTeamId, metadata.ApSlotId), metadata.CampaignId);
     }
 
     internal static CampaignSnapshot? GetSnapshot(CampaignMetadata metadata, SaveKind kind) =>
@@ -761,7 +741,7 @@ public static class ApMultiplayerCampaignStore
             return "No save has been recorded yet.";
         try
         {
-            return CampaignSaveFiles.Verify(GetCampaignDirectory(metadata),
+            return CampaignSaveFiles.Verify(Store, GetCampaignFolder(metadata),
                 snapshot.FileName, snapshot.Sha256);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -778,7 +758,7 @@ public static class ApMultiplayerCampaignStore
             return null;
         try
         {
-            return File.ReadAllText(GetSnapshotPath(metadata, snapshot));
+            return ReadSnapshotText(metadata, snapshot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -786,13 +766,14 @@ public static class ApMultiplayerCampaignStore
         }
     }
 
-    private static string GetSnapshotPath(CampaignMetadata metadata, CampaignSnapshot snapshot) =>
-        CampaignSaveFiles.GetPath(GetCampaignDirectory(metadata), snapshot.FileName, snapshot.Sha256);
+    private static string ReadSnapshotText(CampaignMetadata metadata, CampaignSnapshot snapshot) =>
+        Encoding.UTF8.GetString(CampaignSaveFiles.ReadVerified(Store, GetCampaignFolder(metadata),
+            snapshot.FileName, snapshot.Sha256));
 
     private static CampaignSnapshot StoreSnapshot(
-        CampaignMetadata metadata, string source, DateTimeOffset savedAt, int act, int floors)
+        CampaignMetadata metadata, string saveJson, DateTimeOffset savedAt, int act, int floors)
     {
-        var stored = CampaignSaveFiles.Store(GetCampaignDirectory(metadata), source);
+        var stored = CampaignSaveFiles.StoreBytes(Store, GetCampaignFolder(metadata), Encoding.UTF8.GetBytes(saveJson));
         return new CampaignSnapshot
         {
             FileName = stored.FileName,
@@ -810,7 +791,7 @@ public static class ApMultiplayerCampaignStore
             return;
         try
         {
-            File.Delete(GetSnapshotPath(metadata, old));
+            Store.Delete(CampaignSaveFiles.GetName(GetCampaignFolder(metadata), old.FileName, old.Sha256));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -824,62 +805,26 @@ public static class ApMultiplayerCampaignStore
             throw new ArgumentException("Campaign ID must be a 32-digit GUID.", nameof(campaignId));
     }
 
-    private static string GetActiveSavePath()
+    /// <summary>The game's current multiplayer save, as its save store names it.</summary>
+    private static string ActiveSaveName =>
+        GameApiCompat.GetRunSavePath(SaveManager.Instance.CurrentProfileId, ActiveSaveFileName);
+
+    private static ISaveStore GameSaveStore => SaveManager.Instance._saveStore
+        ?? throw new InvalidOperationException("The game's save store is unavailable.");
+
+    /// <summary>The game's current multiplayer save, or null when there is none.</summary>
+    private static string? ReadActiveSave()
     {
-        string storePath = GameApiCompat.GetRunSavePath(
-            SaveManager.Instance.CurrentProfileId,
-            "current_run_mp.save"
-        );
-        ISaveStore? saveStore = SaveManager.Instance._saveStore;
-        string? fullPath = saveStore?.GetFullPath(storePath);
-        string path = fullPath ?? storePath;
-        return path.Contains("://", StringComparison.Ordinal)
-            ? ProjectSettings.GlobalizePath(path)
-            : Path.GetFullPath(path);
+        string name = ActiveSaveName;
+        return GameSaveStore.FileExists(name) ? GameSaveStore.ReadFile(name) : null;
     }
+
+    private static void WriteActiveSave(string saveJson) => GameSaveStore.WriteFile(ActiveSaveName, saveJson);
 
     private static PlatformType GetVanillaPlatform() =>
         SteamInitializer.Initialized && !CommandLineHelper.HasArg("fastmp")
             ? (PlatformType)1
             : (PlatformType)0;
-
-    private static void AtomicCopy(string source, string destination)
-    {
-        string? directory = Path.GetDirectoryName(destination);
-        if (string.IsNullOrWhiteSpace(directory))
-            throw new InvalidOperationException("Campaign destination directory is unavailable.");
-        Directory.CreateDirectory(directory);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.Copy(source, temporary, overwrite: true);
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
-    }
-
-    private static void AtomicWriteText(string destination, string contents)
-    {
-        string? directory = Path.GetDirectoryName(destination);
-        if (string.IsNullOrWhiteSpace(directory))
-            throw new InvalidOperationException("Campaign metadata directory is unavailable.");
-        Directory.CreateDirectory(directory);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllText(temporary, contents);
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
-    }
 
     private static void DeleteCanonicalSaveIfPresent()
     {
@@ -889,9 +834,8 @@ public static class ApMultiplayerCampaignStore
             return;
         }
 
-        string activeSavePath = GetActiveSavePath();
-        if (File.Exists(activeSavePath))
-            File.Delete(activeSavePath);
+        if (GameSaveStore.FileExists(ActiveSaveName))
+            GameSaveStore.DeleteFile(ActiveSaveName);
     }
 
 }

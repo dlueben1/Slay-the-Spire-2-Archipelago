@@ -12,6 +12,19 @@ namespace StS2AP.Models
         Filler,
         Trap,
     }
+
+    public static class ApItemClassificationExtensions
+    {
+        /// <summary>Short label ("Prog.", "Useful", "Filler", "Trap") shown with an AP item.</summary>
+        public static string ShortLabel(this ApItemClassification classification) => classification switch
+        {
+            ApItemClassification.Progression => "Prog.",
+            ApItemClassification.Useful => "Useful",
+            ApItemClassification.Trap => "Trap",
+            _ => "Filler",
+        };
+    }
+
     public abstract class ApItemCardModelBase : CardModel
     {
         #region AP Item Data

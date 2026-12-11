@@ -15,44 +15,12 @@ namespace StS2AP.Utils
     public static class NotificationUtility
     {
         /// <summary>
-        /// The queue of messages to display.
+        /// How long a message answering a click stays relevant while waiting for a free spot.
         /// </summary>
-        private static readonly ConcurrentQueue<ArchipelagoNotification> _priorityQueue = new();
-        private static readonly ConcurrentQueue<ArchipelagoNotification> _queue = new();
-        private static readonly ConcurrentQueue<ArchipelagoNotification> _devQueue = new();
+        internal const double ActionResponseStaleAfter = 5.0;
 
-        /// <summary>
-        /// Represents a single notification.
-        /// </summary>
-        public class ArchipelagoNotification
-        {
-            public string Message { get; set; }
-            public NotificationType Type { get; set; }
-            public double DisplayDuration { get; set; } = 3.0;
-            public NotificationPriority Priority { get; set; } = NotificationPriority.Normal;
-
-            public ArchipelagoNotification(
-                string message,
-                NotificationType type = NotificationType.Info
-            )
-            {
-                Message = message;
-                Type = type;
-            }
-        }
-
-        /// <summary>
-        /// Types of notifications.
-        /// Not directly used now, but maybe useful for future styling or categorization of messages.
-        /// </summary>
-        public enum NotificationType
-        {
-            Info,
-            ItemReceived,
-            LocationCheck,
-            Error,
-            Warning,
-        }
+        private static readonly NotificationBoard _board = new();
+        private static readonly ConcurrentQueue<string> _devQueue = new();
 
         public enum NotificationPriority
         {
@@ -70,62 +38,42 @@ namespace StS2AP.Utils
         /// </summary>
         private static void EnqueueNotification(
             string message,
-            NotificationType type = NotificationType.Info,
             bool devConsoleOnly = false,
             double timeout = 3.0,
             NotificationPriority priority = NotificationPriority.Normal,
-            bool includeInDevConsole = true
+            bool includeInDevConsole = true,
+            bool canSpeedUp = false,
+            double? staleAfter = null
         )
         {
-            var notification = new ArchipelagoNotification(message, type);
-            notification.DisplayDuration = timeout;
-            notification.Priority = priority;
             if (!devConsoleOnly)
             {
-                if (priority == NotificationPriority.High)
-                {
-                    _priorityQueue.Enqueue(notification);
-                }
-                else
-                {
-                    _queue.Enqueue(notification);
-                }
+                _board.Post(new ToastRequest(
+                    message,
+                    timeout,
+                    Urgent: priority == NotificationPriority.High,
+                    CanSpeedUp: canSpeedUp,
+                    StaleAfter: staleAfter
+                ));
             }
             if (includeInDevConsole)
             {
-                _devQueue.Enqueue(notification);
+                _devQueue.Enqueue(message);
             }
-            LogUtility.Debug($"Notification queued ({type}): {message}");
+            LogUtility.Debug($"Notification queued: {message}");
         }
 
         /// <summary>
-        /// Dequeues the next notification, or returns null if none are available.
+        /// Moves the notification board forward and returns what should be on screen.
         /// </summary>
-        public static ArchipelagoNotification? DequeueNotification()
-        {
-            if (_priorityQueue.TryDequeue(out var priorityResult))
-            {
-                return priorityResult;
-            }
-            if (_queue.TryDequeue(out var result))
-            {
-                //LogUtility.Info($"Notification dequeued: {result.Message}");
-                return result;
-            }
-            return null;
-        }
+        internal static IReadOnlyList<VisibleToast> AdvanceToasts() => _board.Advance();
 
         /// <summary>
-        /// Dequeues the next notification for the dev console, or returns null if none are available.
+        /// Dequeues the next message for the dev console, or returns null if none are available.
         /// </summary>
-        public static ArchipelagoNotification? DequeueDevNotification()
+        public static string? DequeueDevNotification()
         {
-            if (_devQueue.TryDequeue(out var result))
-            {
-                //LogUtility.Info($"Notification dequeued: {result.Message}");
-                return result;
-            }
-            return null;
+            return _devQueue.TryDequeue(out var result) ? result : null;
         }
 
         /// <summary>
@@ -133,8 +81,7 @@ namespace StS2AP.Utils
         /// </summary>
         public static void ClearQueue()
         {
-            _priorityQueue.Clear();
-            _queue.Clear();
+            _board.ClearWaiting();
             _devQueue.Clear();
             LogUtility.Info("Notification queue cleared");
         }
@@ -160,6 +107,7 @@ namespace StS2AP.Utils
                 case APItem.BossGold:
                 case APItem.CombatGold:
                 case APItem.EliteGold:
+                case APItem.ChestGold:
                     return @"[img]res://images/packed/sprite_fonts/gold_icon.png[/img]";
                 case APItem.CardReward:
                 case APItem.RareCardReward:
@@ -203,27 +151,31 @@ namespace StS2AP.Utils
             {
                 return;
             }
-            if (msg.GetType() == typeof(HintItemSendLogMessage))
+            if (msg is HintItemSendLogMessage { IsFound: true })
             {
-                if (((HintItemSendLogMessage)msg).IsFound)
-                {
-                    return;
-                }
+                return;
             }
             var result = ToColoredString(msg);
-            NotificationType type = NotificationType.Info;
-            if (msg.GetType() != typeof(HintItemSendLogMessage))
-            {
-                if (msg.IsReceiverTheActivePlayer)
-                {
-                    type = NotificationType.ItemReceived;
-                }
-                else if (msg.IsSenderTheActivePlayer)
-                {
-                    type = NotificationType.LocationCheck;
-                }
-            }
-            EnqueueNotification(result, type);
+            EnqueueNotification(
+                result,
+                devConsoleOnly: AnnouncedWhenReceiptIsQueued(msg),
+                canSpeedUp: true
+            );
+        }
+
+        /// <summary>
+        /// A buff or trap from another player gets its own notice from the combat effect queue,
+        /// which says what happens next, so a bubble for the send itself would only repeat it.
+        /// In multiplayer some buffs become gold instead and never reach that queue.
+        /// </summary>
+        private static bool AnnouncedWhenReceiptIsQueued(ItemSendLogMessage msg)
+        {
+            if (msg is HintItemSendLogMessage || !msg.IsReceiverTheActivePlayer || msg.IsSenderTheActivePlayer)
+                return false;
+
+            long itemId = msg.Item.ItemId;
+            return (IsUniversalTrap(itemId) || IsUniversalCombatBuff(itemId))
+                && !(MultiplayerSupport.IsMultiplayerScope && IsMultiplayerBuffGoldFallback(itemId));
         }
 
         public static void HandleOtherAPMessages(
@@ -233,7 +185,7 @@ namespace StS2AP.Utils
         )
         {
             var result = ToColoredString(message, null);
-            EnqueueNotification(result, NotificationType.Info, devConsoleOnly, timeout);
+            EnqueueNotification(result, devConsoleOnly, timeout);
         }
 
         private static String ToColoredString(ItemSendLogMessage msg)
@@ -324,15 +276,16 @@ namespace StS2AP.Utils
             string msg,
             double timeout = 3.0,
             NotificationPriority priority = NotificationPriority.Normal,
-            bool includeInDevConsole = true
+            bool includeInDevConsole = true,
+            double? staleAfter = null
         )
         {
             EnqueueNotification(
                 msg,
-                NotificationType.Info,
                 timeout: timeout,
                 priority: priority,
-                includeInDevConsole: includeInDevConsole
+                includeInDevConsole: includeInDevConsole,
+                staleAfter: staleAfter
             );
         }
 
@@ -353,7 +306,7 @@ namespace StS2AP.Utils
 
             // Wrap the entire message in red color and sine animation BBcode tags
             string message = $"[sine][color=red]{cause}[/color][/sine]";
-            EnqueueNotification(message, NotificationType.Info);
+            EnqueueNotification(message);
         }
 
         /// <summary>
@@ -365,17 +318,13 @@ namespace StS2AP.Utils
                 return;
             EnqueueNotification(
                 $"[color=magenta]{info.Player}[/color] sent [color=red]{info.ItemDisplayName}[/color]. Trap queued!",
-                NotificationType.ItemReceived);
+                canSpeedUp: true);
         }
 
         public static void ShowBuffReceived(ItemInfo? info)
         {
-            // Ignore if null
-            if (info == null)
-                return;
-
-            // Ignore if self (we don't want two messages for receiving a single check)
-            if (info.Player.Name == ArchipelagoClient.PlayerName)
+            // Ignore our own sends: receiving the check already shows a message.
+            if (info == null || info.Player.Name == ArchipelagoClient.PlayerName)
                 return;
 
             // Buffs wait in receipt order and only one applies per combat, so a new buff can
@@ -383,7 +332,7 @@ namespace StS2AP.Utils
             string message =
                 $"[color=magenta]{info.Player}[/color] provides you [sine][color=yellow]{info.ItemDisplayName}[/color][/sine]! "
                     + "Buffs are queued and apply one per combat.";
-            EnqueueNotification(message, NotificationType.ItemReceived);
+            EnqueueNotification(message, canSpeedUp: true);
         }
 
         #endregion

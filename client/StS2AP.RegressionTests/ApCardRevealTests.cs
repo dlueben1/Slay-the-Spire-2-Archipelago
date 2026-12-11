@@ -1,6 +1,7 @@
 using System.Text.Json;
-using StS2AP.DomainAdapters;
+using StS2AP.Domain;
 using StS2AP.Persistence;
+using StS2AP.Utils;
 using Xunit;
 
 namespace StS2AP.RegressionTests;
@@ -35,11 +36,11 @@ public sealed class ApCardRevealTests
         }
         foreach (var spec in RoundTrip(menu).Rewards)
         {
-            var reward = MirroredRewardAdapter.Decode(spec, 3);
-            Assert.True(reward.Match(card => card.IsDeferred, _ => false, _ => false, _ => false, _ => false, _ => false));
+            var reward = MirroredReward.Decode(spec, 3);
+            Assert.True(reward.Shape is CardRewardData { IsDeferred: true });
         }
         Assert.Throws<InvalidOperationException>(() =>
-            MirroredRewardAdapter.DecodeSavedCardAssignment(42, new ApCardAssignmentState(), 123));
+            MirroredReward.DecodeSavedCardAssignment(42, new ApCardAssignmentState(), 123));
     }
 
     [Fact]
@@ -76,7 +77,7 @@ public sealed class ApCardRevealTests
         Assert.Single(delta.CardAssignmentUpserts);
         Assert.Empty(delta.UsedItemsAdded);
         ApRunProgressState restored = RoundTrip(delta.ApplyToCopy(oldProgress));
-        var decoded = MirroredRewardAdapter.DecodeSavedCardAssignment(42, restored.CardAssignments[42], 123).Card;
+        var decoded = MirroredReward.DecodeSavedCardAssignment(42, restored.CardAssignments[42], 123).Card;
         Assert.Equal(owner.SerializedModels, decoded.Models);
         Assert.True(decoded.Configuration.HasBeenRevealed);
         Assert.Equal("ap_rng_replicated_card_v1", decoded.Configuration.Policy.StrategyId);

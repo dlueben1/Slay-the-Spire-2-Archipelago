@@ -27,14 +27,14 @@ class LogicModeTests(unittest.TestCase):
                 mw = setup_multiworld(SlayTheSpire2World, seed=42,
                                       options={'characters': ['Ironclad'], **options})
                 world = mw.worlds[1]
-                # New logic counts Elite and Boss Gold toward shop power whenever Gold Sanity is on,
-                # and Combat Gold toward each act's shop gold with Shop Sanity too. Old logic always
-                # counts Elite and Boss Gold.
+                # New logic counts Elite, Chest and Boss Gold toward shop power whenever Gold Sanity
+                # is on. Combat Gold is never counted. Old logic always counts Elite and Boss Gold.
                 new_logic = world.effective_logic == 'new'
                 counted = {
                     'Elite Gold': not new_logic or bool(world.options.gold_sanity),
                     'Boss Gold': not new_logic or bool(world.options.gold_sanity),
-                    'Combat Gold': new_logic and bool(world.options.gold_sanity and world.options.shop_sanity),
+                    'Chest Gold': new_logic and bool(world.options.gold_sanity),
+                    'Combat Gold': False,
                 }
                 for suffix, expected in counted.items():
                     # Includes names used for modded characters and explicit item creation.

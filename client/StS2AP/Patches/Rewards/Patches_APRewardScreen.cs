@@ -1,11 +1,10 @@
 using Godot;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.addons.mega_text;
-using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Nodes.Rewards;
 using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.Map;
-using MegaCrit.Sts2.Core.Rewards;
 using System.Runtime.CompilerServices;
 using StS2AP.UI;
 using StS2AP.Utils;
@@ -69,9 +68,9 @@ namespace StS2AP.Patches
     public static class SpaceNativeApRewardRows
     {
         [HarmonyPostfix]
-        public static void Postfix(NRewardsScreen __instance, RewardsSet ____rewardsSet)
+        public static void Postfix(NRewardsScreen __instance)
         {
-            if (!ArchipelagoRewardUI.IsApRewardSet(____rewardsSet))
+            if (!ArchipelagoRewardUI.IsApRewardSet(__instance._rewardsSet))
                 return;
             if (__instance.GetNodeOrNull<BoxContainer>("%RewardsContainer") is { } container)
                 container.AddThemeConstantOverride("separation", 10);
@@ -98,13 +97,13 @@ namespace StS2AP.Patches
     public static class KeepEmptyApRewardScreenOpen
     {
         [HarmonyPrefix]
-        public static bool Prefix(RewardsSet ____rewardsSet) =>
-            !ArchipelagoRewardUI.ShouldKeepEmptyScreenOpen(____rewardsSet);
+        public static bool Prefix(NRewardsScreen __instance) =>
+            !ArchipelagoRewardUI.ShouldKeepEmptyScreenOpen(__instance._rewardsSet);
 
         [HarmonyPostfix]
-        public static void Postfix(NRewardsScreen __instance, RewardsSet ____rewardsSet)
+        public static void Postfix(NRewardsScreen __instance)
         {
-            if (ArchipelagoRewardUI.IsApRewardSet(____rewardsSet))
+            if (ArchipelagoRewardUI.IsApRewardSet(__instance._rewardsSet))
                 ApLinkedRewardControllerFocus.RebuildFocusGraph(__instance);
         }
     }
@@ -126,41 +125,23 @@ namespace StS2AP.Patches
     /// <summary>
     /// MegaCrit puts an NLinkedRewardSet container in the reward screen's focus list even though
     /// its selectable controls are nested NRewardButtons. Return a real child button whenever the
-    /// native default would otherwise point at that non-focusable container.
+    /// native default would otherwise point at that non-focusable container. Also restores the
+    /// last Ancient choice when controller focus returns from the top bar.
     /// </summary>
-    [HarmonyPatch(
-        typeof(NRewardsScreen),
-        nameof(NRewardsScreen.DefaultFocusedControl),
-        MethodType.Getter
-    )]
-    public static class FocusApLinkedRewardChildByDefault
+    [HarmonyPatch]
+    public static class FocusApLinkedRewardChild
     {
-        [HarmonyPostfix]
-        public static void Postfix(
-            NRewardsScreen __instance,
-            RewardsSet ____rewardsSet,
-            ref Control __result)
-        {
-            if (ArchipelagoRewardUI.IsApRewardSet(____rewardsSet))
-                __result = ApLinkedRewardControllerFocus.ResolvePreferredFocus(__instance, __result);
-        }
-    }
+        [HarmonyTargetMethods]
+        static IEnumerable<MethodBase> TargetMethods() =>
+        [
+            AccessTools.DeclaredPropertyGetter(typeof(NRewardsScreen), nameof(NRewardsScreen.DefaultFocusedControl)),
+            AccessTools.DeclaredPropertyGetter(typeof(NRewardsScreen), nameof(NRewardsScreen.FocusedControlFromTopBar)),
+        ];
 
-    /// <summary>Restores the last Ancient choice when controller focus returns from the top bar.</summary>
-    [HarmonyPatch(
-        typeof(NRewardsScreen),
-        nameof(NRewardsScreen.FocusedControlFromTopBar),
-        MethodType.Getter
-    )]
-    public static class FocusApLinkedRewardChildFromTopBar
-    {
         [HarmonyPostfix]
-        public static void Postfix(
-            NRewardsScreen __instance,
-            RewardsSet ____rewardsSet,
-            ref Control __result)
+        public static void Postfix(NRewardsScreen __instance, ref Control __result)
         {
-            if (ArchipelagoRewardUI.IsApRewardSet(____rewardsSet))
+            if (ArchipelagoRewardUI.IsApRewardSet(__instance._rewardsSet))
                 __result = ApLinkedRewardControllerFocus.ResolvePreferredFocus(__instance, __result);
         }
     }
@@ -174,23 +155,17 @@ namespace StS2AP.Patches
     public static class ScrollToFocusedApLinkedRewardChild
     {
         [HarmonyPostfix]
-        public static void Postfix(
-            NRewardsScreen __instance,
-            Control focusedControl,
-            RewardsSet ____rewardsSet,
-            Control ____rewardContainerMask,
-            Control ____rewardsContainer,
-            ref Vector2 ____targetDragPos)
+        public static void Postfix(NRewardsScreen __instance, Control focusedControl)
         {
-            if (!ArchipelagoRewardUI.IsApRewardSet(____rewardsSet))
+            if (!ArchipelagoRewardUI.IsApRewardSet(__instance._rewardsSet))
                 return;
 
             ApLinkedRewardControllerFocus.ProcessFocus(
                 __instance,
                 focusedControl,
-                ____rewardContainerMask,
-                ____rewardsContainer,
-                ref ____targetDragPos
+                __instance._rewardContainerMask,
+                __instance._rewardsContainer,
+                ref __instance._targetDragPos
             );
         }
     }
@@ -328,7 +303,7 @@ namespace StS2AP.Patches
         private static bool IsNestedApRewardButton(Control control) =>
             control is NRewardButton button
             && button.Reward is ApMirroredRewardDispatcher.IApNativeReward
-            && FindLinkedParent(button) is { } linkedSet
+            && FindAncestor<NLinkedRewardSet>(button) is { } linkedSet
             && GetApLinkedChildren(linkedSet).Contains(button);
 
         private static List<NRewardButton> GetApLinkedChildren(NLinkedRewardSet linkedSet)
@@ -346,14 +321,12 @@ namespace StS2AP.Patches
                 .ToList();
         }
 
-        private static NLinkedRewardSet? FindLinkedParent(Node node)
+        private static T? FindAncestor<T>(Node node) where T : Node
         {
-            Node? current = node.GetParent();
-            while (current != null)
+            for (Node? current = node.GetParent(); current != null; current = current.GetParent())
             {
-                if (current is NLinkedRewardSet linkedSet)
-                    return linkedSet;
-                current = current.GetParent();
+                if (current is T match)
+                    return match;
             }
 
             return null;
@@ -363,7 +336,7 @@ namespace StS2AP.Patches
         {
             if (!GodotObject.IsInstanceValid(linkedSet)
                 || linkedSet.IsQueuedForDeletion()
-                || FindRewardsScreen(linkedSet) is not { } screen
+                || FindAncestor<NRewardsScreen>(linkedSet) is not { } screen
                 || screen.IsQueuedForDeletion()
                 || !screen.IsInsideTree())
             {
@@ -387,19 +360,6 @@ namespace StS2AP.Patches
             }).CallDeferred();
         }
 
-        private static NRewardsScreen? FindRewardsScreen(Node node)
-        {
-            Node? current = node.GetParent();
-            while (current != null)
-            {
-                if (current is NRewardsScreen screen)
-                    return screen;
-                current = current.GetParent();
-            }
-
-            return null;
-        }
-
         private static bool IsUsable(Control control) =>
             GodotObject.IsInstanceValid(control)
             && control.IsInsideTree()
@@ -415,9 +375,9 @@ namespace StS2AP.Patches
     public static class CloseUnsynchronizedApRewardScreen
     {
         [HarmonyPrefix]
-        public static bool Prefix(NRewardsScreen __instance, RewardsSet ____rewardsSet)
+        public static bool Prefix(NRewardsScreen __instance)
         {
-            if (!ArchipelagoRewardUI.ShouldHandleProceedWithoutNativeSkip(____rewardsSet))
+            if (!ArchipelagoRewardUI.ShouldHandleProceedWithoutNativeSkip(__instance._rewardsSet))
                 return true;
             ArchipelagoRewardUI.CloseWithoutNativeSkip(__instance);
             return false;
@@ -429,8 +389,8 @@ namespace StS2AP.Patches
     public static class FinishNativeApRewardScreen
     {
         [HarmonyPostfix]
-        public static void Postfix(NRewardsScreen __instance, RewardsSet ____rewardsSet) =>
-            ArchipelagoRewardUI.NotifyNativeScreenClosed(__instance, ____rewardsSet);
+        public static void Postfix(NRewardsScreen __instance) =>
+            ArchipelagoRewardUI.NotifyNativeScreenClosed(__instance, __instance._rewardsSet);
     }
 
     /// <summary>

@@ -10,14 +10,14 @@ using StS2AP.Utils.Combat;
 namespace StS2AP.Utils;
 
 /// <summary>
-/// The Relic Sight bonus: relic rewards offer <see cref="RelicSight.ChoiceCount"/> relics and the
-/// player keeps one. Each extra relic is taken from the player's relic pool like a normal reward,
-/// and every relic left behind goes back to the end of the pool for its rarity, so a run spends
-/// one relic per reward just as without the bonus and does not run out sooner. Singleplayer only.
-/// Covers relics paired with an AP Relic: Elite and Black Star rewards, treasure chests and the AP
-/// menu.
+/// Relic rewards that offer several relics, of which the player keeps one: the Relic Sight bonus
+/// and the RelicChoice Boon each add one relic, so both together offer three. Each extra relic is
+/// taken from the player's relic pool like a normal reward, and every relic left behind goes back
+/// to the end of the pool for its rarity, so a run spends one relic per reward just as without a
+/// choice and does not run out sooner. Singleplayer only. Covers relics paired with an AP Relic:
+/// Elite relic rewards, treasure chests and the AP menu.
 /// </summary>
-internal static class RelicSightChoices
+internal static class RelicRewardChoices
 {
     private static readonly HashSet<RelicRarity> PoolRarities =
     [
@@ -27,17 +27,26 @@ internal static class RelicSightChoices
         RelicRarity.Shop,
     ];
 
-    /// <summary>How many relics a new AP relic assignment should hold.</summary>
-    internal static int AssignmentChoiceCount => RelicSight.HasChoiceBonus ? RelicSight.ChoiceCount : 1;
+    /// <summary>How many relics a relic reward offers. One means no choice.</summary>
+    internal static int ChoiceCount(Player player)
+    {
+        int count = 1;
+        if (RelicSight.HasChoiceBonus)
+            count++;
+        if (!MultiplayerSupport.IsMultiplayerScope && ApRelicChoice.AppliesTo(player.RunState))
+            count++;
+        return count;
+    }
 
     /// <summary>
-    /// Turns a native relic reward (an Elite or Black Star relic paired with an AP Relic) into a
-    /// choice between its relic and extras of the same rarity. Leaves the reward alone when the
-    /// bonus is off or the pool has nothing else to offer.
+    /// Turns a native relic reward (an Elite's relic paired with an AP Relic) into a choice
+    /// between its relic and extras of the same rarity. Leaves the reward alone when there
+    /// is no choice to offer or the pool has nothing else to offer.
     /// </summary>
     internal static void OfferNativeChoice(List<Reward> rewards, RelicReward native, Player player)
     {
-        if (!RelicSight.HasChoiceBonus)
+        int choiceCount = ChoiceCount(player);
+        if (choiceCount < 2)
             return;
         int index = rewards.IndexOf(native);
         if (index < 0)
@@ -50,7 +59,7 @@ internal static class RelicSightChoices
 
         var relics = new List<RelicModel> { baseRelic };
         RelicRarity rarity = PoolRarities.Contains(baseRelic.Rarity) ? baseRelic.Rarity : RelicRarity.Common;
-        while (relics.Count < RelicSight.ChoiceCount)
+        while (relics.Count < choiceCount)
         {
             RelicModel extra = RelicFactory.PullNextRelicFromFront(
                 player,
@@ -66,7 +75,7 @@ internal static class RelicSightChoices
 
         List<Reward> children = relics.Select(relic => (Reward)new ChoiceRelicReward(relic, player)).ToList();
         rewards[index] = ApLinkedRewardSets.CreateChooseOne(children, player);
-        LogUtility.Info($"Relic Sight offers a choice of {string.Join(", ", relics.Select(relic => relic.Id))}");
+        LogUtility.Info($"Relic reward offers a choice of {string.Join(", ", relics.Select(relic => relic.Id))}");
     }
 
     /// <summary>The chest whose extra relics are waiting for the player's pick.</summary>
@@ -83,7 +92,8 @@ internal static class RelicSightChoices
     internal static void OfferChestChoice(TreasureRoomRelicSynchronizer picker, Player player)
     {
         s_pendingChest = null;
-        if (!RelicSight.HasChoiceBonus || picker._currentRelics is not { Count: 1 } relics)
+        int choiceCount = ChoiceCount(player);
+        if (choiceCount < 2 || picker._currentRelics is not { Count: 1 } relics)
             return;
 #if STS2_AT_LEAST_0_113_0
         // Blitz chests already hand out a second relic over a second round.
@@ -93,7 +103,7 @@ internal static class RelicSightChoices
 
         RelicModel baseRelic = relics[0];
         RelicRarity rarity = PoolRarities.Contains(baseRelic.Rarity) ? baseRelic.Rarity : RelicRarity.Common;
-        while (relics.Count < RelicSight.ChoiceCount)
+        while (relics.Count < choiceCount)
         {
             // Chests draw from the run's shared pool, so the extras do too.
             RelicModel? extra = picker._sharedGrabBag.PullFromFront(
@@ -108,7 +118,7 @@ internal static class RelicSightChoices
             return;
 
         s_pendingChest = new PendingChest(picker, player, relics.ToList());
-        LogUtility.Info($"Relic Sight offers a chest choice of {string.Join(", ", relics.Select(relic => relic.Id))}");
+        LogUtility.Info($"Chest offers a choice of {string.Join(", ", relics.Select(relic => relic.Id))}");
     }
 
     /// <summary>Returns the chest relics the player passed over once they pick one.</summary>
@@ -139,7 +149,7 @@ internal static class RelicSightChoices
 
     /// <summary>
     /// The relics an AP Relic's saved assignment holds besides <paramref name="first"/>. The AP
-    /// menu entry carries only the first; the bonus's other choices stay in the assignment.
+    /// menu entry carries only the first; the other choices stay in the assignment.
     /// </summary>
     internal static IReadOnlyList<RelicModel> OtherAssignedChoices(int itemIndex, RelicModel first)
     {
@@ -176,7 +186,7 @@ internal static class RelicSightChoices
         }
         AddToBack(player.RelicGrabBag, canonical);
         AddToBack(player.RunState.SharedRelicGrabBag, canonical);
-        LogUtility.Info($"Relic Sight returned {canonical.Id} to the relic pool");
+        LogUtility.Info($"Relic choice returned {canonical.Id} to the relic pool");
     }
 
     private static void AddToBack(RelicGrabBag bag, RelicModel canonical)
@@ -193,7 +203,7 @@ internal static class RelicSightChoices
     }
 
     /// <summary>
-    /// A native relic reward inside a Relic Sight choice. When it is not taken, because the player
+    /// A native relic reward inside a relic choice. When it is not taken, because the player
     /// took another relic or skipped the whole choice, its relic goes back to the pool. A save and
     /// reload restores these as plain relic rewards, so the return is lost after a reload.
     /// </summary>

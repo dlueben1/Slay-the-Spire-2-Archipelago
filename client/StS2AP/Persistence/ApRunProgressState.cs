@@ -7,6 +7,12 @@ namespace StS2AP.Persistence;
 /// </summary>
 public sealed class ApRunProgressState
 {
+    /// <summary>Chest Relic locations: a run's first chests with a relic send one each.</summary>
+    public const int MaxChestRelicRewards = 3;
+
+    /// <summary>Elite Relic locations: a run's first Elite relic rewards send one each.</summary>
+    public const int MaxEliteRelicRewards = 7;
+
     [JsonPropertyName("ancient_settings_for_run")]
     public AncientRewardSettings? AncientSettingsForRun { get; set; }
     // Singleplayer only; multiplayer advances ApPlayerRunState independently on each replica.
@@ -22,6 +28,10 @@ public sealed class ApRunProgressState
     public int RareCardRewardsAttempted { get; set; }
     [JsonPropertyName("relic_rewards_attempted")]
     public int RelicRewardsAttempted { get; set; }
+    [JsonPropertyName("chest_relic_rewards_attempted")]
+    public int ChestRelicRewardsAttempted { get; set; }
+    [JsonPropertyName("elite_relic_rewards_attempted")]
+    public int EliteRelicRewardsAttempted { get; set; }
     [JsonPropertyName("banked_relic_rewards")]
     public int BankedRelicRewards { get; set; }
     [JsonPropertyName("relic_rewards_available_anytime_for_run")]
@@ -30,6 +40,10 @@ public sealed class ApRunProgressState
     public Dictionary<long, List<int>> RelicReceiptIndexesByCharacter { get; set; } = new();
     [JsonPropertyName("gold_rewards_attempted")]
     public int GoldRewardsAttempted { get; set; }
+    [JsonPropertyName("elite_gold_rewards_attempted")]
+    public int EliteGoldRewardsAttempted { get; set; }
+    [JsonPropertyName("chest_gold_rewards_attempted")]
+    public int ChestGoldRewardsAttempted { get; set; }
     [JsonPropertyName("potion_rewards_attempted")]
     public int PotionRewardsAttempted { get; set; }
     [JsonPropertyName("boss_rewards_distributed")]

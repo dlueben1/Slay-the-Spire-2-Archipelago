@@ -1,5 +1,3 @@
-using StS2AP.Data;
-using Godot;
 using MegaCrit.Sts2.Core.Saves;
 using StS2AP.Patches;
 using StS2AP.Utils;
@@ -14,7 +12,7 @@ internal static class ApSingleplayerSaves
     // Set before native setup, whose reload counter writes through the native save manager.
     internal static bool IsHandlingSingleplayerRun => _selected != null;
 
-    internal static SingleplayerCheckpointBank Bank => new(ApLocalStorage.Root);
+    internal static SingleplayerCheckpointBank Bank => new(ApLocalStorage.Store);
 
     internal static SingleplayerCheckpointBank.Identity CurrentIdentity()
     {
@@ -32,24 +30,12 @@ internal static class ApSingleplayerSaves
         _bank = Bank;
     }
 
-    internal static bool CanLoad(string key, string character, bool startOfAct)
-    {
-        var settings = ArchipelagoClient.Settings;
-        if (settings == null || !settings.TryGetCharacterConfig(character, out CharacterConfig? config))
-            return false;
-        return SingleplayerCheckpointBank.IsAllowed(key,
-            startOfAct && settings.APWorldVersion > Constants.VERSION_0_5_3,
-            ArchipelagoClient.Progress.MaxProgressiveAncientLevel(config.CharOffset));
-    }
-
     internal static async Task Load(SingleplayerCheckpointBank.BankKey key, string checkpoint)
     {
         if (key.Owner != CurrentIdentity())
             throw new InvalidOperationException("The connected AP slot changed. Reopen the checkpoint picker.");
         var bank = Bank;
         var saved = bank.Load(key, checkpoint);
-        if (!CanLoad(checkpoint, key.Character, saved.Snapshot.StartOfAct))
-            throw new InvalidOperationException("This checkpoint's Start of Act Ancient is locked.");
         _selected = key;
         _bank = bank;
         // Keep ownership on setup failure: native cleanup must still preserve the unrelated save.
@@ -125,12 +111,11 @@ internal static class ApSingleplayerSaves
             var bankKey = _selected ?? throw new InvalidOperationException("No AP singleplayer character is selected.");
             var bank = _bank ?? throw new InvalidOperationException("No AP save directory is selected.");
             string key = $"{snapshot.CurrentActIndex + 1}-{kind}";
-            bool startOfAct = AncientSettingsUtility.Current.Location == AncientRelicLocation.StartOfAct;
-            if (!CanLoad(key, bankKey.Character, startOfAct)) return;
+            if (!SingleplayerCheckpointBank.Milestones.Contains(key)) return;
             character = bankKey.Character;
             payload = Patches_RunSaveManager.SaveRun.SerializeAndCompress(snapshot);
             bank.Save(bankKey, key, payload,
-                snapshot.MapPointHistory?.Sum(act => act.Count) ?? 0, startOfAct);
+                snapshot.MapPointHistory?.Sum(act => act.Count) ?? 0);
             LogUtility.Info($"AP local checkpoint saved: character={bankKey.Character}, checkpoint={key}");
             NotificationUtility.ShowRawText("[font_size=80]GAME SAVED[/font_size]", timeout: 3.5,
                 priority: NotificationUtility.NotificationPriority.High, includeInDevConsole: false);

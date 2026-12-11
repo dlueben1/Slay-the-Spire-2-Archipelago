@@ -1,5 +1,4 @@
-﻿using MegaCrit.Sts2.Core.Models;
-using StS2AP.UI;
+﻿using StS2AP.UI;
 using StS2AP.Utils;
 using STS2RitsuLib;
 using STS2RitsuLib.RuntimeInput;
@@ -71,8 +70,7 @@ public static class ModSettingsRegistration
     public static void RegisterHotkeys()
     {
         // Pull the settings from the data store and normalize the hotkey binding
-        var store = RitsuLibFramework.GetDataStore(ModEntry.ModId);
-        var settings = store.Get<ClientSettings>("apsettings");
+        var settings = StoredSettings;
 
         var normalizedBinding = RuntimeHotkeyService.NormalizeOrDefault(
             settings.OpenArchLootHotKey,
@@ -173,8 +171,7 @@ public static class ModSettingsRegistration
                 {
                     ApBugReport.TryStart(out _, host.RequestRefresh);
                     host.RequestRefresh();
-                }, description: ModSettingsText.Literal(
-                    "Packages the newest divergence report and available game logs, then opens the ZIP's folder. You can also type ap report in the console."))
+                }, description: ModSettingsText.Literal(ApBugReport.Description))
             .AddInfoCard("bug_report_status", ModSettingsText.Literal("Export status"),
                 ModSettingsText.Dynamic(() => ApBugReport.Status));
     }
@@ -552,24 +549,14 @@ public static class ModSettingsRegistration
     /// Do NOT use this outside of this class - if you want to check if Death Link is overridden, use
     /// <see cref="ArchipelagoClient.LocalSettings"/>
     /// </summary>
-    private static bool IsDeathLinkOverriden()
-    {
-        var store = RitsuLibFramework.GetDataStore(ModEntry.ModId);
-        var settings = store.Get<ClientSettings>("apsettings");
-        return settings.OverrideDeathLinkOptions;
-    }
+    private static bool IsDeathLinkOverriden() => StoredSettings.OverrideDeathLinkOptions;
 
-    private static bool IsRelicRewardsOverrideEnabled()
-    {
-        var store = RitsuLibFramework.GetDataStore(ModEntry.ModId);
-        return store.Get<ClientSettings>("apsettings").OverrideRelicRewardsAvailableAnytime;
-    }
+    private static bool IsRelicRewardsOverrideEnabled() => StoredSettings.OverrideRelicRewardsAvailableAnytime;
 
-    private static bool IsStrictCardRewardsOverrideEnabled()
-    {
-        var store = RitsuLibFramework.GetDataStore(ModEntry.ModId);
-        return store.Get<ClientSettings>("apsettings").OverrideStrictCardRewards;
-    }
+    private static bool IsStrictCardRewardsOverrideEnabled() => StoredSettings.OverrideStrictCardRewards;
+
+    private static ClientSettings StoredSettings =>
+        RitsuLibFramework.GetDataStore(ModEntry.ModId).Get<ClientSettings>("apsettings");
 
     /// <summary>
     /// Factory Pattern for Settings Binding

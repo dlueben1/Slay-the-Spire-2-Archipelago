@@ -60,6 +60,8 @@ public sealed class ApRunGraphLog
     public int Version { get; set; } = CurrentVersion;
     public long StartTime { get; set; }
     public string Seed { get; set; } = "";
+    /// <summary>The game's own seed for the run; empty in logs from before it was recorded.</summary>
+    public string RunSeed { get; set; } = "";
     public string SlotName { get; set; } = "";
     /// <summary>The AP team and slot played; null in logs from before they were recorded.</summary>
     public int? Team { get; set; }
@@ -121,8 +123,8 @@ public sealed class ApRunGraphLog
         : ApRunGraphItemType.Filler;
 }
 
-/// <summary>Stores one JSON file per run, named by the game's run StartTime.</summary>
-public sealed class ApRunGraphStore(string root)
+/// <summary>Stores one JSON file per run in a slot's graphs folder, named by the game's run StartTime.</summary>
+internal sealed class ApRunGraphStore(IApFileStore store, string folder)
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -136,42 +138,38 @@ public sealed class ApRunGraphStore(string root)
     public const string ExportAllFormat = "sts2-ap-runs";
     public const int ExportVersion = 1;
 
-    public string PathFor(long startTime) => Path.Combine(root, $"{startTime}.json");
+    public string NameFor(long startTime) => $"{folder}/{startTime}.json";
 
     /// <summary>
     /// The run as the game last saved it, gzipped. It lets an unfinished run, which the game wrote
     /// no history for, still open a full recap. The extension keeps it out of <see cref="ListStartTimes"/>.
     /// </summary>
-    public string SnapshotPathFor(long startTime) => Path.Combine(root, $"{startTime}.last");
+    public string SnapshotNameFor(long startTime) => $"{folder}/{startTime}.last";
 
-    public bool Exists(long startTime) => File.Exists(PathFor(startTime));
+    public bool Exists(long startTime) => store.Exists(NameFor(startTime));
 
     /// <summary>Start times of every logged run, newest first.</summary>
-    public IReadOnlyList<long> ListStartTimes()
-    {
-        if (!Directory.Exists(root))
-            return Array.Empty<long>();
-        return Directory.EnumerateFiles(root, "*.json")
-            .Select(Path.GetFileNameWithoutExtension)
-            .Select(name => long.TryParse(name, out long startTime) ? startTime : (long?)null)
-            .OfType<long>()
-            .OrderByDescending(startTime => startTime)
-            .ToList();
-    }
+    public IReadOnlyList<long> ListStartTimes() => store.List(folder)
+        .Where(name => name.EndsWith(".json", StringComparison.Ordinal))
+        .Select(name => long.TryParse(Path.GetFileNameWithoutExtension(name), out long startTime) ? startTime : (long?)null)
+        .OfType<long>()
+        .OrderByDescending(startTime => startTime)
+        .ToList();
 
     /// <summary>Returns null when the run has no log or the file is unreadable; <paramref name="error"/> says which.</summary>
     public ApRunGraphLog? Load(long startTime, out string? error)
     {
         error = null;
-        string path = PathFor(startTime);
-        if (!File.Exists(path))
-            return null;
+        string name = NameFor(startTime);
         try
         {
-            var log = JsonSerializer.Deserialize<ApRunGraphLog>(File.ReadAllText(path), Options);
+            string? json = store.ReadText(name);
+            if (json == null)
+                return null;
+            var log = JsonSerializer.Deserialize<ApRunGraphLog>(json, Options);
             if (log == null || log.Version != ApRunGraphLog.CurrentVersion || log.StartTime != startTime)
             {
-                error = $"Run graph log {path} is empty, from another run, or an unsupported version.";
+                error = $"Run graph log {name} is empty, from another run, or an unsupported version.";
                 return null;
             }
             log.Events ??= new();
@@ -179,7 +177,7 @@ public sealed class ApRunGraphStore(string root)
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            error = $"Run graph log {path} could not be read: {ex.Message}";
+            error = $"Run graph log {name} could not be read: {ex.Message}";
             return null;
         }
     }
@@ -187,49 +185,38 @@ public sealed class ApRunGraphStore(string root)
     /// <summary>Deletes the run's graph log and snapshot. The game's own run history is left alone.</summary>
     public void Delete(long startTime)
     {
-        File.Delete(PathFor(startTime));
-        File.Delete(SnapshotPathFor(startTime));
+        store.Delete(NameFor(startTime));
+        store.Delete(SnapshotNameFor(startTime));
     }
 
-    public bool HasSnapshot(long startTime) => File.Exists(SnapshotPathFor(startTime));
+    public bool HasSnapshot(long startTime) => store.Exists(SnapshotNameFor(startTime));
 
     /// <summary>Replaces the run's snapshot with <paramref name="json"/>, the game's own JSON for its save.</summary>
     public void SaveSnapshot(long startTime, string json)
     {
-        Directory.CreateDirectory(root);
-        string destination = SnapshotPathFor(startTime);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            using (var file = File.Create(temporary))
-            using (var gzip = new GZipStream(file, CompressionLevel.Fastest))
-                gzip.Write(Encoding.UTF8.GetBytes(json));
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+        using var compressed = new MemoryStream();
+        using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest))
+            gzip.Write(Encoding.UTF8.GetBytes(json));
+        store.WriteBytes(SnapshotNameFor(startTime), compressed.ToArray());
     }
 
     /// <summary>The snapshot's JSON, or null when the run has none or it is unreadable; <paramref name="error"/> says which.</summary>
     public string? LoadSnapshot(long startTime, out string? error)
     {
         error = null;
-        string path = SnapshotPathFor(startTime);
-        if (!File.Exists(path))
-            return null;
+        string name = SnapshotNameFor(startTime);
         try
         {
-            using var file = File.OpenRead(path);
-            using var gzip = new GZipStream(file, CompressionMode.Decompress);
+            byte[]? bytes = store.ReadBytes(name);
+            if (bytes == null)
+                return null;
+            using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
             using var reader = new StreamReader(gzip, Encoding.UTF8);
             return reader.ReadToEnd();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            error = $"Run snapshot {path} could not be read: {ex.Message}";
+            error = $"Run snapshot {name} could not be read: {ex.Message}";
             return null;
         }
     }
@@ -254,55 +241,36 @@ public sealed class ApRunGraphStore(string root)
         ["runs"] = new JsonArray(runs.Cast<JsonNode>().ToArray()),
     };
 
-    /// <summary>Writes an export into <paramref name="directory"/> and returns its full path.</summary>
-    public static string WriteExport(string directory, string fileName, JsonObject bundle)
+    /// <summary>Writes an export into the store's exports folder and returns its name.</summary>
+    public static string WriteExport(IApFileStore store, string fileName, JsonObject bundle)
     {
-        Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, fileName);
-        File.WriteAllText(path, bundle.ToJsonString(Options));
-        return path;
+        string name = ApStorageLayout.Export(fileName);
+        store.WriteText(name, bundle.ToJsonString(Options));
+        return name;
     }
 
-    public void Save(ApRunGraphLog log)
-    {
-        Directory.CreateDirectory(root);
-        string destination = PathFor(log.StartTime);
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(log, Options));
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
-    }
+    public void Save(ApRunGraphLog log) =>
+        store.WriteText(NameFor(log.StartTime), JsonSerializer.Serialize(log, Options));
 }
 
 /// <summary>
-/// Every slot's run graph logs under one storage root, found by the run's StartTime. Exports go
-/// to the root's shared exports folder.
+/// Every slot's run graph logs in one store, found by the run's StartTime. Exports go to the
+/// store's shared exports folder.
 /// </summary>
-public sealed class ApRunGraphArchive(string storageRoot)
+internal sealed class ApRunGraphArchive(IApFileStore store)
 {
-    public string ExportsDirectory => ApStorageLayout.ExportsDirectory(storageRoot);
-
-    public IEnumerable<ApRunGraphStore> Stores => ApStorageLayout.EnumerateSlotDirectories(storageRoot)
-        .Select(ApStorageLayout.RunGraphsDirectory)
-        .Where(Directory.Exists)
-        .Select(directory => new ApRunGraphStore(directory));
+    public IEnumerable<ApRunGraphStore> Stores => ApStorageLayout.ListSlotFolders(store)
+        .Select(slot => new ApRunGraphStore(store, ApStorageLayout.RunGraphsFolder(slot)));
 
     /// <summary>The store holding the run's log or snapshot, or null when no slot has it.</summary>
     public ApRunGraphStore? Find(long startTime) =>
-        Stores.FirstOrDefault(store => store.Exists(startTime) || store.HasSnapshot(startTime));
+        Stores.FirstOrDefault(slot => slot.Exists(startTime) || slot.HasSnapshot(startTime));
 
-    public bool Exists(long startTime) => Stores.Any(store => store.Exists(startTime));
+    public bool Exists(long startTime) => Stores.Any(slot => slot.Exists(startTime));
 
     /// <summary>Start times of every logged run in every slot, newest first.</summary>
     public IReadOnlyList<long> ListStartTimes() => Stores
-        .SelectMany(store => store.ListStartTimes())
+        .SelectMany(slot => slot.ListStartTimes())
         .Distinct()
         .OrderByDescending(startTime => startTime)
         .ToList();
@@ -321,9 +289,9 @@ public sealed class ApRunGraphArchive(string storageRoot)
 
     public void Delete(long startTime) => Find(startTime)?.Delete(startTime);
 
-    /// <summary>Writes an export to <see cref="ExportsDirectory"/> and returns its full path.</summary>
+    /// <summary>Writes an export to the exports folder and returns its name.</summary>
     public string WriteExport(string fileName, JsonObject bundle) =>
-        ApRunGraphStore.WriteExport(ExportsDirectory, fileName, bundle);
+        ApRunGraphStore.WriteExport(store, fileName, bundle);
 }
 
 public enum ApPastRunStatus

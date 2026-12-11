@@ -1,5 +1,4 @@
 ﻿using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.Rewards;
@@ -35,7 +34,18 @@ namespace StS2AP.Models
         /// <summary>
         /// The maximum possible number of Relic Rewards that a player could have replaced with AP locations, regardless of settings.
         /// </summary>
-        public const int _maxRelicRewards = 10;
+        public const int _maxRelicRewards = _maxChestRelicRewards + _maxEliteRelicRewards;
+
+        /// <summary>
+        /// Chest Relic locations: the first chests of a run that send a check and earn a claim.
+        /// </summary>
+        public const int _maxChestRelicRewards = ApRunProgressState.MaxChestRelicRewards;
+
+        /// <summary>
+        /// Elite Relic locations: the first Elite relic rewards of a run that send a
+        /// check and earn a claim.
+        /// </summary>
+        public const int _maxEliteRelicRewards = ApRunProgressState.MaxEliteRelicRewards;
 
         /// <summary>
         /// The maximum possible number of Gold Rewards that a player could have replaced with AP locations.
@@ -50,6 +60,18 @@ namespace StS2AP.Models
         public const int _maxBossGoldRewards = 2;
 
         /// <summary>
+        /// Bonus Elite Gold locations: each of a run's first seven elites sends one on top of its
+        /// numbered Combat Gold location. Matches the APWorld's 7 locations per character.
+        /// </summary>
+        public const int _maxEliteGoldRewards = 7;
+
+        /// <summary>
+        /// Chest Gold locations: each of a run's first three chests with treasure sends one instead
+        /// of its gold. Matches the APWorld's 3 locations per character.
+        /// </summary>
+        public const int _maxChestGoldRewards = 3;
+
+        /// <summary>
         /// The maximum possible number of Potion Rewards that a player could have replaced with AP locations.
         /// Only used if PotionSanity is on. Matches the APWorld's 9 locations per character.
         /// </summary>
@@ -59,23 +81,6 @@ namespace StS2AP.Models
         /// The maximum Progressive Shop Card Removal level a player could receive (one per Act).
         /// </summary>
         public const int _maxShopRemoves = 3;
-
-        /// <summary>
-        /// Maximum possible number of Campfire Rewards that a player could find.
-        /// </summary>
-        public const int _maxCampfireChecks = 6;
-
-        public const int _maxAncientChecks = 3;
-
-        /// <summary>
-        /// Maximum number of Ancient Rewards a player could find. Depends on settings.
-        /// </summary>
-        public static int MaxConfiguredAncients { 
-            get {
-                return ArchipelagoClient.Settings?.NeowSanity ?? false ? 3 : 2;
-            } 
-        }
-
 
         #region Per-Run Tracker
 
@@ -93,10 +98,22 @@ namespace StS2AP.Models
         public int RareCardRewardsAttempted { get; set; } = 0;
 
         /// <summary>
-        /// Eligible Elite, chest, and Black Star rewards encountered this run. Attempts after ten
-        /// are still counted so we can give 'natural relics'.
+        /// Elite and chest rewards this run that earned a claim on an AP Relic item.
+        /// All of them share this one pool, however they were earned.
         /// </summary>
         public int RelicRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Chests with a relic opened this run, including those past the Chest Relic locations,
+        /// which keep their natural relic.
+        /// </summary>
+        public int ChestRelicRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Elite relic rewards this run, including those past the Elite Relic
+        /// locations, which keep their natural relic.
+        /// </summary>
+        public int EliteRelicRewardsAttempted { get; set; } = 0;
 
         /// <summary>
         /// Earned relic rewards not yet paired with a received Relic item. A bank is spent when
@@ -115,6 +132,18 @@ namespace StS2AP.Models
         /// It's only used if the player has GoldSanity on.
         /// </summary>
         public int GoldRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Keeps track of how many Elite gold rewards this run has offered a bonus Elite Gold location for.
+        /// It's only used if the player has GoldSanity on.
+        /// </summary>
+        public int EliteGoldRewardsAttempted { get; set; } = 0;
+
+        /// <summary>
+        /// Chests with treasure opened this run while GoldSanity is on, including those past the
+        /// Chest Gold locations, which keep their gold. Chest Gold N is the run's Nth chest.
+        /// </summary>
+        public int ChestGoldRewardsAttempted { get; set; } = 0;
 
         /// <summary>
         /// Keeps track of the number of times the game has tried to provide a Potion Reward.
@@ -141,7 +170,7 @@ namespace StS2AP.Models
 
         /// <summary>
         /// Maps an Archipelago Relic item's index to the choices pre-pulled from the RelicFactory for it.
-        /// Only AP-menu rewards use this; native Elite, chest, and Black Star rewards never do.
+        /// Only AP-menu rewards use this; native Elite, chest, and Black Star relics never do.
         /// This ensures that reopening or loading the AP menu shows the same choice.
         /// Cleared on each new run via <see cref="ResetTrackers"/>.
         /// </summary>
@@ -275,21 +304,21 @@ namespace StS2AP.Models
                 LogUtility.Error($"Could not map Ancient reward item index {index} to its {expectedProgression} progression");
                 return Array.Empty<RelicModel>();
             }
-            if (rewardOrdinal > maxRewardOrdinal)
+            // Copies beyond the configured rewards (from start inventory, say) have no act, so
+            // they draw from the True Chaos pool whatever the Ancient Relic Pool setting is.
+            bool isSurplus = rewardOrdinal > maxRewardOrdinal;
+            if (isSurplus)
             {
-                // Preserve surplus receipts as unavailable rows. Neow Sanity adds one
-                // claimable reward before the Act 2 and Act 3 rewards.
                 LogUtility.Info(
-                    $"Progressive Ancient item index {index} has no {expectedProgression} reward; "
-                        + $"claimableOrdinal={rewardOrdinal}"
+                    $"Progressive Ancient item index {index} is beyond the {expectedProgression} rewards "
+                        + $"(ordinal {rewardOrdinal}); using the True Chaos pool"
                 );
-                return Array.Empty<RelicModel>();
             }
 
             // With Neow Sanity, ordinals 0/1/2 map to Act indices 0/1/2.
             // Otherwise ordinals 0/1 map to Act indices 1/2.
             var ancientActIndex = rewardOrdinal + (includesNeowReward ? 0 : 1);
-            var poolMode = AncientSettingsUtility.Current.Pool;
+            var poolMode = isSurplus ? AncientRelicPoolMode.TrueChaos : AncientSettingsUtility.Current.Pool;
             // True Chaos combines only Act 2/3; Neow's reward remains Neow-only.
             int? poolActIndex = ancientActIndex == 0
                 ? 0
@@ -329,14 +358,13 @@ namespace StS2AP.Models
         /// <summary>
         /// Fires when a run starts, to make sure that all progress trackers are reset and ready to go.
         /// </summary>
-        /// <param name="player">The current player, needed to initialize trackers.</param>
-        public void InitializeTrackers(Player player)
+        public void InitializeTrackers()
         {
             ResetTrackers();
-            InitializeFromServer(player);
+            InitializeFromServer();
         }
 
-        public void InitializeFromServer(Player player)
+        public void InitializeFromServer()
         {
             RefreshCheckedCampfiresFromClient();
             CharacterConfig? currentConfig = GameUtility.CurrentConfig;
@@ -378,11 +406,15 @@ namespace StS2AP.Models
             RareCardRewardsAttempted = 0;
             BossRewardsDistributed = 0;
             RelicRewardsAttempted = 0;
+            ChestRelicRewardsAttempted = 0;
+            EliteRelicRewardsAttempted = 0;
             CombatsSinceLastWaxMelt = 0;
             BonusRelicAssignments.Clear();
             BankedRelicRewards = 0;
             RelicRewardsAvailableAnytimeForRun = RelicRewardUtility.EffectiveAvailableAnytime;
             GoldRewardsAttempted = 0;
+            EliteGoldRewardsAttempted = 0;
+            ChestGoldRewardsAttempted = 0;
             PotionRewardsAttempted = 0;
             MultiplayerBossCompensatedActs.Clear();
             CheckedCampfireLocationIds.Clear();
@@ -485,8 +517,8 @@ namespace StS2AP.Models
         internal int UniversalBuffsConvertedToGold { get; set; }
 
         /// <summary>
-        /// Per character, the raw GoldReceived totals at which each Combat, Elite and Boss Gold
-        /// item ends, in receipt order. A claim counts each one as a separate gold gain. Built
+        /// Per character, the raw GoldReceived totals at which each Combat, Elite, Chest and Boss
+        /// Gold item ends, in receipt order. A claim counts each one as a separate gold gain. Built
         /// alongside GoldReceived; not saved.
         /// </summary>
         internal Dictionary<long, List<int>> GoldGainItemEnds { get; set; } = new();
@@ -618,35 +650,23 @@ namespace StS2AP.Models
         /// </summary>
         /// <param name="character">The Character's offset</param>
         /// <returns>The highest Act (one-based) that the character can rest at</returns>
-        public int? MaxRestLevel(long offset)
-        {
-            var canRest = ProgressiveRests.TryGetValue(offset, out int act);
-            if (!canRest) return null;
-            return act;
-        }
+        public int? MaxRestLevel(long offset) =>
+            ProgressiveRests.TryGetValue(offset, out int act) ? act : null;
 
         /// <summary>
         /// Gets the highest Act that a character can smith at
         /// </summary>
         /// <param name="character">The Character's offset</param>
         /// <returns>The highest Act (one-based) that the character can smith at</returns>
-        public int? MaxSmithLevel(long offset)
-        {
-            var canSmith = ProgressiveSmiths.TryGetValue(offset, out int act);
-            if (!canSmith) return null;
-            return act;
-        }
+        public int? MaxSmithLevel(long offset) =>
+            ProgressiveSmiths.TryGetValue(offset, out int act) ? act : null;
         public Dictionary<long, int> ShopCardSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopNeutralSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopRelicSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopPotionSlotsReceived = new Dictionary<long, int>();
         public Dictionary<long, int> ShopRemovesReceived = new Dictionary<long, int>();
-        public int? MaxShopRemoveLevel(long character)
-        {
-            var canRemove = ShopRemovesReceived.TryGetValue(character, out int act);
-            if (!canRemove) return null;
-            return act;
-        }
+        public int? MaxShopRemoveLevel(long character) =>
+            ShopRemovesReceived.TryGetValue(character, out int act) ? act : null;
         public Dictionary<string, bool> ShopSlotsChecked { get; set; } = new Dictionary<string, bool>();
 
         /// <summary>
@@ -663,16 +683,8 @@ namespace StS2AP.Models
                 LogUtility.Error(message);
                 throw new InvalidOperationException(message);
             }
-            int count;
-            if(!ProgressiveAncients.TryGetValue(offset, out count))
-            {
-                count = 0;
-            }
-            if(!settings.NeowSanity)
-            {
-                count++;
-            }
-            return count;
+            // Without Neow Sanity, Neow is open from the start.
+            return ProgressiveAncients.GetValueOrDefault(offset) + (settings.NeowSanity ? 0 : 1);
         }
 
         #endregion
@@ -689,12 +701,16 @@ namespace StS2AP.Models
                 CardRewardsAttempted = CardRewardsAttempted,
                 RareCardRewardsAttempted = RareCardRewardsAttempted,
                 RelicRewardsAttempted = RelicRewardsAttempted,
+                ChestRelicRewardsAttempted = ChestRelicRewardsAttempted,
+                EliteRelicRewardsAttempted = EliteRelicRewardsAttempted,
                 CombatsSinceLastWaxMelt = CombatsSinceLastWaxMelt,
                 BonusRelicAssignments = new(BonusRelicAssignments),
                 BankedRelicRewards = BankedRelicRewards,
                 RelicRewardsAvailableAnytimeForRun = RelicRewardsAvailableAnytimeForRun,
                 RelicReceiptIndexesByCharacter = GetRelicReceiptIndexSnapshot(),
                 GoldRewardsAttempted = GoldRewardsAttempted,
+                EliteGoldRewardsAttempted = EliteGoldRewardsAttempted,
+                ChestGoldRewardsAttempted = ChestGoldRewardsAttempted,
                 PotionRewardsAttempted = PotionRewardsAttempted,
                 BossRewardsDistributed = BossRewardsDistributed,
                 MultiplayerBossCompensatedActs = new HashSet<int>(
@@ -702,22 +718,8 @@ namespace StS2AP.Models
                 ),
                 UsedItems = new List<int>(UsedItems),
                 GoldRedeemed = GoldRedeemed,
-                RelicChoiceAssignments = RelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<string>>(
-                        kv.Key,
-                        kv.Value.Select(relic => SerializeAssignment(
-                            (relic.IsMutable ? relic : relic.ToMutable()).ToSerializable()
-                        )).ToList()
-                    )
-                ).ToDictionary(),
-                AncientRelicChoiceAssignments = AncientRelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<string>>(
-                        kv.Key,
-                        kv.Value.Select(relic => SerializeAssignment(
-                            (relic.IsMutable ? relic : relic.ToMutable()).ToSerializable()
-                        )).ToList()
-                    )
-                ).ToDictionary(),
+                RelicChoiceAssignments = SerializeRelicChoices(RelicChoiceAssignments),
+                AncientRelicChoiceAssignments = SerializeRelicChoices(AncientRelicChoiceAssignments),
                 ProgressiveAncients = new Dictionary<long, int>(ProgressiveAncients),
                 ProgressiveRests = new Dictionary<long, int>(ProgressiveRests),
                 ProgressiveSmiths = new Dictionary<long, int>(ProgressiveSmiths),
@@ -730,22 +732,20 @@ namespace StS2AP.Models
                 ProgressiveStarterRelicTier = ProgressiveStarterRelicTier,
                 CardAssignments = CardAssignments.ToDictionary(
                     kv => kv.Key,
-                    kv => new ApCardAssignmentState
+                    kv =>
                     {
-                        SerializedCards = kv.Value.Cards
-                            .Select(card => SerializeAssignment(card.ToSerializable()))
-                            .ToList(),
-                        CanReroll = kv.Value.CanReroll,
-                        IsRare = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward native
-                            && native.IsRare,
-                        RewardActIndex = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward assigned
-                            ? assigned.RewardActIndex
-                            : null,
-                        HasBeenRevealed = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward revealed
-                            && revealed.HasBeenRevealed,
-                        MaterializationStrategyId = kv.Value is ApMirroredRewardDispatcher.ApNativeCardReward materialized
-                            ? materialized.MaterializationStrategyId
-                            : string.Empty,
+                        var native = kv.Value as ApMirroredRewardDispatcher.ApNativeCardReward;
+                        return new ApCardAssignmentState
+                        {
+                            SerializedCards = kv.Value.Cards
+                                .Select(card => SerializeAssignment(card.ToSerializable()))
+                                .ToList(),
+                            CanReroll = kv.Value.CanReroll,
+                            IsRare = native != null && native.IsRare,
+                            RewardActIndex = native?.RewardActIndex,
+                            HasBeenRevealed = native != null && native.HasBeenRevealed,
+                            MaterializationStrategyId = native != null ? native.MaterializationStrategyId : string.Empty,
+                        };
                     }
                 ),
                 StrictCardRevealCount = StrictCardRevealCount,
@@ -803,11 +803,15 @@ namespace StS2AP.Models
                 CardRewardsAttempted = saveData.CardRewardsAttempted,
                 RareCardRewardsAttempted = saveData.RareCardRewardsAttempted,
                 RelicRewardsAttempted = saveData.RelicRewardsAttempted,
+                ChestRelicRewardsAttempted = saveData.ChestRelicRewardsAttempted,
+                EliteRelicRewardsAttempted = saveData.EliteRelicRewardsAttempted,
                 CombatsSinceLastWaxMelt = saveData.CombatsSinceLastWaxMelt,
                 BonusRelicAssignments = new(saveData.BonusRelicAssignments),
                 BankedRelicRewards = saveData.BankedRelicRewards,
                 RelicRewardsAvailableAnytimeForRun = saveData.RelicRewardsAvailableAnytimeForRun,
                 GoldRewardsAttempted = saveData.GoldRewardsAttempted,
+                EliteGoldRewardsAttempted = saveData.EliteGoldRewardsAttempted,
+                ChestGoldRewardsAttempted = saveData.ChestGoldRewardsAttempted,
                 PotionRewardsAttempted = saveData.PotionRewardsAttempted,
                 BossRewardsDistributed = saveData.BossRewardsDistributed,
                 MultiplayerBossCompensatedActs = new HashSet<int>(
@@ -815,22 +819,8 @@ namespace StS2AP.Models
                 ),
                 Items = ApReceivedItemLedger.FromUsedIndexes(saveData.UsedItems),
                 GoldRedeemed = saveData.GoldRedeemed,
-                RelicChoiceAssignments = saveData.RelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<RelicModel>>(
-                        kv.Key,
-                        kv.Value.Select(json => RelicModel.FromSerializable(
-                            DeserializeAssignment<SerializableRelic>(json)
-                        )).ToList()
-                    )
-                ).ToDictionary(),
-                AncientRelicChoiceAssignments = saveData.AncientRelicChoiceAssignments.Select(kv =>
-                    new KeyValuePair<int, List<RelicModel>>(
-                        kv.Key,
-                        kv.Value.Select(json => RelicModel.FromSerializable(
-                            DeserializeAssignment<SerializableRelic>(json)
-                        )).ToList()
-                    )
-                ).ToDictionary(),
+                RelicChoiceAssignments = DeserializeRelicChoices(saveData.RelicChoiceAssignments),
+                AncientRelicChoiceAssignments = DeserializeRelicChoices(saveData.AncientRelicChoiceAssignments),
                 ProgressiveAncients = new Dictionary<long, int>(saveData.ProgressiveAncients),
                 ProgressiveRests = new Dictionary<long, int>(saveData.ProgressiveRests),
                 ProgressiveSmiths = new Dictionary<long, int>(saveData.ProgressiveSmiths),
@@ -883,6 +873,20 @@ namespace StS2AP.Models
 
             return progress;
         }
+
+        private static Dictionary<int, List<string>> SerializeRelicChoices(Dictionary<int, List<RelicModel>> choices) =>
+            choices.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value
+                    .Select(relic => SerializeAssignment((relic.IsMutable ? relic : relic.ToMutable()).ToSerializable()))
+                    .ToList());
+
+        private static Dictionary<int, List<RelicModel>> DeserializeRelicChoices(Dictionary<int, List<string>> saved) =>
+            saved.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value
+                    .Select(json => RelicModel.FromSerializable(DeserializeAssignment<SerializableRelic>(json)))
+                    .ToList());
 
         private static string SerializeAssignment<T>(T value) =>
             JsonSerializer.Serialize(value, SerializationUtility.CombinedOptions);

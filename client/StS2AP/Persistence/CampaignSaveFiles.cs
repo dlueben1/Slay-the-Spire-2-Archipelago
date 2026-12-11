@@ -2,52 +2,46 @@ using System.Security.Cryptography;
 
 namespace StS2AP.Persistence;
 
-/// <summary>Stores immutable save payloads so publishing new metadata cannot damage an older save.</summary>
+/// <summary>
+/// Stores save payloads under a name made from their checksum, so publishing new metadata never
+/// damages an older save. Metadata keeps the full SHA-256, which every read checks.
+/// </summary>
 internal static class CampaignSaveFiles
 {
-    public static string GetPath(string directory, string fileName, string hash)
+    public static string GetName(string folder, string fileName, string hash)
     {
         bool validHash = hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
-        if (!validHash || fileName != $"run-{hash}.save")
+        if (!validHash || fileName != ApStorageLayout.SaveFileName(hash))
             throw new InvalidDataException("Campaign save filename is invalid.");
-        return Path.Combine(directory, fileName);
+        return $"{folder}/{fileName}";
     }
 
-    public static string? Verify(string directory, string fileName, string hash)
+    public static string? Verify(IApFileStore store, string folder, string fileName, string hash)
     {
-        string path = GetPath(directory, fileName, hash);
-        if (!File.Exists(path))
+        byte[]? bytes = store.ReadBytes(GetName(folder, fileName, hash));
+        if (bytes == null)
             return "Save file is missing.";
-        if (!string.Equals(hash, ComputeHash(File.ReadAllBytes(path)), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(hash, ComputeHash(bytes), StringComparison.OrdinalIgnoreCase))
             return "Save checksum does not match its metadata.";
         return null;
     }
 
-    public static (string FileName, string Hash) Store(string directory, string source)
+    /// <summary>The payload, after checking it against its metadata's checksum.</summary>
+    public static byte[] ReadVerified(IApFileStore store, string folder, string fileName, string hash)
     {
-        return StoreBytes(directory, File.ReadAllBytes(source));
+        byte[] bytes = store.ReadBytes(GetName(folder, fileName, hash))
+            ?? throw new InvalidDataException("Save file is missing.");
+        if (!string.Equals(hash, ComputeHash(bytes), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Save checksum does not match its metadata.");
+        return bytes;
     }
 
-    public static (string FileName, string Hash) StoreBytes(string directory, byte[] bytes)
+    public static (string FileName, string Hash) StoreBytes(IApFileStore store, string folder, byte[] bytes)
     {
         string hash = ComputeHash(bytes);
-        string fileName = $"run-{hash}.save";
-        string destination = GetPath(directory, fileName, hash);
-        Directory.CreateDirectory(directory);
-        if (Verify(directory, fileName, hash) == null)
-            return (fileName, hash);
-
-        string temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, destination, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+        string fileName = ApStorageLayout.SaveFileName(hash);
+        if (Verify(store, folder, fileName, hash) != null)
+            store.WriteBytes(GetName(folder, fileName, hash), bytes);
         return (fileName, hash);
     }
 

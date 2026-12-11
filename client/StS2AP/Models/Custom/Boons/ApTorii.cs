@@ -19,8 +19,16 @@ public sealed class ApTorii : ApGameArtRelic
 
     protected override string ArtName => "torii";
 
+    // 0.115.0 added a preview timing parameter to the HP loss hooks. Torii reduces the hit the same
+    // way whether the game is previewing it or dealing it.
+#if STS2_AT_LEAST_0_115_0
+    public override decimal ModifyHpLostBeforeOsty(
+        Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource,
+        DamagePreviewTiming timing)
+#else
     public override decimal ModifyHpLostBeforeOsty(
         Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+#endif
     {
         if (target != Owner.Creature || dealer == null || dealer == Owner.Creature || !props.IsPoweredAttack())
             return amount;

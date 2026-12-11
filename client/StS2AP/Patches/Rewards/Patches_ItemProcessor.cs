@@ -1,4 +1,3 @@
-
 using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.Models;
 using Godot;
@@ -191,49 +190,29 @@ namespace StS2AP.Patches
                     break;
                 }
                 case APItem.ProgressiveStarterCard:
-                {
-                    HandleThreshholdItem(item, Progress.ProgressiveStarterCards, "Progressive Starter Cards");
-                    Progress.ProgressiveStarterCards.TryGetValue(
-                        item.GetAPCharacterNumber(),
-                        out int receivedCount
-                    );
-                    HandleProgressiveStarterReceipt(
-                        liveDelivery,
-                        index,
-                        item.GetAPCharacterNumber(),
-                        ApProgressiveStarterActionMessage.StarterKind.Card,
-                        receivedCount
-                    );
-                    break;
-                }
                 case APItem.ProgressiveStarterRelic:
                 {
-                    HandleThreshholdItem(item, Progress.ProgressiveStarterRelics, "Progressive Starter Relics");
-                    Progress.ProgressiveStarterRelics.TryGetValue(
-                        item.GetAPCharacterNumber(),
-                        out int receivedCount
-                    );
+                    bool isCard = item.GetCharacterItemType() == APItem.ProgressiveStarterCard;
+                    var received = isCard ? Progress.ProgressiveStarterCards : Progress.ProgressiveStarterRelics;
+                    HandleThreshholdItem(item, received, isCard ? "Progressive Starter Cards" : "Progressive Starter Relics");
+                    long character = item.GetAPCharacterNumber();
                     HandleProgressiveStarterReceipt(
                         liveDelivery,
                         index,
-                        item.GetAPCharacterNumber(),
-                        ApProgressiveStarterActionMessage.StarterKind.Relic,
-                        receivedCount
-                    );
+                        character,
+                        isCard ? StarterKind.Card : StarterKind.Relic,
+                        received.GetValueOrDefault(character));
                     break;
                 }
                 case APItem.Relic:
                 {
-                    // Save loading replays the whole item list, then reconciles once at the end.
-                    if (!liveDelivery)
-                    {
-                        ArchipelagoClient.Progress.Items.RegisterReceived(indexedInfo);
-                        return;
-                    }
-
                     // Keep every receipt. Other characters and out-of-run deliveries may
                     // matter when their run starts or a checkpoint is loaded.
                     ArchipelagoClient.Progress.Items.RegisterReceived(indexedInfo);
+
+                    // Save loading replays the whole item list, then reconciles once at the end.
+                    if (!liveDelivery)
+                        return;
 
                     var player = GameUtility.CurrentPlayer;
                     var characterOffset = player?.Character.GetAPCharacterNumber();
@@ -260,6 +239,7 @@ namespace StS2AP.Patches
                 case APItem.CombatGold:
                 case APItem.EliteGold:
                 case APItem.BossGold:
+                case APItem.ChestGold:
                 {
                     // Get the IDs for storing the item
                     var charOffset = item.GetAPCharacterNumber();
@@ -292,11 +272,7 @@ namespace StS2AP.Patches
                 case APItem.ShopPotionSlot:
                 case APItem.ProgressiveShopRemove:
                     {
-                        // Get the IDs for storing the item
                         var itemId = item.GetCharacterItemType();
-                        var playerId = item.GetAPCharacterNumber();
-
-                        // Route to the matching per-category tracker
                         var source = itemId switch
                         {
                             APItem.ShopCardSlot => Progress.ShopCardSlotsReceived,
@@ -305,27 +281,7 @@ namespace StS2AP.Patches
                             APItem.ShopPotionSlot => Progress.ShopPotionSlotsReceived,
                             _ => Progress.ShopRemovesReceived,
                         };
-
-                        // Increment the reward
-                        try
-                        {
-                            var haveKey = source.TryGetValue(playerId, out int amount);
-                            if (!haveKey) amount = 0;
-                            source[playerId] = amount + 1;
-                            LogUtility.Debug($"New Value for {itemId} is {source[playerId]}");
-                        }
-                        catch (KeyNotFoundException e)
-                        {
-                            LogUtility.Error(
-                                $"Shop slot tracker does not have a value for this character! "
-                                    + $"({item.ItemDisplayName} from {item.Player.Name}): {e}"
-                            );
-                        }
-                        catch
-                        {
-                            LogUtility.Error($"Failed to process Shop Slot item when this item was received: ({item.ItemDisplayName} from {item.Player.Name})");
-                        }
-
+                        HandleThreshholdItem(item, source, itemId.ToString());
                         break;
                     }
                 case APItem.SwarmingElites:
@@ -382,7 +338,7 @@ namespace StS2AP.Patches
                 int addedGold = ApGrantDispatcher.AddUniversalBuffGold();
                 LogUtility.Success(
                     $"Converted universal buff {item.ItemName} (index {index}) into "
-                        + $"{ApGrantDispatcher.UniversalBuffGoldValue} shared AP gold; "
+                        + $"{UniversalBuffGold.ValuePerBuff} shared AP gold; "
                         + $"added {addedGold} gold per configured character after cumulative division"
                 );
                 return;
@@ -466,38 +422,11 @@ namespace StS2AP.Patches
         /// <summary>
         /// Helper for handling common threshold containers
         /// </summary>
-        private static void HandleThreshholdItem(
-            ItemInfo item,
-            Dictionary<long, int> source,
-            string name
-        )
+        private static void HandleThreshholdItem(ItemInfo item, Dictionary<long, int> source, string name)
         {
-            // Get the IDs for storing the item
-            var itemId = item.GetCharacterItemType();
             var offset = item.GetAPCharacterNumber();
-
-            // Increment the reward
-            try
-            {
-                var haveKey = source.TryGetValue(offset, out int amount);
-                if (!haveKey)
-                    amount = 0;
-                source[offset] = amount + 1;
-                LogUtility.Debug($"New Value for {name} is {source[offset]}");
-            }
-            catch (KeyNotFoundException e)
-            {
-                LogUtility.Error(
-                    $"{name} does not have a value for this character! "
-                        + $"({item.ItemDisplayName} from {item.Player.Name}): {e}"
-                );
-            }
-            catch
-            {
-                LogUtility.Error(
-                    $"Failed to process {name} when this item was received: ({item.ItemDisplayName} from {item.Player.Name})"
-                );
-            }
+            source[offset] = source.GetValueOrDefault(offset) + 1;
+            LogUtility.Debug($"New Value for {name} is {source[offset]}");
         }
 
         private static void PublishRestSiteProgress(bool liveDelivery)
@@ -517,7 +446,7 @@ namespace StS2AP.Patches
             bool liveDelivery,
             int receivedItemIndex,
             long characterOffset,
-            ApProgressiveStarterActionMessage.StarterKind kind,
+            StarterKind kind,
             int receivedCount)
         {
             if (MultiplayerSupport.IsMultiplayerScope)

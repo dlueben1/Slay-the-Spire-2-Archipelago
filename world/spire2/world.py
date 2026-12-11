@@ -12,8 +12,8 @@ from worlds.AutoWorld import World
 from .regions import create_regions
 from .rules import FALLBACK_REASON, is_sparse, select_logic, set_rules
 from . import rules_old
-from .logic_table import (COMBAT_GOLD_ITEMS, PATH_RELIC_REWARDS, REGIONS, RELIC_POWER, SMITH_POWER_BY_TIER,
-                          card_reward_strength, card_reward_table, card_rewards_needed)
+from .logic_table import (CHEST_GOLD_ITEMS, COMBAT_GOLD_ITEMS, PATH_RELIC_REWARDS, REGIONS, RELIC_POWER,
+                          SMITH_POWER_BY_TIER, card_reward_strength, card_reward_table, card_rewards_needed)
 from .web_world import SlayTheSpire2Web
 from .characters import (CharacterConfig, character_list, vanilla_character_ids, character_registry,
                          registered_character_blocks, unique_character_ids, character_identity,
@@ -22,12 +22,21 @@ from .constants import NUM_CUSTOM, ASCENSION_LIST, CHAR_OFFSET, GENERIC_CHARACTE
 from .items import (item_table, chars_to_items, bonus_item_table, ItemType, base_event_item_pairs, ItemData,
                     item_groups, BONUS_ENCHANTMENT_TIERS, BONUS_ENCHANTMENT_VALUES, BONUS_MAX_HP_LIMIT,
                     normalize_bonus_enchantment, parse_bonus_card_pool, SIGHTS)
-from .locations import location_table, MAX_CARD_REWARDS, loc_ids_to_data, LocationData, LocationType
+from .locations import (location_table, MAX_CARD_REWARDS, loc_ids_to_data, LocationData, LocationType,
+                        create_location_data)
 from .options import Spire2Options
 
 COMBAT_GOLD_ITEM_COUNT = COMBAT_GOLD_ITEMS
-ELITE_GOLD_ITEM_COUNT = 7
+CHEST_GOLD_ITEM_COUNT = CHEST_GOLD_ITEMS
+ELITE_GOLD_ITEM_COUNT = 9
 BOSS_GOLD_ITEM_COUNT = 2
+# Gold Sanity has more locations than gold items (Elite Gold 6 and 7 have no gold of their own).
+# Filler takes the rest, so the gold budget stays the same.
+GOLD_SANITY_FILLER_COUNT = (
+    sum(1 for data in create_location_data() if data.type == LocationType.Gold)
+    - (COMBAT_GOLD_ITEM_COUNT + ELITE_GOLD_ITEM_COUNT + CHEST_GOLD_ITEM_COUNT + BOSS_GOLD_ITEM_COUNT)
+)
+assert GOLD_SANITY_FILLER_COUNT >= 0, "Gold Sanity has more gold items than locations"
 
 SPARSE_SHOP_ITEM_TYPES = {ItemType.SHOP_CARD, ItemType.SHOP_NEUTRAL, ItemType.SHOP_RELIC, ItemType.SHOP_POTION,
                           ItemType.SHOP_REMOVE}
@@ -108,7 +117,7 @@ class SlayTheSpire2World(World):
     options_dataclass = Spire2Options
     options: Spire2Options
     # Named modded characters use ID blocks from 200, so IDs can reach 1,000,000 and above.
-    compat_flag = 3
+    compat_flag = 4
     origin_region_name = "Neow's Room"
 
     # Build the final Item Table
@@ -391,7 +400,7 @@ class SlayTheSpire2World(World):
         advanced_chars = list(self.options.advanced_characters.keys())
         char_options = unique_character_ids(advanced_chars)
         if len(char_options) != len(advanced_chars):
-            raise OptionError("Advanced Characters contains duplicate character IDs or aliases (case-insensitive)")
+            raise OptionError("Advanced Characters contains duplicate character IDs (case-insensitive)")
         if char_options != advanced_chars:
             raise OptionError("Advanced character IDs must not have leading or trailing whitespace")
         include_ascension_down = self.options.include_floor_checks.value != 0
@@ -476,11 +485,9 @@ class SlayTheSpire2World(World):
             # New logic counts Elite and Boss Gold only with Gold Sanity, for shop choices and each
             # act's shop gold; legacy boss gates still need it.
             classification = ItemClassification.useful
-        elif (self.effective_logic == 'new' and name.endswith(' Combat Gold')
-              and self.options.gold_sanity and self.options.shop_sanity):
-            # Each act's shop gold counts Combat Gold too. Many small items can meet it, so none
-            # needs balancing or a priority location.
-            classification = ItemClassification.progression_deprioritized_skip_balancing
+        elif name.endswith(' Chest Gold') and (self.effective_logic != 'new' or not self.options.gold_sanity):
+            # New logic counts Chest Gold like Elite Gold with Gold Sanity; old logic never does.
+            classification = ItemClassification.useful
         return SlayTheSpire2Item(data, name, classification, item_id, self.player)
 
     def build_filler_pools(self) -> None:
@@ -605,6 +612,8 @@ class SlayTheSpire2World(World):
                     if self.options.gold_sanity.value != 0:
                         if 'Combat Gold' in name:
                             amount = COMBAT_GOLD_ITEM_COUNT
+                        elif 'Chest Gold' in name:
+                            amount = CHEST_GOLD_ITEM_COUNT
                         elif 'Elite Gold' in name:
                             amount = ELITE_GOLD_ITEM_COUNT
                         elif 'Boss Gold' in name:
@@ -647,6 +656,8 @@ class SlayTheSpire2World(World):
                 )
                 filler_num = remaining_checks - progressive_starter_items
                 filler_counts.append((config, filler_num))
+            if self.options.gold_sanity.value and GOLD_SANITY_FILLER_COUNT:
+                filler_counts.append((config, GOLD_SANITY_FILLER_COUNT))
             # Pair up our event locations with our event items
             for base_event, base_item in base_event_item_pairs.items():
                 event = f"{config.name} {base_event}"

@@ -1,5 +1,3 @@
-using StS2AP.Persistence;
-using StS2AP.Data;
 using Archipelago.MultiClient.Net;
 using System.Text.Json;
 
@@ -145,29 +143,7 @@ namespace StS2AP.Utils
                 return;
             }
 
-            if (pending.Count == 0)
-                return;
-
-            var recognized = pending
-                .Where(bound.Session.Locations.AllLocations.Contains)
-                .ToHashSet();
-            int unrecognizedCount = pending.Count - recognized.Count;
-            if (unrecognizedCount > 0)
-            {
-                LogUtility.Warn(
-                    $"Kept {unrecognizedCount} pending location check(s) that are not present "
-                        + $"in AP session {bound.Identity}"
-                );
-            }
-            if (recognized.Count == 0)
-                return;
-
-            ArchipelagoClient.CheckedLocations.UnionWith(recognized);
-
-            LogUtility.Info(
-                $"Replaying {recognized.Count} pending location check(s) after reconnecting"
-            );
-            _ = SendAsync(bound, recognized.ToArray(), replaying: true);
+            ReplayPending(bound, pending, "location");
         }
 
         private static LocationCheckSendResult.DispatchStatus RecordAndSendMultiplayer(long[] locationIds)
@@ -201,9 +177,15 @@ namespace StS2AP.Utils
             pending.ExceptWith(bound.Session.Locations.AllLocationsChecked);
             if (GameUtility.CurrentPlayer is { } player)
                 ApRunData.PublishLocalProgress(player);
-            if (pending.Count == 0)
-                return;
+            ReplayPending(bound, pending, "multiplayer");
+        }
 
+        /// <summary>
+        /// Resends the pending checks this session knows about. Unknown ones stay pending, since
+        /// they may belong to a session that is not connected.
+        /// </summary>
+        private static void ReplayPending(BoundApSession bound, HashSet<long> pending, string kind)
+        {
             var recognized = pending
                 .Where(bound.Session.Locations.AllLocations.Contains)
                 .ToHashSet();
@@ -211,15 +193,15 @@ namespace StS2AP.Utils
             if (unrecognizedCount > 0)
             {
                 LogUtility.Warn(
-                    $"Kept {unrecognizedCount} pending multiplayer check(s) that are not "
-                        + $"present in AP session {bound.Identity}"
+                    $"Kept {unrecognizedCount} pending {kind} check(s) that are not present "
+                        + $"in AP session {bound.Identity}"
                 );
             }
             if (recognized.Count == 0)
                 return;
 
             ArchipelagoClient.CheckedLocations.UnionWith(recognized);
-            LogUtility.Info($"Replaying {recognized.Count} pending multiplayer check(s)");
+            LogUtility.Info($"Replaying {recognized.Count} pending {kind} check(s)");
             _ = SendAsync(bound, recognized.ToArray(), replaying: true);
         }
 
@@ -308,10 +290,9 @@ namespace StS2AP.Utils
         /// rooms has two independent sets of checked locations.
         /// </summary>
         private static string GetPendingCheckPath(ApSessionIdentity identity) =>
-            Path.Combine(
-                ApStorageLayout.PendingChecksDirectory(ApLocalStorage.SlotDirectory(
-                    identity.RoomSeed, identity.ApTeamId, identity.ApSlotId)),
-                $"{identity.GetFileKey()}.json");
+            ApStorageLayout.PendingChecks(
+                ApStorageLayout.SlotFolder(identity.RoomSeed, identity.ApTeamId, identity.ApSlotId),
+                identity.GetFileKey());
 
         /// <summary>
         /// Reads and validates an outbox. Its embedded identity, not its filename, is the
@@ -319,10 +300,11 @@ namespace StS2AP.Utils
         /// </summary>
         private static PendingCheckOutbox Load(string path, ApSessionIdentity expectedIdentity)
         {
-            if (!File.Exists(path))
+            string? json = ApLocalStorage.Store.ReadText(path);
+            if (json == null)
                 return PendingCheckOutbox.Create(expectedIdentity);
 
-            PendingCheckOutbox outbox = JsonSerializer.Deserialize<PendingCheckOutbox>(File.ReadAllText(path))
+            PendingCheckOutbox outbox = JsonSerializer.Deserialize<PendingCheckOutbox>(json)
                 ?? throw new JsonException("The pending-check outbox was empty.");
             if (outbox.SchemaVersion != PendingCheckOutbox.CurrentSchemaVersion)
             {
@@ -349,8 +331,7 @@ namespace StS2AP.Utils
         {
             if (outbox.LocationIds.Count == 0)
             {
-                if (File.Exists(path))
-                    File.Delete(path);
+                ApLocalStorage.Store.Delete(path);
                 return;
             }
 
@@ -360,7 +341,7 @@ namespace StS2AP.Utils
                 Identity = outbox.Identity,
                 LocationIds = new SortedSet<long>(outbox.LocationIds),
             };
-            ApStorageLayout.WriteAtomically(path, JsonSerializer.Serialize(persisted));
+            ApLocalStorage.Store.WriteText(path, JsonSerializer.Serialize(persisted));
         }
     }
 }

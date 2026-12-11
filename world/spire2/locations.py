@@ -58,9 +58,15 @@ def create_location_data() -> typing.List[LocationData]:
     return (
 
             [LocationData(f"Card Reward {j}", j, LocationType.Card_Reward) for j in range(1, MAX_CARD_REWARDS + 1)] +
-            [LocationData(f"Relic {j}", j + 26, LocationType.Relic) for j in range(1, 11)] +
+            # IDs 27-36 are the shared Relic 1-10 checks of seeds before CompatFlag 4. They stay
+            # retired here; the client still sends them for those seeds.
+            [LocationData(f"Chest Relic {j}", j + 160, LocationType.Relic) for j in range(1, 4)] +
+            [LocationData(f"Elite Relic {j}", j + 163, LocationType.Relic) for j in range(1, 8)] +
             [LocationData(f"Shop Slot {j}", j + 36, LocationType.Shop) for j in range(1, 17)] +
             [LocationData(f"Combat Gold {j}", j + 53, LocationType.Gold) for j in range(1, 21)] +
+            [LocationData(f"Elite Gold {j}", j + 153, LocationType.Gold) for j in range(1, 8)] +
+            # Chest Gold N is the run's Nth treasure chest, like Chest Relic N.
+            [LocationData(f"Chest Gold {j}", j + 170, LocationType.Gold) for j in range(1, 4)] +
             [LocationData(f"Potion Drop {j}", j + 78, LocationType.Potion) for j in range(1, 10)] +
             [LocationData('Press Start', 88, LocationType.Start),
              LocationData('Act 1 Campfire 1', 89, LocationType.Campfire),

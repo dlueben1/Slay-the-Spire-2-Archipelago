@@ -33,8 +33,7 @@ internal sealed partial class ApRunEconomyView : ScrollContainer
         }
         var economy = ApRunEconomy.Build(economyFloors, data.Log);
 
-        var gutter = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        gutter.AddThemeConstantOverride("margin_right", 16);
+        var gutter = ScrollGutter();
         AddChild(gutter);
         var page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         page.AddThemeConstantOverride("separation", 20);
@@ -55,11 +54,9 @@ internal sealed partial class ApRunEconomyView : ScrollContainer
         page.AddChild(tiles);
 
         var chartPanel = ApRunRecapView.Panel(PanelColor, PanelBorder, 14, 18f);
-        var chartBox = new VBoxContainer();
-        chartBox.AddThemeConstantOverride("separation", 10);
+        var chartBox = VBox(10);
         chartPanel.AddChild(chartBox);
-        var heading = new HBoxContainer();
-        heading.AddThemeConstantOverride("separation", 10);
+        var heading = HBox(10);
         heading.AddChild(Label("Gold by floor", 21, Text, bold: true));
         var caption = Label("hover a floor for its gold", 14, TextMuted);
         caption.SizeFlagsVertical = SizeFlags.ShrinkEnd;
@@ -70,8 +67,7 @@ internal sealed partial class ApRunEconomyView : ScrollContainer
         chartBox.AddChild(new GoldChart(data.Floors, economyFloors, economy) { CustomMinimumSize = new Vector2(0f, 330f) });
         page.AddChild(chartPanel);
 
-        var flows = new HBoxContainer();
-        flows.AddThemeConstantOverride("separation", 18);
+        var flows = HBox(18);
         int most = new[] { economy.CombatGold, economy.OtherGold, economy.ApGold, economy.ShopSpent, economy.OtherSpent, economy.Lost, economy.Stolen }.Max();
         flows.AddChild(Breakdown("Where it came from", $"{economy.Gained} gold", most, new[]
         {
@@ -98,8 +94,7 @@ internal sealed partial class ApRunEconomyView : ScrollContainer
 
     private static Control Legend()
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 8);
+        var row = HBox(8);
         row.AddChild(new RunGraphSwatch(RunGraphMarker.Claim, Claim));
         row.AddChild(Label("AP gold claimed", 14, TextMuted));
         row.AddChild(new Control { CustomMinimumSize = new Vector2(10f, 0f) });
@@ -115,8 +110,7 @@ internal sealed partial class ApRunEconomyView : ScrollContainer
     {
         var panel = ApRunRecapView.Panel(PanelColor, PanelBorder, 14, 18f);
         panel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 12);
+        var box = VBox(12);
         panel.AddChild(box);
 
         var heading = new HBoxContainer();
@@ -128,8 +122,7 @@ internal sealed partial class ApRunEconomyView : ScrollContainer
 
         foreach (var (rowName, rowCaption, amount, color) in rows)
         {
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 14);
+            var row = HBox(14);
             var text = new VBoxContainer { CustomMinimumSize = new Vector2(230f, 0f) };
             text.AddThemeConstantOverride("separation", 0);
             text.AddChild(Label(rowName, 17, Text, bold: true));

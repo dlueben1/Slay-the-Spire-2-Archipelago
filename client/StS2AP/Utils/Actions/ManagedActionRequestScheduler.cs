@@ -31,10 +31,9 @@ public static class ManagedActionRequestScheduler
         Func<bool> isStillCurrent,
         Action onSuccess,
         Action<string> onFailure,
-        Func<bool>? canRequest = null)
+        Func<bool> canRequest)
     {
-        Func<bool> requestAllowed = canRequest ?? AlwaysAllowRequest;
-        if (requestAllowed() && tryRequest())
+        if (canRequest() && tryRequest())
         {
             onSuccess();
             return;
@@ -44,7 +43,7 @@ public static class ManagedActionRequestScheduler
             actionId,
             description,
             tryRequest,
-            requestAllowed,
+            canRequest,
             isStillCurrent,
             onSuccess,
             onFailure,
@@ -146,6 +145,4 @@ public static class ManagedActionRequestScheduler
         _sceneTree = null;
         _processFrameHooked = false;
     }
-
-    private static bool AlwaysAllowRequest() => true;
 }

@@ -1,8 +1,5 @@
 using MegaCrit.Sts2.Core.Saves.Managers;
-using MegaCrit.Sts2.Core.Runs.History;
-using StS2AP.Persistence;
 using Archipelago.MultiClient.Net.Models;
-using Godot;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -21,7 +18,7 @@ internal static class ApRunGraphRecorder
     private static ApRunGraphStore? _activeStore;
 
     /// <summary>Every slot's logs, for looking runs up by StartTime.</summary>
-    internal static ApRunGraphArchive Archive => new(ApLocalStorage.Root);
+    internal static ApRunGraphArchive Archive => new(ApLocalStorage.Store);
 
     /// <summary>
     /// The game's history for a finished run, read from the profile it was played on, since Past
@@ -32,6 +29,18 @@ internal static class ApRunGraphRecorder
         var saves = SaveManager.Instance;
         return new RunHistorySaveManager(log.ProfileId ?? saves.CurrentProfileId, saves._saveStore, saves._migrationManager)
             .LoadHistory($"{log.StartTime}.run");
+    }
+
+    private static ApRunGraphStore SlotStore(string seed, int team, int slot) =>
+        new(ApLocalStorage.Store, ApStorageLayout.RunGraphsFolder(ApStorageLayout.SlotFolder(seed, team, slot)));
+
+    /// <summary>The run logs of the connected AP slot, or null while no slot is connected.</summary>
+    internal static ApRunGraphStore? CurrentSlotStore()
+    {
+        var session = ArchipelagoClient.Session;
+        if (!ArchipelagoClient.HasAuthenticatedSlot || session == null)
+            return null;
+        return SlotStore(session.RoomState.Seed, session.ConnectionInfo.Team, session.ConnectionInfo.Slot);
     }
 
     /// <summary>Opens the log for a new or continued run, or stops recording for a non-AP run.</summary>
@@ -50,8 +59,7 @@ internal static class ApRunGraphRecorder
             int team = session.ConnectionInfo.Team;
             int slot = session.ConnectionInfo.Slot;
             // A continued run keeps the folder its log is already in.
-            var store = Archive.Find(startTime) ?? new ApRunGraphStore(ApStorageLayout.RunGraphsDirectory(
-                ApLocalStorage.SlotDirectory(seed, team, slot)));
+            var store = Archive.Find(startTime) ?? SlotStore(seed, team, slot);
             var log = store.Load(startTime, out string? error) ?? new ApRunGraphLog
             {
                 StartTime = startTime,
@@ -62,6 +70,7 @@ internal static class ApRunGraphRecorder
 
             var me = LocalContext.GetMe(state) ?? state.Players.FirstOrDefault();
             log.Seed = seed;
+            log.RunSeed = state.Rng.StringSeed;
             log.Team = team;
             log.Slot = slot;
             log.ProfileId = SaveManager.Instance.CurrentProfileId;

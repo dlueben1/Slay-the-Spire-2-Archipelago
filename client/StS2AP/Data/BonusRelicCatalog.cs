@@ -1,9 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
 using Newtonsoft.Json.Linq;
-using StS2AP.Utils;
 
 namespace StS2AP.Data
 {
@@ -98,32 +93,22 @@ namespace StS2AP.Data
         }
 
         /// <summary>
-        /// Reads one JSON file from data/ beneath the folder containing the mod DLL.
-        /// The mod root is reserved for the manifest and other loader-facing files.
+        /// Reads one JSON file from the data/ folder shipped in the mod's folder. The mod root is
+        /// reserved for the manifest and other loader-facing files.
         /// </summary>
         private static bool TryReadJsonFile(string fileName, out JToken? root)
         {
             root = null;
             try
             {
-                string? modDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-                if (string.IsNullOrEmpty(modDirectory))
+                string? json = ApLocalStorage.ReadModFolderText($"data/{fileName}");
+                if (json == null)
                 {
-                    LogUtility.Warn($"Bonus relic catalog could not resolve the mod directory for {fileName}");
+                    LogUtility.Warn($"Bonus relic catalog file not found in the mod's data folder: {fileName}");
                     return false;
                 }
 
-                string path = Path.Combine(modDirectory, "data", fileName);
-                // The compatibility loader places the client assembly under lib/<version>.
-                if (!File.Exists(path) && Path.GetFileName(Path.GetDirectoryName(modDirectory)) == "lib")
-                    path = Path.GetFullPath(Path.Combine(modDirectory, "..", "..", "data", fileName));
-                if (!File.Exists(path))
-                {
-                    LogUtility.Warn($"Bonus relic catalog file not found in the mod data directory: {path}");
-                    return false;
-                }
-
-                root = JToken.Parse(File.ReadAllText(path));
+                root = JToken.Parse(json);
                 return true;
             }
             catch (Exception ex)

@@ -13,7 +13,6 @@ namespace StS2AP.UI
         private static Label? _counterLabel;
         private static Godot.Timer? _refreshTimer;
 
-        private const string FontPath = "res://fonts/kreon_regular.ttf";
         private const int CanvasLayerIndex = 100;
         private const int FontSize = 22;
         private const int OutlineSize = 6;
@@ -63,16 +62,7 @@ namespace StS2AP.UI
                 _counterLabel.AddThemeFontSizeOverride("font_size", FontSize);
                 _counterLabel.AddThemeConstantOverride("outline_size", OutlineSize);
 
-                try
-                {
-                    var font = GD.Load<Font>(FontPath);
-                    if (font != null)
-                        _counterLabel.AddThemeFontOverride("font", font);
-                }
-                catch (Exception ex)
-                {
-                    LogUtility.Warn($"[RelicDebug] Could not load font: {ex.Message}");
-                }
+                OverlayUi.ApplyKreon(_counterLabel, "font", "RelicDebug");
 
                 _refreshTimer = new Godot.Timer
                 {
@@ -122,7 +112,7 @@ namespace StS2AP.UI
             _counterLabel.Text =
                 $"Relic receipts waiting: {receiptCount}\n" +
                 $"Banked relics: {progress.BankedRelicRewards}\n" +
-                $"Relic reward attempts: {progress.RelicRewardsAttempted}\n" +
+                $"Relic rewards earned: {progress.RelicRewardsAttempted}\n" +
                 $"Relics received: {receivedCount}";
         }
     }

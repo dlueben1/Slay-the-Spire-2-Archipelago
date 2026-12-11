@@ -72,8 +72,8 @@ class TestCharacterRegistry(unittest.TestCase):
         self.assertEqual(location_table, {name: locations[name] for name in location_table})
         self.assertEqual(block * CHAR_OFFSET + 4, items["Future Vanilla Progressive Ancient"].code)
 
-    def test_aliases_cannot_shadow_another_registered_character(self):
-        with self.assertRaisesRegex(ValueError, "ambiguous alias"):
+    def test_display_names_cannot_spell_another_internal_id(self):
+        with self.assertRaisesRegex(ValueError, "display name that spells an internal ID"):
             create_character_registry(predefined=(
                 CharacterDefinition("Example", "EXAMPLE-MOD"),
                 CharacterDefinition("example-mod", "ANOTHER-MOD"),
@@ -110,50 +110,16 @@ class TestCharacterRosters(unittest.TestCase):
                          ModdedCharacters.from_any([" Z-Mod ", "watcher-watcher", "z-MOD",
                                                     "A-Mod", "WATCHER-WATCHER"]).value)
 
-    def test_aliases_and_internal_ids_share_one_basic_roster_entry(self):
-        world = self.generate(modded_characters=[" watcher ", "WATCHER-WATCHER", "ModA",
-                                                "guardian-guardian", "GUARDIAN"])
-        self.assertEqual(["Watcher", "Custom Character 1", "Guardian"],
-                         [c.name for c in world.characters])
-        self.assertEqual(["WATCHER-WATCHER", "ModA", "GUARDIAN-GUARDIAN"],
-                         [c.official_name for c in world.characters])
-        self.assertEqual([1, 2, 3], [c.mod_num for c in world.characters])
-
-    def test_every_predefined_alias_matches_its_internal_id_in_both_modes(self):
-        # A single roster is capped at NUM_CUSTOM modded characters, so check the registry in batches.
-        batches = [PREDEFINED_CHARACTERS[start:start + NUM_CUSTOM]
-                   for start in range(0, len(PREDEFINED_CHARACTERS), NUM_CUSTOM)]
+    def test_fixed_start_accepts_internal_id_in_either_case(self):
         for advanced in (False, True):
-            for batch in batches:
-                aliases = [definition.name.swapcase() for definition in batch]
-                ids = [definition.internal_id for definition in batch]
-                def generate(roster):
-                    return self.generate(modded_characters=roster, use_advanced_characters=advanced,
-                                         advanced_characters={name: {"progressive_starter_card": True}
-                                                              for name in roster})
-                by_alias, by_id = generate(aliases), generate(ids)
-                self.assertEqual([(c.name, c.official_name, c.char_offset, c.mod_num) for c in by_id.characters],
-                                 [(c.name, c.official_name, c.char_offset, c.mod_num) for c in by_alias.characters])
-                self.assertEqual([(loc.name, loc.address) for loc in by_id.get_locations()],
-                                 [(loc.name, loc.address) for loc in by_alias.get_locations()])
-                if advanced:
-                    self.assertTrue(all(c.progressive_starter_card for c in by_alias.characters))
-
-    def test_fixed_start_accepts_alias_or_internal_id_with_either_roster_spelling(self):
-        for advanced in (False, True):
-            for roster_name, unlocked in (("Watcher", "WATCHER-WATCHER"),
-                                          ("WATCHER-WATCHER", "watcher")):
-                roster = ["Guardian", roster_name, "ModA"]
+            for roster_name, unlocked in (("watcher-watcher", "WATCHER-WATCHER"),
+                                          ("WATCHER-WATCHER", "watcher-watcher")):
+                roster = ["GUARDIAN-GUARDIAN", roster_name, "ModA"]
                 world = self.generate(modded_characters=roster, use_advanced_characters=advanced,
                                       advanced_characters={name: {} for name in roster},
                                       lock_characters=2, unlocked_character=unlocked, pick_num_characters=1)
                 self.assertEqual([("Watcher", "WATCHER-WATCHER", False)],
                                  [(c.name, c.official_name, c.locked) for c in world.characters])
-
-    def test_advanced_alias_and_internal_id_duplicates_are_rejected(self):
-        with self.assertRaisesRegex(OptionError, "duplicate character IDs or aliases"):
-            self.generate(use_advanced_characters=True,
-                          advanced_characters={"Watcher": {}, "WATCHER-WATCHER": {}})
 
     def test_basic_and_advanced_preserve_order_and_number_only_unknown_characters(self):
         roster = ["WATCHER-WATCHER", "Z-Mod", "GUARDIAN-GUARDIAN", "A-Mod"]

@@ -26,6 +26,11 @@ EXTRA_STS2_API_COMPATS = tuple(
 SUPPORTED_STS2_API_COMPATS = (MAIN_STS2_API_COMPAT, *EXTRA_STS2_API_COMPATS, BETA_STS2_API_COMPAT)
 EXPECTED_MOD_ID = "Archipelago"
 EXCLUDED_CLIENT_FILES = {"0Harmony.dll", "GodotSharp.dll", "sts2.dll"}
+# The Workshop accepts only C# and GDScript code in a mod, so nothing that runs another language or
+# a native program may ship in the client. The APWorld is Python and is a separate release asset.
+FORBIDDEN_CLIENT_SUFFIXES = {
+    ".apworld", ".py", ".exe", ".so", ".dylib", ".ps1", ".bat", ".cmd", ".sh",
+}
 RITSULIB_ASSEMBLY_PREFIXES = ("sts2.ritsulib", "sts2-ritsulib")
 REQUIRED_CLIENT_FILES = {
     "Archipelago.json",
@@ -33,11 +38,8 @@ REQUIRED_CLIENT_FILES = {
     "Archipelago.pck",
     "Archipelago.MultiClient.Net.dll",
     "Newtonsoft.Json.dll",
-    "StS2AP.Domain.dll",
-    "FSharp.Core.dll",
     "data/relic_custom_pools.data",
     "data/bonus_relic_blacklist.data",
-    APWORLD_ARCHIVE_NAME,
     VARIANT_MANIFEST_NAME,
     *(f"lib/{compat}/Archipelago.dll" for compat in SUPPORTED_STS2_API_COMPATS),
     *(f"lib/{compat}/compat-target.txt" for compat in SUPPORTED_STS2_API_COMPATS),
@@ -174,6 +176,8 @@ def validate_archive_entry_name(name: str) -> None:
     path = Path(name)
     if not name or name.startswith(("/", "\\")) or "\\" in name or ".." in path.parts:
         raise ReleaseError(f"Invalid client archive path: {name!r}")
+    if path.suffix.lower() in FORBIDDEN_CLIENT_SUFFIXES:
+        raise ReleaseError(f"The client archive may not contain {name!r}: Workshop mods ship only C# and GDScript code")
     if name.endswith("/"):
         if name in ALLOWED_CLIENT_DIRECTORIES:
             return
@@ -219,6 +223,14 @@ def verify_client_archive(path: Path, expected_version: str | None = None) -> No
         raise ReleaseError(
             f"{path.name} contains a client manifest without id {EXPECTED_MOD_ID!r}"
         )
+    # From 0.115.0 the game loads these DLLs itself, from the mod's root folder, and skips the
+    # whole manifest when an entry is not a plain file name.
+    extra_dlls = manifest.get("extra_dlls", [])
+    if not isinstance(extra_dlls, list):
+        raise ReleaseError(f"{path.name} has an Archipelago.json extra_dlls that is not a list")
+    for extra_dll in extra_dlls:
+        if not isinstance(extra_dll, str) or "/" in extra_dll or "\\" in extra_dll or extra_dll not in names:
+            raise ReleaseError(f"{path.name} lists {extra_dll!r} in extra_dlls, but has no such file at its root")
     archive_version = SemVer.parse(manifest.get("version"), "built client version")
     if expected_version is not None and str(archive_version) != expected_version:
         raise ReleaseError(

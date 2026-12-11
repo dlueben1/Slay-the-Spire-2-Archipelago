@@ -6,10 +6,10 @@ from BaseClasses import CollectionState
 from test.general import setup_multiworld
 from worlds.spire2 import SlayTheSpire2World
 from worlds.spire2.characters import character_list
-from worlds.spire2.logic_table import (BOSS_GOLD, COMBAT_GOLD, ELITE_GOLD, PATH_RELIC_REWARDS, REGIONS,
+from worlds.spire2.logic_table import (BOSS_GOLD, CHEST_GOLD_ITEM, ELITE_GOLD, PATH_RELIC_REWARDS, REGIONS,
                                        SHOP_GOLD_BY_COST_MODE, SHOP_SLOT_VALUES)
 from worlds.spire2.rules import SpireHasPower
-from worlds.spire2.world import BOSS_GOLD_ITEM_COUNT, COMBAT_GOLD_ITEM_COUNT, ELITE_GOLD_ITEM_COUNT
+from worlds.spire2.world import BOSS_GOLD_ITEM_COUNT, CHEST_GOLD_ITEM_COUNT, ELITE_GOLD_ITEM_COUNT
 
 
 class LogicTests(unittest.TestCase):
@@ -124,7 +124,7 @@ class LogicTests(unittest.TestCase):
         self.assertEqual([0, 0, 0], penalties)
 
     def test_gold_items_cover_every_shop(self):
-        supply = (COMBAT_GOLD_ITEM_COUNT * COMBAT_GOLD + ELITE_GOLD_ITEM_COUNT * ELITE_GOLD
+        supply = (CHEST_GOLD_ITEM_COUNT * CHEST_GOLD_ITEM + ELITE_GOLD_ITEM_COUNT * ELITE_GOLD
                   + BOSS_GOLD_ITEM_COUNT * BOSS_GOLD)
         for cost_mode, needed in enumerate(SHOP_GOLD_BY_COST_MODE):
             with self.subTest(cost_mode=cost_mode):
@@ -139,7 +139,7 @@ class LogicTests(unittest.TestCase):
         items = (("Card Reward", 25), ("Rare Card Reward", 4), ("Relic", 13),
                  ("Progressive Starter Card", 3), ("Progressive Starter Relic", 3),
                  ("Progressive Rest", 4), ("Progressive Smith", 4), ("Progressive Shop Remove", 4),
-                 ("Progressive Ancient", 4), ("Elite Gold", 8), ("Boss Gold", 3),
+                 ("Progressive Ancient", 4), ("Elite Gold", 10), ("Boss Gold", 3),
                  *((item, len(values) + 1) for item, values in SHOP_SLOT_VALUES))
         rng = random.Random(2026)
         failures = []

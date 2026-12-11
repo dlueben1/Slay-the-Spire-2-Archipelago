@@ -3,7 +3,6 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Nodes.Rewards;
 using MegaCrit.Sts2.Core.Nodes.Screens;
@@ -25,8 +24,8 @@ namespace StS2AP.Patches
     {
 
         /// <summary>
-        /// Adds the numbered AP check for one native Elite or Black Star relic. A waiting receipt
-        /// keeps that exact reward; otherwise the reward is removed and its earned bank remains.
+        /// Adds the numbered AP check for an Elite's native relic. A waiting receipt keeps that
+        /// exact reward; otherwise the reward is removed and its earned bank remains.
         /// </summary>
         private static void ProcessNativeRelicReward(
             List<Reward> rewards,
@@ -34,20 +33,19 @@ namespace StS2AP.Patches
             Player player
         )
         {
-            if (!RelicRewardUtility.RecordEligibleReward(player, out var rewardNumber))
+            if (!RelicRewardUtility.RecordEligibleReward(
+                    player, RelicRewardSource.Elite, out var rewardNumber, out var sharedNumber))
                 return;
 
-            rewards.Add(new ArchipelagoReward(
-                player,
-                LocationData.GetRelicLocation(player, rewardNumber),
-                $"{player.APName()} Relic {rewardNumber}"
-            ));
+            var (locationId, locationName) = RelicRewardUtility.GetRelicCheck(
+                player, RelicRewardSource.Elite, rewardNumber, sharedNumber);
+            rewards.Add(new ArchipelagoReward(player, locationId, locationName));
 
             // The native reward already exists. A receipt decides whether it survives beside the check.
             if (!RelicRewardUtility.TryConsumeWaitingReceiptForNaturalReward(player))
                 rewards.Remove(relicReward);
             else
-                RelicSightChoices.OfferNativeChoice(rewards, relicReward, player);
+                RelicRewardChoices.OfferNativeChoice(rewards, relicReward, player);
         }
         /// <summary>
         /// Patches RewardsSet.GenerateRewardsFor to replace or inject Archipelago Location rewards.
@@ -161,17 +159,37 @@ namespace StS2AP.Patches
                                 ));
                             }
                         }
+
+                        // An elite's gold also pays a bonus check, whether or not the numbered
+                        // reward above has run out. Slots before CompatFlag 4 have no such checks.
+                        if (room.RoomType == RoomType.Elite && settings.HasCompat4Locations())
+                        {
+                            int eliteGoldNumber = MultiplayerLocationChecks.IncrementEliteGoldRewards(player);
+                            if (eliteGoldNumber <= ArchipelagoProgress._maxEliteGoldRewards)
+                            {
+                                __result.Add(new ArchipelagoReward(
+                                    player,
+                                    LocationData.GetEliteGoldLocation(player, eliteGoldNumber),
+                                    $"{name} Elite Gold {eliteGoldNumber}"
+                                ));
+                            }
+                        }
                     }
                     var potionReward = __result.FirstOrDefault(r => r is PotionReward);
-                    if (potionReward != null && settings.PotionSanity)
+                    // A forced potion (White Beast Statue) stays native. Its combat gives a check
+                    // only when the normal potion odds would have dropped a potion.
+                    bool forcedPotion = Patches_ForcedPotionRewards.TryTakeNaturalRoll(player, out bool naturalPotion);
+                    if (potionReward != null && settings.PotionSanity && (!forcedPotion || naturalPotion))
                     {
                         int rewardNumber =
                             MultiplayerLocationChecks.IncrementPotionRewards(player);
                         // Have we already given out enough potion rewards?
                         if (rewardNumber <= ArchipelagoProgress._maxPotionRewards)
                         {
-                            // Replace this reward with an AP Location reward
-                            __result.Remove(potionReward);
+                            // Replace this reward with an AP Location reward. A forced potion
+                            // stays beside the check.
+                            if (!forcedPotion)
+                                __result.Remove(potionReward);
                             __result.Add(new ArchipelagoReward(
                                 player,
                                 LocationData.GetPotionDropLocation(player, rewardNumber),
@@ -208,8 +226,8 @@ namespace StS2AP.Patches
 
                 if (room.RoomType == RoomType.Elite)
                 {
-                    // The base reward is first. Hook-added relics such as Black Star are handled
-                    // at their own append point so each one gets a separate attempt.
+                    // The base reward is first. Black Star's extra relic stays a native reward
+                    // with no check.
                     var relicReward = __instance.Rewards.OfType<RelicReward>().FirstOrDefault();
                     if (relicReward != null)
                         ProcessNativeRelicReward(__instance.Rewards, relicReward, player);
@@ -229,12 +247,11 @@ namespace StS2AP.Patches
                     if (!candidate.GeneratesRelic
                         || !RelicReceiptMultiplayer.MarkChestOpened(run, player.NetId))
                         return;
-                    RelicRewardUtility.RecordFrozenChestReward(player, candidate.RewardNumber);
+                    int frozenSharedNumber = RelicRewardUtility.RecordFrozenChestReward(player, candidate.RewardNumber);
                     if (!candidate.ApGated) return;
-                    MultiplayerLocationChecks.QueueCheck(
-                        player,
-                        $"{player.APName()} Relic {candidate.RewardNumber}",
-                        LocationData.GetRelicLocation(player, candidate.RewardNumber));
+                    var (chestLocationId, chestLocationName) = RelicRewardUtility.GetRelicCheck(
+                        player, RelicRewardSource.Chest, candidate.RewardNumber, frozenSharedNumber);
+                    MultiplayerLocationChecks.QueueCheck(player, chestLocationName, chestLocationId);
                     if (candidate.ReceiptIndex is int receiptIndex)
                     {
                         if (!RelicRewardUtility.TryConsumeWaitingReceiptForNaturalReward(player, receiptIndex))
@@ -258,7 +275,8 @@ namespace StS2AP.Patches
                     return;
                 }
 
-                if (!RelicRewardUtility.RecordEligibleReward(player, out var rewardNumber))
+                if (!RelicRewardUtility.RecordEligibleReward(
+                        player, RelicRewardSource.Chest, out var rewardNumber, out var sharedNumber))
                     return;
 
                 // Opening the chest is the interaction that earns this check. Sending it here
@@ -267,11 +285,9 @@ namespace StS2AP.Patches
                 // The alternative was the chest opening 2 times or having to manually generate a relic
                 // I opted to use the native game default way. My rationale was that floor checks automatically send
                 // things out so what's 3 more.
-                MultiplayerLocationChecks.QueueCheck(
-                    player,
-                    $"{player.APName()} Relic {rewardNumber}",
-                    LocationData.GetRelicLocation(player, rewardNumber)
-                );
+                var (locationId, locationName) = RelicRewardUtility.GetRelicCheck(
+                    player, RelicRewardSource.Chest, rewardNumber, sharedNumber);
+                MultiplayerLocationChecks.QueueCheck(player, locationName, locationId);
 
                 var relicPicker = RunManager.Instance.TreasureRoomRelicSynchronizer;
                 var nativeRelicExists = relicPicker.CurrentRelics?.Count > 0;
@@ -309,7 +325,7 @@ namespace StS2AP.Patches
                 else
                 {
                     // The chest's relic is paired with an AP Relic.
-                    RelicSightChoices.OfferChestChoice(relicPicker, player);
+                    RelicRewardChoices.OfferChestChoice(relicPicker, player);
                 }
             }
         }
@@ -325,10 +341,7 @@ namespace StS2AP.Patches
         public static class GateTreasureRelicPicker
         {
             [HarmonyPrefix]
-            public static bool Prefix(
-                ref List<RelicModel> ____currentRelics,
-                ref PlayerVote ____predictedVote
-            )
+            public static bool Prefix(TreasureRoomRelicSynchronizer __instance)
             {
                 if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
                     MultiplayerFeature.CombatRewardLocations
@@ -345,7 +358,7 @@ namespace StS2AP.Patches
                     return true;
                 }
 
-                if (____currentRelics != null)
+                if (__instance._currentRelics != null)
                 {
                     throw new InvalidOperationException(
                         "Attempted to start new relic picking session while one was already occurring!"
@@ -355,15 +368,15 @@ namespace StS2AP.Patches
                 var player = GameUtility.CurrentPlayer;
                 if (player == null
                     || !MultiplayerLocationChecks.TryGetCheckSettings(player, out _)
-                    || ArchipelagoClient.Progress.RelicRewardsAttempted
-                        >= ArchipelagoProgress._maxRelicRewards
+                    || ArchipelagoClient.Progress.ChestRelicRewardsAttempted
+                        >= ArchipelagoProgress._maxChestRelicRewards
                     || RelicRewardUtility.HasWaitingReceiptForNaturalReward(player))
                 {
                     return true;
                 }
 
-                ____currentRelics = new List<RelicModel>();
-                ____predictedVote = new PlayerVote
+                __instance._currentRelics = new List<RelicModel>();
+                __instance._predictedVote = new PlayerVote
                 {
                     voteReceived = true,
                     index = 0,
@@ -372,7 +385,7 @@ namespace StS2AP.Patches
             }
 
             [HarmonyPostfix]
-            public static void Postfix(ref List<RelicModel> ____currentRelics)
+            public static void Postfix(TreasureRoomRelicSynchronizer __instance)
             {
                 if (!MultiplayerSupport.IsRealMultiplayerRun
                     || !MultiplayerSupport.ShouldRunReplicatedConstruction(
@@ -384,7 +397,7 @@ namespace StS2AP.Patches
 
                 var decision = RelicReceiptMultiplayer.GetChest(runState);
                 var generated = decision.Candidates.Where(c => c.GeneratesRelic).ToList();
-                if (generated.Count != (____currentRelics?.Count ?? 0)
+                if (generated.Count != (__instance._currentRelics?.Count ?? 0)
                     || !decision.Candidates.Select(c => c.PlayerNetId).SequenceEqual(runState.Players.Select(p => p.NetId))
                     || decision.Candidates.Where((c, i) =>
                         c.GeneratesRelic != Hook.ShouldGenerateTreasure(runState, runState.Players[i])).Any())
@@ -395,19 +408,19 @@ namespace StS2AP.Patches
                 // Every replica rolls every native candidate with MegaCrit's synchronized RNG and
                 // shared bag state. Filter only by the immutable host receipt mask, never by this
                 // peer's live AP history. Native multiplayer remains responsible for RNG agreement.
-                if (____currentRelics != null)
+                if (__instance._currentRelics != null)
                     for (int i = generated.Count - 1; i >= 0; i--)
-                        if (!generated[i].Keep) ____currentRelics.RemoveAt(i);
+                        if (!generated[i].Keep) __instance._currentRelics.RemoveAt(i);
 
                 LogUtility.Info(
                     $"Treasure AP picker: act={runState.CurrentActIndex + 1}, coord={runState.CurrentMapCoord}, "
-                        + $"candidates=[{string.Join(",", ____currentRelics?.Select(relic => relic.Id.ToString()) ?? [])}]."
+                        + $"candidates=[{string.Join(",", __instance._currentRelics?.Select(relic => relic.Id.ToString()) ?? [])}]."
                 );
-                if (____currentRelics?.Count > 0
-                    && ____currentRelics.Count < runState.Players.Count)
+                if (__instance._currentRelics?.Count > 0
+                    && __instance._currentRelics.Count < runState.Players.Count)
                 {
                     LogUtility.Info(
-                        $"Opening shared scarcity chest: {____currentRelics.Count} relic candidate(s) "
+                        $"Opening shared scarcity chest: {__instance._currentRelics.Count} relic candidate(s) "
                             + $"for {runState.Players.Count} players"
                     );
                 }
@@ -416,47 +429,6 @@ namespace StS2AP.Patches
                 // CompleteWithNoRelics after the chest opens; completing it during room entry
                 // emits RelicsAwarded twice and completes the UI's TaskCompletionSource twice.
                 RelicReceiptMultiplayer.MarkPickerReady(runState);
-            }
-        }
-
-        /// <summary>
-        /// Black Star appends its own native reward during reward hooks. Process only that new
-        /// reward so it stays independent from the base Elite relic and receives its own AP check.
-        /// </summary>
-        [HarmonyPatch(typeof(BlackStar), nameof(BlackStar.TryModifyRewards))]
-        public static class ProcessBlackStarRelicReward
-        {
-            [HarmonyPrefix]
-            public static void Prefix(List<Reward> rewards, out int __state)
-            {
-                __state = rewards.Count;
-            }
-
-            [HarmonyPostfix]
-            public static void Postfix(
-                Player player,
-                List<Reward> rewards,
-                AbstractRoom? room,
-                bool __result,
-                int __state
-            )
-            {
-                // AP_MP: Location completion must be attributed to the local AP owner only.
-                if (!MultiplayerSupport.ShouldRunReplicatedConstruction(
-                    MultiplayerFeature.CombatRewardLocations
-                ))
-                    return;
-
-                if (!__result
-                    || !MultiplayerLocationChecks.TryGetCheckSettings(player, out _)
-                    || room?.RoomType != RoomType.Elite)
-                {
-                    return;
-                }
-
-                var relicReward = rewards.Skip(__state).OfType<RelicReward>().FirstOrDefault();
-                if (relicReward != null)
-                    ProcessNativeRelicReward(rewards, relicReward, player);
             }
         }
 

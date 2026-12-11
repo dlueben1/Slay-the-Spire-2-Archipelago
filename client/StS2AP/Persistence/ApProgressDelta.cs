@@ -17,6 +17,10 @@ public sealed class ApProgressDelta
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RelicRewardsAttempted { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ChestRelicRewardsAttempted { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EliteRelicRewardsAttempted { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? BankedRelicRewards { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RelicRewardsAvailableAnytimeForRun { get; set; }
@@ -24,6 +28,10 @@ public sealed class ApProgressDelta
     public Dictionary<long, List<int>>? RelicReceiptIndexesByCharacter { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? GoldRewardsAttempted { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EliteGoldRewardsAttempted { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ChestGoldRewardsAttempted { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PotionRewardsAttempted { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -69,10 +77,14 @@ public sealed class ApProgressDelta
         || CardRewardsAttempted.HasValue
         || RareCardRewardsAttempted.HasValue
         || RelicRewardsAttempted.HasValue
+        || ChestRelicRewardsAttempted.HasValue
+        || EliteRelicRewardsAttempted.HasValue
         || BankedRelicRewards.HasValue
         || RelicRewardsAvailableAnytimeForRun.HasValue
         || RelicReceiptIndexesByCharacter != null
         || GoldRewardsAttempted.HasValue
+        || EliteGoldRewardsAttempted.HasValue
+        || ChestGoldRewardsAttempted.HasValue
         || PotionRewardsAttempted.HasValue
         || BossRewardsDistributed.HasValue
         || GoldRedeemed.HasValue
@@ -110,6 +122,8 @@ public sealed class ApProgressDelta
             CardRewardsAttempted = Changed(before.CardRewardsAttempted, after.CardRewardsAttempted),
             RareCardRewardsAttempted = Changed(before.RareCardRewardsAttempted, after.RareCardRewardsAttempted),
             RelicRewardsAttempted = Changed(before.RelicRewardsAttempted, after.RelicRewardsAttempted),
+            ChestRelicRewardsAttempted = Changed(before.ChestRelicRewardsAttempted, after.ChestRelicRewardsAttempted),
+            EliteRelicRewardsAttempted = Changed(before.EliteRelicRewardsAttempted, after.EliteRelicRewardsAttempted),
             BankedRelicRewards = Changed(before.BankedRelicRewards, after.BankedRelicRewards),
             RelicRewardsAvailableAnytimeForRun = Changed(
                 before.RelicRewardsAvailableAnytimeForRun,
@@ -122,6 +136,8 @@ public sealed class ApProgressDelta
                 ? null
                 : CloneRelicReceiptMap(after.RelicReceiptIndexesByCharacter),
             GoldRewardsAttempted = Changed(before.GoldRewardsAttempted, after.GoldRewardsAttempted),
+            EliteGoldRewardsAttempted = Changed(before.EliteGoldRewardsAttempted, after.EliteGoldRewardsAttempted),
+            ChestGoldRewardsAttempted = Changed(before.ChestGoldRewardsAttempted, after.ChestGoldRewardsAttempted),
             PotionRewardsAttempted = Changed(before.PotionRewardsAttempted, after.PotionRewardsAttempted),
             BossRewardsDistributed = Changed(before.BossRewardsDistributed, after.BossRewardsDistributed),
             GoldRedeemed = Changed(before.GoldRedeemed, after.GoldRedeemed),
@@ -223,11 +239,15 @@ public sealed class ApProgressDelta
         Apply(CardRewardsAttempted, value => result.CardRewardsAttempted = value);
         Apply(RareCardRewardsAttempted, value => result.RareCardRewardsAttempted = value);
         Apply(RelicRewardsAttempted, value => result.RelicRewardsAttempted = value);
+        Apply(ChestRelicRewardsAttempted, value => result.ChestRelicRewardsAttempted = value);
+        Apply(EliteRelicRewardsAttempted, value => result.EliteRelicRewardsAttempted = value);
         Apply(BankedRelicRewards, value => result.BankedRelicRewards = value);
         Apply(RelicRewardsAvailableAnytimeForRun, value => result.RelicRewardsAvailableAnytimeForRun = value);
         if (RelicReceiptIndexesByCharacter != null)
             result.RelicReceiptIndexesByCharacter = CloneRelicReceiptMap(RelicReceiptIndexesByCharacter);
         Apply(GoldRewardsAttempted, value => result.GoldRewardsAttempted = value);
+        Apply(EliteGoldRewardsAttempted, value => result.EliteGoldRewardsAttempted = value);
+        Apply(ChestGoldRewardsAttempted, value => result.ChestGoldRewardsAttempted = value);
         Apply(PotionRewardsAttempted, value => result.PotionRewardsAttempted = value);
         Apply(BossRewardsDistributed, value => result.BossRewardsDistributed = value);
         Apply(GoldRedeemed, value => result.GoldRedeemed = value);
@@ -280,6 +300,8 @@ public sealed class ApProgressDelta
         CardRewardsAttempted = source.CardRewardsAttempted,
         RareCardRewardsAttempted = source.RareCardRewardsAttempted,
         RelicRewardsAttempted = source.RelicRewardsAttempted,
+        ChestRelicRewardsAttempted = source.ChestRelicRewardsAttempted,
+        EliteRelicRewardsAttempted = source.EliteRelicRewardsAttempted,
         CombatsSinceLastWaxMelt = source.CombatsSinceLastWaxMelt,
         BonusRelicAssignments = new(source.BonusRelicAssignments),
         BankedRelicRewards = source.BankedRelicRewards,
@@ -287,6 +309,8 @@ public sealed class ApProgressDelta
         RelicRewardsAvailableAnytimeForRun = source.RelicRewardsAvailableAnytimeForRun,
         RelicReceiptIndexesByCharacter = CloneRelicReceiptMap(source.RelicReceiptIndexesByCharacter),
         GoldRewardsAttempted = source.GoldRewardsAttempted,
+        EliteGoldRewardsAttempted = source.EliteGoldRewardsAttempted,
+        ChestGoldRewardsAttempted = source.ChestGoldRewardsAttempted,
         PotionRewardsAttempted = source.PotionRewardsAttempted,
         BossRewardsDistributed = source.BossRewardsDistributed,
         RelicChoiceAssignments = source.RelicChoiceAssignments.ToDictionary(
@@ -323,7 +347,7 @@ public sealed class ApProgressDelta
 
     private static int? Changed(int before, int after) => before == after ? null : after;
 
-    private static bool RelicReceiptMapsEqual(
+    internal static bool RelicReceiptMapsEqual(
         IReadOnlyDictionary<long, List<int>> left,
         IReadOnlyDictionary<long, List<int>> right) =>
         left.Count == right.Count
@@ -331,7 +355,7 @@ public sealed class ApProgressDelta
             right.TryGetValue(pair.Key, out List<int>? values)
             && pair.Value.SequenceEqual(values));
 
-    private static bool CountMapsEqual(
+    internal static bool CountMapsEqual(
         IReadOnlyDictionary<long, int> left,
         IReadOnlyDictionary<long, int> right) =>
         left.Count == right.Count

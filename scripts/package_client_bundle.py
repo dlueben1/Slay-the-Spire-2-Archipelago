@@ -17,8 +17,6 @@ def assemble(repo: Path, output: Path, configuration: str, main: str, beta: str,
     output = output.resolve()
     versions = (main, *extra, beta)
     required_files = ["Archipelago.pck", "Archipelago.json"]
-    if not local:
-        required_files.append("spire2.apworld")
     for required in required_files:
         if not (output / required).is_file():
             raise ValueError(f"Package staging is missing {required}: {output}")
@@ -67,9 +65,6 @@ def assemble(repo: Path, output: Path, configuration: str, main: str, beta: str,
             continue
         shutil.copy2(dll, output / dll.name)
     shutil.copytree(dependencies / "data", output / "data", dirs_exist_ok=True)
-    for dependency in ("StS2AP.Domain.dll", "FSharp.Core.dll"):
-        if not (output / dependency).is_file():
-            raise ValueError(f"Package is missing required dependency {dependency}")
     loader = repo / "client/StS2AP.Loader/bin" / configuration / "net9.0/Archipelago.Loader.dll"
     shutil.copy2(loader, output / "Archipelago.dll")
     (output / "archipelago-variants.manifest").write_text(

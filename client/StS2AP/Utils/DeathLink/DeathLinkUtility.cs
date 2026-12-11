@@ -26,10 +26,17 @@ namespace StS2AP.Utils
         // AP_MP: multiplayer effects are enabled only through the reviewed synchronized transport.
         public static bool IsDeathLinkEnabled =>
             MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.DeathLink)
-            && (!MultiplayerSupport.UsesFrozenHostSettings
-                && ArchipelagoClient.LocalSettings.Value.OverrideDeathLinkOptions
+            && (UsesLocalDeathLinkOptions
                 ? ArchipelagoClient.LocalSettings.Value.EnableDeathLink
                 : (ArchipelagoClient.Settings?.IsDeathLinkEnabled ?? false));
+
+        /// <summary>
+        /// The client's own Death Link options apply when the player overrides the slot's, except
+        /// in a run that uses the host's frozen settings.
+        /// </summary>
+        private static bool UsesLocalDeathLinkOptions =>
+            !MultiplayerSupport.UsesFrozenHostSettings
+            && ArchipelagoClient.LocalSettings.Value.OverrideDeathLinkOptions;
 
         public static void Initialize()
         {
@@ -47,8 +54,7 @@ namespace StS2AP.Utils
         /// The percentage of your Max Health to use when calculating the damage you take from a Death Link.
         /// </summary>
         public static int DeathLinkDamagePercent =>
-            !MultiplayerSupport.UsesFrozenHostSettings
-                && ArchipelagoClient.LocalSettings.Value.OverrideDeathLinkOptions
+            UsesLocalDeathLinkOptions
                 ? ArchipelagoClient.LocalSettings.Value.DeathLinkPercentDamage
                 : ArchipelagoClient.Settings?.DeathLinkDamagePercent ?? 0;
 
@@ -62,8 +68,7 @@ namespace StS2AP.Utils
         // AP_MP: synchronized DeathLink damage is enabled separately from permanent deck mutation.
         public static bool AreDeathFragmentsEnabled =>
             MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.DeathFragments)
-            && (!MultiplayerSupport.UsesFrozenHostSettings
-                && ArchipelagoClient.LocalSettings.Value.OverrideDeathLinkOptions
+            && (UsesLocalDeathLinkOptions
                 ? ArchipelagoClient.LocalSettings.Value.EnableDeathFragments
                 : (ArchipelagoClient.Settings?.EnableDeathFragments ?? false));
 
@@ -122,7 +127,6 @@ namespace StS2AP.Utils
             if (!IsDeathLinkEnabled)
                 return;
 
-            // Log the Death Link
             LogUtility.Info($"Received Death Link from {info.Source}");
 
             // If we're not in the run, there's nothing to do other than log it

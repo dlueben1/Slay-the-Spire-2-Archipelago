@@ -34,5 +34,9 @@
   "AP_CAMPFIRE_BREWING.title": "Campfire Brewing",
   "AP_CAMPFIRE_BREWING.description": "Once per campfire, brew a random potion. You can still rest or upgrade afterwards.",
   "AP_ENDLESS_UPGRADES.title": "Endless Upgrades",
-  "AP_ENDLESS_UPGRADES.description": "Cards can be [gold]Upgraded[/gold] any number of times. Each upgrade adds the card's upgrade bonus again."
+  "AP_ENDLESS_UPGRADES.description": "Cards can be [gold]Upgraded[/gold] any number of times. Each upgrade adds the card's upgrade bonus again.",
+  "AP_RELIC_CHOICE.title": "Relic Choice",
+  "AP_RELIC_CHOICE.description": "Relic rewards offer one more relic to choose from. The ones you leave go back into the relic pool.",
+  "AP_HONED.title": "Honed",
+  "AP_HONED.description": "Cards in Archipelago card rewards, Rare ones included, are 25% more likely to be [gold]Upgraded[/gold]."
 }

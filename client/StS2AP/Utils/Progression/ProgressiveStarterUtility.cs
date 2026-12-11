@@ -6,8 +6,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using StS2AP.Extensions;
-using StS2AP.Domain;
-using StS2AP.DomainAdapters;
 
 namespace StS2AP.Utils
 {
@@ -189,39 +187,34 @@ namespace StS2AP.Utils
         {
             var progress = ArchipelagoClient.Progress;
             var state = kind.Match(
-                () => ProgressiveStarterAdapter.DecodeSingleplayer(kind, progress.ProgressiveStarterCardBaseId,
+                () => StarterProgression.DecodeSingleplayer(kind, progress.ProgressiveStarterCardBaseId,
                     progress.ProgressiveStarterCardUpgradedId, progress.ProgressiveStarterCardTier),
-                () => ProgressiveStarterAdapter.DecodeSingleplayer(kind, progress.ProgressiveStarterRelicBaseId,
+                () => StarterProgression.DecodeSingleplayer(kind, progress.ProgressiveStarterRelicBaseId,
                     progress.ProgressiveStarterRelicUpgradedId, progress.ProgressiveStarterRelicTier));
             var received = kind.Match(() => progress.ProgressiveStarterCards, () => progress.ProgressiveStarterRelics);
             var target = GetTargetTier(received, player);
             if (target == ProgressiveStarterTier.Unsupported)
                 return; // No configured AP character offset: retain the existing fail-open behavior.
-            int desired = state.Match(() => -1, () => -1, (_, _) => (int)target);
-            var plan = ProgressiveStarterAdapter.Require(StarterProgression.Plan(state, state, context, desired));
+            var desired = state is SupportedStarter<StarterMapping> ? target : ProgressiveStarterTier.Unsupported;
+            var plan = StarterProgression.Plan(state, state, context, desired);
 
             foreach (StarterOperation operation in plan.Operations)
             {
-                bool applied = await state.Match(
-                    () => Task.FromResult(false),
-                    () => Task.FromResult(false),
-                    (mapping, _) => mapping.Kind.Match(
-                        () => ApplyCardOperation(player, mapping, operation),
-                        () => ApplyRelicOperation(player, mapping, operation)));
+                if (state is not SupportedStarter<StarterMapping> { Recipe: var mapping })
+                    return;
+                bool applied = await mapping.Kind.Match(
+                    () => ApplyCardOperation(player, mapping, operation),
+                    () => ApplyRelicOperation(player, mapping, operation));
                 if (!applied)
                     return; // A missing native model leaves the prior applied state unchanged.
 
-                state = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(state, operation));
-                var appliedTier = (ProgressiveStarterTier)state.AppliedWireValue;
+                state = StarterProgression.AfterApplied(state, operation);
+                var appliedTier = state.AppliedTier;
                 kind.Match(
                     () => progress.ProgressiveStarterCardTier = appliedTier,
                     () => progress.ProgressiveStarterRelicTier = appliedTier);
-                state.Match(() => false, () => false, (mapping, tier) =>
-                {
-                    string modelId = operation.Match(() => mapping.BaseId, () => mapping.BaseId, () => mapping.UpgradedId);
-                    LogTierTransition(kind.ToString(), player, appliedTier, modelId);
-                    return true;
-                });
+                string modelId = operation.Match(() => mapping.BaseId, () => mapping.BaseId, () => mapping.UpgradedId);
+                LogTierTransition(kind.ToString(), player, appliedTier, modelId);
             }
         }
 
@@ -334,14 +327,14 @@ namespace StS2AP.Utils
             }
 
             received.TryGetValue(offset.Value, out var count);
-            return ProgressiveStarterAdapter.ReceivedTier(count);
+            return ProgressiveStarterTier.FromReceivedCount(count);
         }
 
-        private static CardModel? FindDeckCard(Player player, string idEntry) =>
+        internal static CardModel? FindDeckCard(Player player, string idEntry) =>
             player.Deck.Cards.FirstOrDefault(card =>
                 string.Equals(card.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
 
-        private static RelicModel? FindOwnedRelic(Player player, string idEntry) =>
+        internal static RelicModel? FindOwnedRelic(Player player, string idEntry) =>
             player.Relics.FirstOrDefault(relic =>
                 string.Equals(relic.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
 
