@@ -17,8 +17,6 @@ def assemble(repo: Path, output: Path, configuration: str, main: str, beta: str,
     output = output.resolve()
     versions = (main, *extra, beta)
     required_files = ["Archipelago.pck", "Archipelago.json"]
-    if not local:
-        required_files.append("spire2.apworld")
     for required in required_files:
         if not (output / required).is_file():
             raise ValueError(f"Package staging is missing {required}: {output}")

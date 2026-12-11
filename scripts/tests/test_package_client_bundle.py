@@ -28,12 +28,6 @@ class PackageClientBundleTests(unittest.TestCase):
                 (output / "Archipelago.pck").write_bytes(b"pack")
                 (output / "Archipelago.json").write_text('{"version": "2.4.0"}')
                 (output / "user-file.txt").write_text("keep")
-                if not local:
-                    with self.assertRaisesRegex(ValueError, "spire2.apworld"), \
-                            patch("package_client_bundle.subprocess.run") as run:
-                        assemble(repo, output, "Debug", MAIN_API, BETA_API)
-                    run.assert_not_called()
-                    (output / "spire2.apworld").write_bytes(b"world")
 
                 for version in SUPPORTED_STS2_API_COMPATS:
                     source = repo / "client/StS2AP/bin" / version / "Debug/net9.0"

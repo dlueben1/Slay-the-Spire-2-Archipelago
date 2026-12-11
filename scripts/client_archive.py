@@ -26,6 +26,11 @@ EXTRA_STS2_API_COMPATS = tuple(
 SUPPORTED_STS2_API_COMPATS = (MAIN_STS2_API_COMPAT, *EXTRA_STS2_API_COMPATS, BETA_STS2_API_COMPAT)
 EXPECTED_MOD_ID = "Archipelago"
 EXCLUDED_CLIENT_FILES = {"0Harmony.dll", "GodotSharp.dll", "sts2.dll"}
+# The Workshop accepts only C# and GDScript code in a mod, so nothing that runs another language or
+# a native program may ship in the client. The APWorld is Python and is a separate release asset.
+FORBIDDEN_CLIENT_SUFFIXES = {
+    ".apworld", ".py", ".exe", ".so", ".dylib", ".ps1", ".bat", ".cmd", ".sh",
+}
 RITSULIB_ASSEMBLY_PREFIXES = ("sts2.ritsulib", "sts2-ritsulib")
 REQUIRED_CLIENT_FILES = {
     "Archipelago.json",
@@ -35,7 +40,6 @@ REQUIRED_CLIENT_FILES = {
     "Newtonsoft.Json.dll",
     "data/relic_custom_pools.data",
     "data/bonus_relic_blacklist.data",
-    APWORLD_ARCHIVE_NAME,
     VARIANT_MANIFEST_NAME,
     *(f"lib/{compat}/Archipelago.dll" for compat in SUPPORTED_STS2_API_COMPATS),
     *(f"lib/{compat}/compat-target.txt" for compat in SUPPORTED_STS2_API_COMPATS),
@@ -172,6 +176,8 @@ def validate_archive_entry_name(name: str) -> None:
     path = Path(name)
     if not name or name.startswith(("/", "\\")) or "\\" in name or ".." in path.parts:
         raise ReleaseError(f"Invalid client archive path: {name!r}")
+    if path.suffix.lower() in FORBIDDEN_CLIENT_SUFFIXES:
+        raise ReleaseError(f"The client archive may not contain {name!r}: Workshop mods ship only C# and GDScript code")
     if name.endswith("/"):
         if name in ALLOWED_CLIENT_DIRECTORIES:
             return

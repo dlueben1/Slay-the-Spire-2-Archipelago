@@ -85,10 +85,11 @@ dist/release-build.json
 
 The client ZIP has install files directly at its root. Root `Archipelago.dll` is
 the loader. Keep `lib/<game-version>/Archipelago.dll`, compatibility markers,
-`archipelago-variants.manifest`, dependencies, PCK, `data/` and APWorld together.
-The builder checks the root loader, variant hashes, required dependencies,
-excluded game/debug/RitsuLib libraries, matching bundled/standalone APWorld bytes,
-source commit and asset hashes. It never reuses a dirty installed mod directory.
+`archipelago-variants.manifest`, dependencies, PCK and `data/` together. The
+APWorld is a separate asset and never goes in the client ZIP: Workshop mods may
+ship only C# and GDScript code. The builder checks the root loader, variant hashes,
+required dependencies, excluded game/debug/RitsuLib libraries, that no Python or
+native code is in the ZIP, source commit and asset hashes. It never reuses a dirty installed mod directory.
 
 Supported game versions come from `client/StS2AP/SupportedGameVersions.props`.
 For compilation only, use explicit `-p:BuildMode=CompileOnly`; the old DllOnlyBuild

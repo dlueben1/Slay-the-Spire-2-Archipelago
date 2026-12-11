@@ -290,7 +290,7 @@ def build_client(paths: BuildPaths, versions: Versions, signature_root: Path | N
         run((
             "dotnet", "build", paths.repo / CLIENT_PROJECT_PATH, "-c", "Release",
             "-p:BuildMode=Package", f"-p:ModsOutputDir={staging}",
-            f"-p:ApWorldSource={paths.apworld_archive}", f"-p:PythonExe={sys.executable}",
+            f"-p:PythonExe={sys.executable}",
             *references,
         ), cwd=paths.repo)
         loader = paths.repo / "client/StS2AP.Loader/bin/Release/net9.0/Archipelago.Loader.dll"
@@ -321,23 +321,6 @@ def verify_apworld_archive(path: Path, versions: Versions) -> None:
     if str(archive_version) != str(versions.apworld):
         raise ReleaseError(
             f"Built APWorld declares version {archive_version}, expected {versions.apworld}"
-        )
-
-
-def verify_bundled_apworld(client_archive: Path, standalone_apworld: Path) -> None:
-    try:
-        with zipfile.ZipFile(client_archive) as archive:
-            bundled = archive.read(APWORLD_ARCHIVE_NAME)
-    except (OSError, KeyError, zipfile.BadZipFile) as exc:
-        raise ReleaseError(
-            f"Could not read bundled {APWORLD_ARCHIVE_NAME} from {client_archive}: {exc}"
-        ) from exc
-    bundled_hash = hashlib.sha256(bundled).hexdigest()
-    standalone_hash = sha256(standalone_apworld)
-    if bundled_hash != standalone_hash:
-        raise ReleaseError(
-            f"{client_archive.name} contains a different {APWORLD_ARCHIVE_NAME} "
-            f"({bundled_hash}) than the standalone release asset ({standalone_hash})"
         )
 
 
@@ -372,7 +355,6 @@ def write_build_manifest(
 def validate_built_assets(paths: BuildPaths, versions: Versions) -> dict[str, Any]:
     verify_client_archive(paths.client_archive, str(versions.mod))
     verify_apworld_archive(paths.apworld_archive, versions)
-    verify_bundled_apworld(paths.client_archive, paths.apworld_archive)
     manifest = load_json(paths.build_manifest, "release build manifest")
     expected = {
         "commit": current_commit(paths.repo),
@@ -423,7 +405,6 @@ def command_build(args: argparse.Namespace, paths: BuildPaths) -> None:
     build_apworld(paths)
     verify_apworld_archive(paths.apworld_archive, versions)
     build_client(paths, versions, args.sts2_api_signature_root.resolve() if args.sts2_api_signature_root else None)
-    verify_bundled_apworld(paths.client_archive, paths.apworld_archive)
     shutil.copy2(paths.repo / "world/spire2/docs/Spire2-template.yaml", paths.yaml_template)
     if current_commit(paths.repo) != source_commit:
         raise ReleaseError("Source commit changed during the build; rebuild before publishing")

@@ -438,24 +438,9 @@ dotnet/embed_build_outputs=false
          old DLLs; stale build output may still hold copies, which the DependencyDlls exclusion skips. -->
     <Delete Files="$(ModsOutputDir)/FSharp.Core.dll;$(ModsOutputDir)/StS2AP.Domain.dll" />
 
-    <!-- Copy the APWorld if it has already been built. -->
-    <PropertyGroup>
-      <ApWorldSource Condition="'$(ApWorldSource)' == ''">$(MSBuildProjectDirectory)/../../dist/spire2.apworld</ApWorldSource>
-      <ApWorldDest>$(ModsOutputDir)/spire2.apworld</ApWorldDest>
-    </PropertyGroup>
-    <Copy
-      SourceFiles="$(ApWorldSource)"
-      DestinationFiles="$(ApWorldDest)"
-      Condition="Exists('$(ApWorldSource)')"
-    />
-    <Error
-      Text="spire2.apworld is required when BuildMode=Package."
-      Condition="'$(BuildMode)' == 'Package' and !Exists('$(ApWorldSource)')"
-    />
-    <Warning
-      Text="spire2.apworld not found in dist folder. Run scripts/build_apworld_local.py to build it."
-      Condition="'$(BuildMode)' != 'Package' and !Exists('$(ApWorldSource)')"
-    />
+    <!-- The APWorld is Python, which Workshop mods may not ship, so it is a separate release
+         asset. Remove the copy older builds put in the mod folder. -->
+    <Delete Files="$(ModsOutputDir)/spire2.apworld" />
 
     <!-- The preset architecture applies to executables, not this PCK-only export. -->
     <Exec Command="&quot;$(GodotExePath)&quot; --headless --path &quot;$(GodotProject)&quot; --export-pack &quot;$(GodotPackPreset)&quot; &quot;$(ModsOutputDir)/$(ModName).pck&quot;" />
