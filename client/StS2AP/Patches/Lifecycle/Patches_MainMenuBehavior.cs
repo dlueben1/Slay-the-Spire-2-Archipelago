@@ -1,5 +1,4 @@
-﻿using System.Diagnostics;
-using Godot;
+﻿using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
@@ -133,10 +132,6 @@ namespace StS2AP.Patches
         private const string PastRunsButtonName = "PastApRunsButton";
         private const string PastRunsButtonPath = MainMenuButtonsPath + "/" + PastRunsButtonName;
 
-        // The new name & path of our injected "Visit Website" button, which is a clone of the vanilla Settings button
-        private const string WebsiteButtonName = "VisitWebsiteButton";
-        private const string WebsiteButtonPath = MainMenuButtonsPath + "/" + WebsiteButtonName;
-
         #endregion
 
         #region Main Menu Patches
@@ -221,11 +216,6 @@ namespace StS2AP.Patches
                 // Grab the custom Past AP Runs button
                 var pastRunsButton = __instance.GetNodeOrNull<NMainMenuTextButton>(PastRunsButtonPath);
 
-                // Grab the custom Visit Website button
-                var visitWebsiteButton = __instance.GetNodeOrNull<NMainMenuTextButton>(
-                    WebsiteButtonPath
-                );
-
                 // Grab the original settings button
                 var settingsButton = __instance.GetNode<NMainMenuTextButton>(SettingsButtonPath);
 
@@ -281,7 +271,6 @@ namespace StS2AP.Patches
                 // The injected buttons' labels exist only once the vanilla _Ready has run.
                 ShowInjectedButton(archipelagoSettingsButton, "Archipelago Settings");
                 ShowInjectedButton(pastRunsButton, "Past AP Runs");
-                ShowInjectedButton(visitWebsiteButton, "Mod Website & YAML Builder");
             }
         }
 
@@ -357,15 +346,7 @@ namespace StS2AP.Patches
             var pastRunsButton = CloneMenuButton(settingsButton, PastRunsButtonName, () => ApPastRunsOverlay.Show(mainMenu));
             archipelagoSettingsButton.AddSibling(pastRunsButton);
 
-            var websiteButton = CloneMenuButton(settingsButton, WebsiteButtonName, () =>
-            {
-                // The beta site has the builder for options that sts2ap.net has not published
-                // yet. Point this back at https://sts2ap.net/#/builder once it catches up.
-                var url = "https://sts2ap.terairk.dev/#/builder";
-                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-            });
-            settingsButton.AddSibling(websiteButton);
-            settingsButton.CustomMinimumSize = new Vector2(300f, websiteButton.CustomMinimumSize.Y);
+            settingsButton.CustomMinimumSize = new Vector2(300f, settingsButton.CustomMinimumSize.Y);
 
             var connectionStatus = new Label
             {

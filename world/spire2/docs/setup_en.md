@@ -37,8 +37,7 @@ and keep mod profiles to switch between different sets of mods.
 A YAML is the file that holds your settings for the game. The easiest way to make
 one is the YAML Builder at <https://sts2ap.terairk.dev/#/builder>. It walks through
 every option and downloads a finished YAML, and it can import a YAML you already have
-to edit it. The mod's **Mod Website & YAML Builder** main-menu button opens the same
-builder.
+to edit it.
 
 **Modded characters (optional):** see [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md)
 for those with ready-made names and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md)
