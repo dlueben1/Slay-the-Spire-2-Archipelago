@@ -34,7 +34,7 @@
     <AssemblyName>$(ModName)</AssemblyName>
 
     <!-- Client Release Version -->
-    <Version>2.2.7</Version>
+    <Version>2.3.0</Version>
 
     <!-- Build/deploy paths for the active game installation. -->
     <ModsOutputDir Condition="'$(ModsOutputDir)' == ''"
