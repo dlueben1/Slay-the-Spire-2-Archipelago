@@ -400,14 +400,8 @@ public static partial class ApMirroredRewardDispatcher
             }
             case ApMirroredRewardKind.Bonus:
             {
-                string? assignment = BonusRewardUtility.GetOrAssign(receipt, player);
-                if (assignment == null)
-                {
-                    spec.Kind = ApMirroredRewardKind.Unavailable;
-                    spec.UnavailableReason = "No eligible bonus is configured for this receipt.";
-                    break;
-                }
-                spec.SerializedModels.Add(assignment);
+                // A bonus that cannot be given still arrives as a Bonus: its payload names the reason.
+                spec.SerializedModels.Add(BonusRewardUtility.GetOrAssign(receipt, player));
                 break;
             }
             case ApMirroredRewardKind.Relic:
@@ -877,10 +871,12 @@ public static partial class ApMirroredRewardDispatcher
         }
     }
 
-    internal static bool CommitDiscreteReward(int itemIndex, ApMirroredRewardKind kind)
+    /// <param name="recordClaim">False for a row that was only dismissed, which the run graph leaves out.</param>
+    internal static bool CommitDiscreteReward(int itemIndex, ApMirroredRewardKind kind, bool recordClaim = true)
     {
         ArchipelagoClient.Progress.Items.MarkUsed(itemIndex);
-        ApRunGraphRecorder.RecordItemClaim(itemIndex);
+        if (recordClaim)
+            ApRunGraphRecorder.RecordItemClaim(itemIndex);
 
         switch (kind)
         {
@@ -914,6 +910,7 @@ public static partial class ApMirroredRewardDispatcher
     {
         ApMirroredRewardKind.Ancient => 0,
         ApMirroredRewardKind.Relic => 1,
+        ApMirroredRewardKind.Bonus when IsUnavailableBonus(spec) => UnavailableMenuOrder,
         ApMirroredRewardKind.Bonus when receipt.Item.GetUniversalItemId() == ItemTable.APItem.BonusWaxRelic => 6,
         ApMirroredRewardKind.Bonus => 2,
         ApMirroredRewardKind.Card when spec.IsRareCardReward => 3,
@@ -921,6 +918,10 @@ public static partial class ApMirroredRewardDispatcher
         ApMirroredRewardKind.Potion => 5,
         _ => UnavailableMenuOrder,
     };
+
+    private static bool IsUnavailableBonus(ApMirroredRewardSpec spec) =>
+        spec.SerializedModels.Count == 1
+        && BonusRewardPayload.TryParse(spec.SerializedModels[0])?.Category == BonusRewardPayload.UnavailableCategory;
 
     private static bool TryGetMirroredKind(
         IndexedItemInfo receipt,

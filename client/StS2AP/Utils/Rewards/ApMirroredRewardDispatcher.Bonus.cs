@@ -44,6 +44,8 @@ public static partial class ApMirroredRewardDispatcher
             case BonusItemDefinition.CardsCategory:
                 return BonusCardReward(payload, owner, origin,
                     string.IsNullOrEmpty(payload.Label) ? "Choose a card" : $"Choose a card: {payload.Label}");
+            case BonusRewardPayload.UnavailableCategory:
+                return new ApUnavailableBonusReward(payload.Reason ?? "", owner, origin);
             default:
                 return new ApUnavailableReward(origin.ItemName,
                     $"This version of the mod does not know the bonus '{payload.Category}'.", owner, origin);
@@ -62,6 +64,61 @@ public static partial class ApMirroredRewardDispatcher
             BonusCardRewards[(owner.NetId, origin.ReceivedItemIndex)] = reward;
         }
         return reward;
+    }
+
+    /// <summary>
+    /// A bonus that cannot be given. The row says so in red and its tooltip gives the reason.
+    /// Clicking it shows the reason again and takes the row away for this run, so it does not sit
+    /// in the menu forever.
+    /// </summary>
+    private sealed class ApUnavailableBonusReward : Reward, IApNativeReward
+    {
+        private const string TooltipTitleKey = "AP_UNAVAILABLE_BONUS_TIP_TITLE";
+
+        private readonly int _itemIndex;
+        private readonly string _reason;
+        private readonly LocString _description;
+
+        protected override RewardType RewardType => RewardType.None;
+        public override int RewardsSetIndex => 99;
+        public override LocString Description => _description;
+        public override bool IsPopulated => true;
+
+        protected override IEnumerable<IHoverTip> ExtraHoverTips
+        {
+            get
+            {
+                TextUtility.RegisterLocString(TooltipTitleKey, "Can't be given", "ap");
+                return [new HoverTip(new LocString("ap", TooltipTitleKey), $"{_reason}\n\nClick to remove it for this run.")];
+            }
+        }
+
+        public ApUnavailableBonusReward(string reason, Player player, RewardOrigin origin) : base(player)
+        {
+            _itemIndex = origin.ReceivedItemIndex;
+            _reason = string.IsNullOrWhiteSpace(reason) ? "This bonus cannot be given." : reason;
+            _description = CreateApDescription($"[red]{origin.ItemName} can't be given[/red]", origin);
+        }
+
+        public bool CanClaim(out string reason) =>
+            MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Bonus, out reason);
+
+        public override void Populate() { }
+        public override Control CreateIcon() => new();
+
+        protected override Task<bool> OnSelect()
+        {
+            if (LocalContext.IsMe(Player))
+            {
+                NotificationUtility.ShowRawText($"{_reason} It was removed from the Archipelago menu for this run.",
+                    timeout: 6.0);
+                CommitDiscreteReward(_itemIndex, ApMirroredRewardKind.Bonus, recordClaim: false);
+            }
+            return Task.FromResult(true);
+        }
+
+        public override void OnSkipped() { }
+        public override void MarkContentAsSeen() { }
     }
 
     /// <summary>Gain max HP (and as much current HP), like the game's max HP relics.</summary>
