@@ -37,9 +37,7 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
             SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
         };
-        // Room on the right for the scroll bar, so it never covers the HP column.
-        var gutter = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        gutter.AddThemeConstantOverride("margin_right", 16);
+        var gutter = ScrollGutter();
         gutter.AddChild(_list);
         scroll.AddChild(gutter);
         AddChild(scroll);
@@ -49,18 +47,14 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
 
     private Control BuildFilters()
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
+        var row = HBox(10);
         foreach (var (title, apOnly) in new[] { ("Every floor", false), ("Floors with AP events", true) })
         {
-            var button = ActionButton(title);
-            button.CustomMinimumSize = new Vector2(0f, 40f);
-            button.AddThemeFontSizeOverride("font_size", 16);
-            button.Pressed += () =>
+            var button = FilterButton(title, () =>
             {
                 _apOnly = apOnly;
                 Fill();
-            };
+            });
             _filters.Add((button, apOnly));
             row.AddChild(button);
         }
@@ -78,15 +72,8 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
     private void Fill()
     {
         foreach (var (button, apOnly) in _filters)
-        {
-            Color border = apOnly == _apOnly ? Gold : PanelBorder;
-            button.AddThemeStyleboxOverride("normal", Box(apOnly == _apOnly ? Card : PanelColor, border, 10, 8f));
-        }
-        foreach (var child in _list.GetChildren())
-        {
-            _list.RemoveChild(child);
-            child.QueueFree();
-        }
+            ShowFilterSelected(button, apOnly == _apOnly);
+        ClearChildren(_list);
 
         int index = 0;
         int lastAct = -1;
@@ -118,8 +105,7 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
         var margin = new MarginContainer();
         margin.AddThemeConstantOverride("margin_top", act == 0 ? 0 : 18);
         margin.AddThemeConstantOverride("margin_bottom", 6);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 12);
+        var row = HBox(12);
         row.AddChild(Caps($"Act {act + 1}", 14, Gold, spacing: 3));
         var line = new ColorRect { Color = PanelBorder, CustomMinimumSize = new Vector2(0f, 1f) };
         line.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -136,8 +122,7 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
         bool progression = events?.Any(e => e.Kind == ApRunGraphEventKind.CheckSent && !e.Abandoned
             && e.Classification == ApRunGraphItemType.Progression) ?? false;
 
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 14);
+        var row = HBox(14);
         row.AddChild(new TimelineRail(floor.Icon, progression ? Progression : PanelBorder));
 
         var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -153,8 +138,7 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
         }
         if (events != null)
         {
-            var apLines = new VBoxContainer();
-            apLines.AddThemeConstantOverride("separation", 4);
+            var apLines = VBox(4);
             // The same item claimed or sent again on one floor reads as one line with a count.
             foreach (var group in events.GroupBy(EventLineText))
                 apLines.AddChild(EventLine(group.First(), group.Key, group.Count()));
@@ -278,8 +262,7 @@ internal sealed partial class ApRunTimelineView : VBoxContainer
 
     private static Control EventLine(ApRunGraphEvent e, string text, int count)
     {
-        var line = new HBoxContainer();
-        line.AddThemeConstantOverride("separation", 8);
+        var line = HBox(8);
         var marker = e.Kind switch
         {
             ApRunGraphEventKind.CheckSent when e.Abandoned => RunGraphMarker.DashedRing,

@@ -51,19 +51,11 @@ namespace StS2AP.Patches
                 }
                 ApSingleplayerSaves.BeginNew(officialName);
                 GameUtility.CurrentConfig = config;
-                if(GameUtility.CurrentConfig.Ascension.Count == 0)
+                // Not 100% sure 10 is correct, but in testing it didn't have a negative impact.
+                ascensionLevel = config.Ascension.Count == 0 ? 0 : 10;
+                if (ApSeededRun.TakeSeedForNewRun(config) is { } seededRunSeed)
                 {
-                    ascensionLevel = 0;
-                }
-                else
-                {
-                    // Not 100% sure this is correct, but in testing this didn't have a negative impact.
-                    ascensionLevel = 10;
-                }
-                var configuredSeed = GameUtility.CurrentConfig.Seed;
-                if(configuredSeed != null && configuredSeed.Length > 0)
-                {
-                    seed = configuredSeed;
+                    seed = seededRunSeed;
                 }
 #if STS2_AT_LEAST_0_113_0
                 // The standard character select starts this run, so a Dread slot only has to
@@ -150,7 +142,7 @@ namespace StS2AP.Patches
             GameUtility.CurrentPlayer = player;
 
             // Reset progress
-            ArchipelagoClient.Progress.InitializeTrackers(player);
+            ArchipelagoClient.Progress.InitializeTrackers();
 
             // Relic Coupons is a presentation-only starting relic backed by the saved bank.
             RelicCoupons.EnsureOwnedBy(player);

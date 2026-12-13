@@ -23,7 +23,7 @@ public sealed class BugReportTests : IDisposable
         using var liveWriter = new FileStream(gameLog, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
 
         var result = ApBugReportFiles.Create(_directory);
-        using var archive = ZipFile.OpenRead(result.Path);
+        using var archive = new ZipArchive(new MemoryStream(result.Zip));
         Assert.Equal(originalBytes, File.ReadAllBytes(newest));
         Assert.Equal(File.GetLastWriteTimeUtc(newest), result.DivergenceTimeUtc);
         Assert.Equal("new report", Read(archive, "divergence/state-divergence-report.txt"));
@@ -35,14 +35,12 @@ public sealed class BugReportTests : IDisposable
         Assert.DoesNotContain("ordinary info", warnings);
         Assert.Contains("ordinary info", Read(archive, "divergence/local-debug-log.records.json"));
         Assert.Contains(Path.GetFileName(newest), Read(archive, "README.txt"));
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(result.Path)!, "*.partial"));
     }
 
     [Fact]
     public void MissingReportDoesNotPublishAnEmptyZip()
     {
         Assert.Throws<FileNotFoundException>(() => ApBugReportFiles.Create(_directory));
-        Assert.False(Directory.Exists(Path.Combine(_directory, "ArchipelagoReports")));
     }
 
     [Fact]
@@ -54,7 +52,7 @@ public sealed class BugReportTests : IDisposable
             original.GetEntry("remote-debug-log.records.json")!.Delete();
             Write(original, "remote-debug-log.records.json", "not json");
         }
-        using var exported = ZipFile.OpenRead(ApBugReportFiles.Create(_directory).Path);
+        using var exported = new ZipArchive(new MemoryStream(ApBugReportFiles.Create(_directory).Zip));
         Assert.Equal("not json", Read(exported, "divergence/remote-debug-log.records.json"));
         Assert.Contains("Warning extraction unavailable for remote", Read(exported, "README.txt"));
         Assert.Contains("failure", Read(exported, "warnings-errors.txt"));
@@ -65,7 +63,6 @@ public sealed class BugReportTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_directory, "ritsulib_state_divergence_broken.zip"), "not a ZIP");
         Assert.Throws<InvalidDataException>(() => ApBugReportFiles.Create(_directory));
-        Assert.Empty(Directory.GetFiles(Path.Combine(_directory, "ArchipelagoReports")));
     }
 
     private string CreateBundle(string name, string report)

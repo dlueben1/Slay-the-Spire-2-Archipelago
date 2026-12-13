@@ -73,6 +73,7 @@ base_item_table: Dict[str, ItemData] = {
     'Combat Gold': ItemData(15, ItemType.GOLD, ItemClassification.useful),
     'Elite Gold': ItemData(16, ItemType.GOLD, ItemClassification.progression_deprioritized_skip_balancing),
     'Boss Gold': ItemData(17, ItemType.GOLD, ItemClassification.progression),
+    'Chest Gold': ItemData(31, ItemType.GOLD, ItemClassification.progression_deprioritized_skip_balancing),
     'Progressive Rest': ItemData(7, ItemType.CAMPFIRE, ItemClassification.progression),
     'Progressive Smith': ItemData(8, ItemType.CAMPFIRE, ItemClassification.progression),
     'Shop Card Slot': ItemData(9, ItemType.SHOP_CARD, ItemClassification.progression_deprioritized_skip_balancing),

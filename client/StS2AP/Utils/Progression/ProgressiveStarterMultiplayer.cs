@@ -8,8 +8,6 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Extensions;
-using StS2AP.Domain;
-using StS2AP.DomainAdapters;
 using STS2RitsuLib.Networking.ManagedActions;
 
 namespace StS2AP.Utils;
@@ -29,16 +27,10 @@ public static class ProgressiveStarterMultiplayer
     private const string ActionKey = "progressive_starter";
 
     private static readonly RitsuLibManagedNetActionDescriptor<ApProgressiveStarterActionMessage>
-        ActionDescriptor = new(
-            ModuleId: ModEntry.ModId,
-            ActionKey: ActionKey,
-            Serialize: static message => JsonSerializer.SerializeToUtf8Bytes(message),
-            Deserialize: DeserializeMessage,
-            Execute: ExecuteAction,
-            ActionType: GameActionType.NonCombat
-        );
+        ActionDescriptor = ApManagedActions.Json<ApProgressiveStarterActionMessage>(
+            ActionKey, ExecuteAction, GameActionType.NonCombat, () => new(), "Progressive Starter");
     private static readonly Dictionary<
-        (Guid RunId, ulong PlayerNetId, ApProgressiveStarterActionMessage.StarterKind Kind),
+        (Guid RunId, ulong PlayerNetId, StarterKind Kind),
         StarterState<CapturedStarterRecipe>
     > PendingSpecifications = new();
     private static bool _initialized;
@@ -81,7 +73,7 @@ public static class ProgressiveStarterMultiplayer
                 ActionId = Guid.NewGuid(),
                 OwnerNetId = localPlayer.NetId,
                 ApSlotId = apSlotId,
-                Reason = ApProgressiveStarterActionMessage.ActionReason.Initialization,
+                Reason = StarterContext.Initialization,
                 Targets = targets
                     .OrderBy(target => target.PlayerNetId)
                     .ThenBy(target => target.Kind)
@@ -103,7 +95,7 @@ public static class ProgressiveStarterMultiplayer
     public static void ReceiveLiveReceipt(
         int receivedItemIndex,
         long characterOffset,
-        ApProgressiveStarterActionMessage.StarterKind kind,
+        StarterKind kind,
         int receivedCount)
     {
         if (!MultiplayerSupport.IsRealMultiplayerRun
@@ -129,8 +121,8 @@ public static class ProgressiveStarterMultiplayer
                 {
                     PlayerNetId = localPlayer.NetId,
                     Kind = kind,
-                    TargetTier = ProgressiveStarterAdapter.ReceivedTarget(specification, receivedCount),
-                    Specification = ProgressiveStarterAdapter.Encode(specification),
+                    TargetTier = StarterProgression.ReceivedTarget(specification, receivedCount),
+                    Specification = StarterProgression.ToSaved(specification),
                 },
             };
 
@@ -142,7 +134,7 @@ public static class ProgressiveStarterMultiplayer
                 ApSlotId = apSlotId,
                 ReceivedItemIndex = receivedItemIndex,
                 CharacterOffset = characterOffset,
-                Reason = ApProgressiveStarterActionMessage.ActionReason.LiveReceipt,
+                Reason = StarterContext.LiveReceipt,
                 Targets = targets,
             };
 
@@ -162,35 +154,20 @@ public static class ProgressiveStarterMultiplayer
         if (!offset.HasValue)
             return;
 
-        if (IsEnabledFor(player, ApProgressiveStarterActionMessage.StarterKind.Card))
+        foreach (StarterKind kind in new[] { StarterKind.Card, StarterKind.Relic })
         {
-            var specification = GetOrCaptureSpecification(
-                player,
-                ApProgressiveStarterActionMessage.StarterKind.Card
-            );
+            if (!IsEnabledFor(player, kind))
+                continue;
+            var specification = GetOrCaptureSpecification(player, kind);
+            var received = kind == StarterKind.Card
+                ? ArchipelagoClient.Progress.ProgressiveStarterCards
+                : ArchipelagoClient.Progress.ProgressiveStarterRelics;
             targets.Add(new ApProgressiveStarterActionMessage.Target
             {
                 PlayerNetId = player.NetId,
-                Kind = ApProgressiveStarterActionMessage.StarterKind.Card,
-                TargetTier = ProgressiveStarterAdapter.ReceivedTarget(specification,
-                    ArchipelagoClient.Progress.ProgressiveStarterCards.GetValueOrDefault(offset.Value)),
-                Specification = ProgressiveStarterAdapter.Encode(specification),
-            });
-        }
-
-        if (IsEnabledFor(player, ApProgressiveStarterActionMessage.StarterKind.Relic))
-        {
-            var specification = GetOrCaptureSpecification(
-                player,
-                ApProgressiveStarterActionMessage.StarterKind.Relic
-            );
-            targets.Add(new ApProgressiveStarterActionMessage.Target
-            {
-                PlayerNetId = player.NetId,
-                Kind = ApProgressiveStarterActionMessage.StarterKind.Relic,
-                TargetTier = ProgressiveStarterAdapter.ReceivedTarget(specification,
-                    ArchipelagoClient.Progress.ProgressiveStarterRelics.GetValueOrDefault(offset.Value)),
-                Specification = ProgressiveStarterAdapter.Encode(specification),
+                Kind = kind,
+                TargetTier = StarterProgression.ReceivedTarget(specification, received.GetValueOrDefault(offset.Value)),
+                Specification = StarterProgression.ToSaved(specification),
             });
         }
     }
@@ -219,29 +196,28 @@ public static class ProgressiveStarterMultiplayer
 
     private static bool IsEnabledFor(
         Player player,
-        ApProgressiveStarterActionMessage.StarterKind kind) =>
+        StarterKind kind) =>
         ApPlayerContextResolver.TryGetRewardSettings(player, out ArchipelagoSettings settings)
         && kind switch
         {
-            ApProgressiveStarterActionMessage.StarterKind.Card =>
+            StarterKind.Card =>
                 settings.IsProgressiveStarterCardEnabled(player.Character.Id.Entry),
-            ApProgressiveStarterActionMessage.StarterKind.Relic =>
+            StarterKind.Relic =>
                 settings.IsProgressiveStarterRelicEnabled(player.Character.Id.Entry),
             _ => false,
         };
 
     private static StarterState<CapturedStarterRecipe> GetOrCaptureSpecification(
-        Player player, ApProgressiveStarterActionMessage.StarterKind kind)
+        Player player, StarterKind kind)
     {
-        StarterKind domainKind = ProgressiveStarterAdapter.Kind(kind);
-        StarterState<CapturedStarterRecipe> Capture() => ProgressiveStarterAdapter.Decode(
-            domainKind.Match(() => CaptureCardSpecification(player), () => CaptureRelicSpecification(player)), domainKind);
+        StarterState<CapturedStarterRecipe> Capture() => StarterProgression.FromSaved(
+            kind.Match(() => CaptureCardSpecification(player), () => CaptureRelicSpecification(player)), kind);
 
         if (player.RunState is RunState runState
             && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState playerState))
         {
-            var saved = ProgressiveStarterAdapter.Decode(SelectKind(playerState.ProgressiveStarters, domainKind), domainKind);
-            if (saved.Match(() => false, () => true, (_, _) => true))
+            var saved = StarterProgression.FromSaved(SelectKind(playerState.ProgressiveStarters, kind), kind);
+            if (saved is UnsupportedStarter or SupportedStarter<CapturedStarterRecipe>)
                 return saved;
 
             if (ApRunData.TryGetSharedState(runState, out ApRunSharedState shared))
@@ -279,7 +255,7 @@ public static class ProgressiveStarterMultiplayer
                 || tooth.AncientCard?.Id is not ModelId upgradedId)
                 throw new InvalidOperationException("Archaic Tooth produced an incomplete recipe.");
 
-            CardModel? baseCard = FindDeckCard(player, baseId.ToString());
+            CardModel? baseCard = ProgressiveStarterUtility.FindDeckCard(player, baseId.ToString());
             if (baseCard == null)
                 throw new InvalidOperationException(
                     $"Archaic Tooth selected absent starter card {baseId}."
@@ -312,7 +288,7 @@ public static class ProgressiveStarterMultiplayer
             || touch.UpgradedRelic is not ModelId upgradedId)
             throw new InvalidOperationException("Touch of Orobas produced an incomplete recipe.");
 
-        RelicModel? baseRelic = FindOwnedRelic(player, baseId.ToString());
+        RelicModel? baseRelic = ProgressiveStarterUtility.FindOwnedRelic(player, baseId.ToString());
         if (baseRelic == null)
             throw new InvalidOperationException(
                 $"Touch of Orobas selected absent starter relic {baseId}."
@@ -392,18 +368,6 @@ public static class ProgressiveStarterMultiplayer
         NotificationUtility.ShowRawText("Could not synchronize a Progressive Starter item.");
     }
 
-    private static ApProgressiveStarterActionMessage DeserializeMessage(ReadOnlySpan<byte> bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<ApProgressiveStarterActionMessage>(bytes) ?? new();
-        }
-        catch (JsonException ex)
-        {
-            LogUtility.Warn($"Could not deserialize managed Progressive Starter payload: {ex.Message}");
-            return new ApProgressiveStarterActionMessage();
-        }
-    }
 
     private static async Task ExecuteAction(
         RitsuLibManagedNetActionContext<ApProgressiveStarterActionMessage> context)
@@ -452,8 +416,8 @@ public static class ProgressiveStarterMultiplayer
             || message.RunId == Guid.Empty
             || message.ActionId == Guid.Empty
             || message.Reason is not (
-                ApProgressiveStarterActionMessage.ActionReason.Initialization
-                or ApProgressiveStarterActionMessage.ActionReason.LiveReceipt
+                StarterContext.Initialization
+                or StarterContext.LiveReceipt
             )
             || message.OwnerNetId != owner.NetId
             || message.Targets.Count is < 1 or > 16
@@ -468,13 +432,13 @@ public static class ProgressiveStarterMultiplayer
             return false;
         }
 
-        if (message.Reason == ApProgressiveStarterActionMessage.ActionReason.Initialization
+        if (message.Reason == StarterContext.Initialization
             && (message.ReceivedItemIndex != 0 || message.CharacterOffset.HasValue))
         {
             return false;
         }
 
-        var identities = new HashSet<(ulong, ApProgressiveStarterActionMessage.StarterKind)>();
+        var identities = new HashSet<(ulong, StarterKind)>();
         foreach (ApProgressiveStarterActionMessage.Target target in message.Targets)
         {
             if (target == null || !identities.Add((target.PlayerNetId, target.Kind))
@@ -491,7 +455,7 @@ public static class ProgressiveStarterMultiplayer
                 return false;
             }
 
-            if (message.Reason == ApProgressiveStarterActionMessage.ActionReason.LiveReceipt
+            if (message.Reason == StarterContext.LiveReceipt
                 && (message.ReceivedItemIndex <= 0
                     || !message.CharacterOffset.HasValue
                     || player.GetAPCharacterNumber() != message.CharacterOffset))
@@ -501,15 +465,20 @@ public static class ProgressiveStarterMultiplayer
 
             try
             {
-                StarterKind kind = ProgressiveStarterAdapter.Kind(target.Kind);
-                var specification = ProgressiveStarterAdapter.Decode(target.Specification, kind);
-                if (!specification.Match(() => false, () => true,
-                        (recipe, _) => ValidateRecipe(recipe, player)))
+                StarterKind kind = target.Kind;
+                var specification = StarterProgression.FromSaved(target.Specification, kind);
+                bool validSpecification = specification switch
+                {
+                    UnsupportedStarter => true,
+                    SupportedStarter<CapturedStarterRecipe> supported => ValidateRecipe(supported.Recipe, player),
+                    _ => false,
+                };
+                if (!validSpecification)
                     return false;
 
-                var saved = ProgressiveStarterAdapter.Decode(SelectKind(targetState.ProgressiveStarters, kind), kind);
-                var plan = ProgressiveStarterAdapter.Require(StarterProgression.Plan(saved, specification,
-                    ProgressiveStarterAdapter.Context(message.Reason), (int)target.TargetTier));
+                var saved = StarterProgression.FromSaved(SelectKind(targetState.ProgressiveStarters, kind), kind);
+                var plan = StarterProgression.Plan(saved, specification,
+                    message.Reason, target.TargetTier);
                 targets.Add(new ValidatedTarget(target.PlayerNetId, kind, plan));
             }
             catch (InvalidOperationException ex)
@@ -557,51 +526,51 @@ public static class ProgressiveStarterMultiplayer
             throw new InvalidOperationException($"No AP run state exists for {player.NetId}.");
 
         var state = target.Plan.State;
-        SetKind(playerState.ProgressiveStarters, target.Kind, ProgressiveStarterAdapter.Encode(state));
+        SetKind(playerState.ProgressiveStarters, target.Kind, StarterProgression.ToSaved(state));
         foreach (StarterOperation operation in target.Plan.Operations)
         {
-            await state.Match(
-                () => throw new InvalidOperationException("Cannot execute an uninitialized starter."),
-                () => throw new InvalidOperationException("Cannot execute an unsupported starter."),
-                (recipe, _) => operation.Match(
-                    () => RemoveBase(player, recipe),
-                    () => RestoreBase(player, recipe),
-                    () => GrantUpgradeRelic(player, recipe)));
+            if (state is not SupportedStarter<CapturedStarterRecipe> { Recipe: var recipe })
+            {
+                throw new InvalidOperationException(state is UnsupportedStarter
+                    ? "Cannot execute an unsupported starter."
+                    : "Cannot execute an uninitialized starter.");
+            }
+            await operation.Match(
+                () => RemoveBase(player, recipe),
+                () => RestoreBase(player, recipe),
+                () => GrantUpgradeRelic(player, recipe));
             // Preserve successful intermediate commands if a later command fails. No replay or rollback.
-            state = ProgressiveStarterAdapter.Require(StarterProgression.AfterApplied(state, operation));
-            SetKind(playerState.ProgressiveStarters, target.Kind, ProgressiveStarterAdapter.Encode(state));
+            state = StarterProgression.AfterApplied(state, operation);
+            SetKind(playerState.ProgressiveStarters, target.Kind, StarterProgression.ToSaved(state));
         }
 
         if (!ApRunData.SetProgressiveStarterState(runState, player.NetId, playerState.ProgressiveStarters))
             throw new InvalidOperationException($"Could not persist Progressive Starter state for {player.NetId}.");
 
-        state.Match(
-            () => false,
-            () =>
-            {
+        switch (state)
+        {
+            case UnsupportedStarter:
                 LogUtility.Info($"Managed Progressive Starter {target.Kind} is unsupported for "
                     + $"{player.Character.Id.Entry} ({player.NetId}); no mutation was applied.");
-                return true;
-            },
-            (_, tier) =>
-            {
+                break;
+            case SupportedStarter<CapturedStarterRecipe>(_, var tier):
                 LogUtility.Success($"Managed Progressive Starter {target.Kind} applied tier {tier} for "
                     + $"{player.Character.Id.Entry} ({player.NetId}).");
-                return true;
-            });
+                break;
+        }
     }
 
     private static Task RemoveBase(Player player, CapturedStarterRecipe recipe) =>
         recipe.Mapping.Kind.Match(
             async () =>
             {
-                CardModel? card = FindDeckCard(player, recipe.Mapping.BaseId);
+                CardModel? card = ProgressiveStarterUtility.FindDeckCard(player, recipe.Mapping.BaseId);
                 if (card != null)
                     await CardPileCmd.RemoveFromDeck(card, showPreview: false);
             },
             async () =>
             {
-                RelicModel? relic = FindOwnedRelic(player, recipe.Mapping.BaseId);
+                RelicModel? relic = ProgressiveStarterUtility.FindOwnedRelic(player, recipe.Mapping.BaseId);
                 if (relic != null)
                     await RelicCmd.Remove(relic);
             });
@@ -610,7 +579,7 @@ public static class ProgressiveStarterMultiplayer
         recipe.Mapping.Kind.Match(
             async () =>
             {
-                if (FindDeckCard(player, recipe.Mapping.BaseId) != null)
+                if (ProgressiveStarterUtility.FindDeckCard(player, recipe.Mapping.BaseId) != null)
                     return;
                 CardModel card = player.RunState.LoadCard(Deserialize<SerializableCard>(recipe.SerializedBaseModel), player);
                 var addResult = await CardPileCmd.Add(card, PileType.Deck, skipVisuals: true);
@@ -619,11 +588,11 @@ public static class ProgressiveStarterMultiplayer
             },
             async () =>
             {
-                if (FindOwnedRelic(player, recipe.Mapping.BaseId) != null)
+                if (ProgressiveStarterUtility.FindOwnedRelic(player, recipe.Mapping.BaseId) != null)
                     return;
                 RelicModel relic = RelicModel.FromSerializable(Deserialize<SerializableRelic>(recipe.SerializedBaseModel));
                 await RelicCmd.Obtain(relic, player);
-                if (FindOwnedRelic(player, recipe.Mapping.BaseId) == null)
+                if (ProgressiveStarterUtility.FindOwnedRelic(player, recipe.Mapping.BaseId) == null)
                     throw new InvalidOperationException($"The game rejected starter relic {recipe.Mapping.BaseId}.");
             });
 
@@ -634,11 +603,11 @@ public static class ProgressiveStarterMultiplayer
         RelicModel relic = RelicModel.FromSerializable(
             Deserialize<SerializableRelic>(state.SerializedUpgradeRelic)
         );
-        if (FindOwnedRelic(player, relic.Id.ToString()) != null)
+        if (ProgressiveStarterUtility.FindOwnedRelic(player, relic.Id.ToString()) != null)
             return;
 
         await RelicCmd.Obtain(relic, player);
-        if (FindOwnedRelic(player, relic.Id.ToString()) == null)
+        if (ProgressiveStarterUtility.FindOwnedRelic(player, relic.Id.ToString()) == null)
             throw new InvalidOperationException($"The game rejected Orobas relic {relic.Id}.");
     }
 
@@ -649,14 +618,6 @@ public static class ProgressiveStarterMultiplayer
     private static void SetKind(ApProgressiveStarterPlayerState state, StarterKind kind,
         ApProgressiveStarterKindState value) => kind.Match(
             () => state.Card = value, () => state.Relic = value);
-
-    private static CardModel? FindDeckCard(Player player, string idEntry) =>
-        player.Deck.Cards.FirstOrDefault(card =>
-            string.Equals(card.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
-
-    private static RelicModel? FindOwnedRelic(Player player, string idEntry) =>
-        player.Relics.FirstOrDefault(relic =>
-            string.Equals(relic.Id.ToString(), idEntry, StringComparison.OrdinalIgnoreCase));
 
     private static bool IdEquals(string? left, string? right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

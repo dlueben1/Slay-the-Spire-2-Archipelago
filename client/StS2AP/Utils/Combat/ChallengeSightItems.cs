@@ -1,9 +1,8 @@
 using StS2AP.Data;
-using StS2AP.Models;
 
 namespace StS2AP.Utils;
 
-// Maybe in the future this would be suited to F# given the different states represented
+// Maybe in the future this would be suited to a C# union given the different states represented
 /// <summary>
 /// Shared rules for the challenge options that hide information until Sight items
 /// arrive. They are display-only, so each client follows its own slot and multiplayer peers

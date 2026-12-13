@@ -6,6 +6,7 @@
     <RollForward>Major</RollForward>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <LangVersion>15.0</LangVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,23 +24,18 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <ProjectReference Include="..\StS2AP.Domain\StS2AP.Domain.fsproj" />
+    <Compile Include="..\StS2AP\Domain\**\*.cs" Link="Domain\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\StS2AP\Polyfills\UnionPolyfill.cs" Link="Polyfills\UnionPolyfill.cs" />
+    <Using Include="StS2AP.Domain" />
     <Compile Include="..\StS2AP\Persistence\ApCampaignCompatibility.cs" Link="Persistence\ApCampaignCompatibility.cs" />
     <Compile Include="..\StS2AP\Models\ApReceivedItemLedger.cs" Link="Models\ApReceivedItemLedger.cs" />
     <Compile Include="..\StS2AP\Models\IndexedItemInfo.cs" Link="Models\IndexedItemInfo.cs" />
-    <Compile Include="..\StS2AP\Multiplayer\ApParticipationKind.cs" Link="Multiplayer\ApParticipationKind.cs" />
-    <Compile Include="..\StS2AP\DomainAdapters\MirroredRewardAdapter.cs"
-             Link="DomainAdapters\MirroredRewardAdapter.cs" />
-    <Compile Include="..\StS2AP\DomainAdapters\ApCardRevealCodec.cs"
-             Link="DomainAdapters\ApCardRevealCodec.cs" />
-    <Compile Include="..\StS2AP\DomainAdapters\ProgressiveStarterAdapter.cs"
-             Link="DomainAdapters\ProgressiveStarterAdapter.cs" />
+    <Compile Include="..\StS2AP\Utils\Rewards\ApCardRevealCodec.cs" Link="Utils\Rewards\ApCardRevealCodec.cs" />
     <Compile Include="..\StS2AP\Persistence\ApProgressiveStarterKindState.cs"
              Link="Persistence\ApProgressiveStarterKindState.cs" />
     <Compile Include="..\StS2AP\Models\ApProgressiveStarterActionMessage.cs"
              Link="Models\ApProgressiveStarterActionMessage.cs" />
     <Compile Include="..\StS2AP\Models\Rewards\Grants\ApGrantId.cs" Link="Models\Rewards\Grants\ApGrantId.cs" />
-    <Compile Include="..\StS2AP\Models\Rewards\Specs\ApMirroredRewardKind.cs" Link="Models\Rewards\Specs\ApMirroredRewardKind.cs" />
     <Compile Include="..\StS2AP\Models\Rewards\Specs\ApMirroredRewardSpec.cs" Link="Models\Rewards\Specs\ApMirroredRewardSpec.cs" />
     <Compile Include="..\StS2AP\Models\Rewards\Specs\ApMenuGoldSpec.cs" Link="Models\Rewards\Specs\ApMenuGoldSpec.cs" />
     <Compile Include="..\StS2AP\Models\Rewards\Specs\ApRewardMenuSpec.cs" Link="Models\Rewards\Specs\ApRewardMenuSpec.cs" />
@@ -72,6 +68,8 @@
     <Compile Include="..\StS2AP\Utils\RestSitePolicy.cs" Link="Utils\RestSitePolicy.cs" />
     <Compile Include="..\StS2AP\Persistence\SingleplayerCheckpointBank.cs" Link="Persistence\SingleplayerCheckpointBank.cs" />
     <Compile Include="..\StS2AP\Persistence\ApStorageLayout.cs" Link="Persistence\ApStorageLayout.cs" />
+    <Compile Include="..\StS2AP\Persistence\IApFileStore.cs" Link="Persistence\IApFileStore.cs" />
+    <Compile Include="..\StS2AP\Persistence\DirectoryFileStore.cs" Link="Persistence\DirectoryFileStore.cs" />
     <Compile Include="..\StS2AP\Persistence\RemoteSingleplayerSaveKey.cs" Link="Persistence\RemoteSingleplayerSaveKey.cs" />
     <Compile Include="..\StS2AP\Persistence\CampaignSaveFiles.cs" Link="Persistence\CampaignSaveFiles.cs" />
     <Compile Include="..\StS2AP\Persistence\ApRunGraphLog.cs" Link="Persistence\ApRunGraphLog.cs" />
@@ -88,7 +86,6 @@
     <Compile Include="..\StS2AP\Models\Configuration\ClientSettings.cs" Link="Models\ClientSettings.cs" />
     <Compile Include="..\StS2AP\Persistence\ApRunProgressState.cs" Link="Persistence\ApRunProgressState.cs" />
     <Compile Include="..\StS2AP\Persistence\ApCardAssignmentState.cs" Link="Persistence\ApCardAssignmentState.cs" />
-    <Compile Include="..\StS2AP\Models\ProgressiveStarterTier.cs" Link="Models\ProgressiveStarterTier.cs" />
     <Using Include="StS2AP.Models" />
   </ItemGroup>
 </Project>

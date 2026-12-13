@@ -25,19 +25,11 @@ namespace StS2AP.Models
                 var description = new LocString("potions", "shop_potion_description");
                 description.Add("item_name", ApItemName);
                 description.Add("player_name", ApPlayerName);
-                description.Add("classification", ClassificationLabel);
+                description.Add("classification", ApClassification.ShortLabel());
                 yield return new HoverTip(new LocString("potions", "shop_potion_title"), description);
             }
         }
 
-        /// <summary>Short label ("Prog.", "Useful", "Filler", "Trap") shown in the extra HoverTip</summary>
-        private string ClassificationLabel => ApClassification switch
-        {
-            ApItemClassification.Progression => "Prog.",
-            ApItemClassification.Useful => "Useful",
-            ApItemClassification.Trap => "Trap",
-            _ => "Filler",
-        };
 
         /// <summary>Stamps this mutable clone with the shop slot's Archipelago item data</summary>
         internal void Stamp(string itemName, string playerName, ApItemClassification classification, long locationId)

@@ -4,7 +4,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.ValueProps;
 using StS2AP.Data;
 using StS2AP.Extensions;
-using StS2AP.Multiplayer;
 using StS2AP.Utils;
 
 namespace StS2AP.Models.Enchantments;

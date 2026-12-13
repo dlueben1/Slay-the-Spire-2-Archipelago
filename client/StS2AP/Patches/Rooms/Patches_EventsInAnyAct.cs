@@ -6,8 +6,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Events;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Timeline.Epochs;
-using MegaCrit.Sts2.Core.Unlocks;
 
 namespace StS2AP.Patches;
 
@@ -43,7 +41,8 @@ public static class Patches_EventsInAnyAct
             if (runState == null || !IsEnabled(runState))
                 return;
 
-            List<EventModel> unlocked = UnlockedEvents(runState.UnlockState).ToList();
+            // Every event, including the epoch-locked ones Patches_UnlockAllEvents adds.
+            List<EventModel> allEvents = ModelDb.AllEvents.ToList();
             for (int actIndex = 0; actIndex < runState.Acts.Count; actIndex++)
             {
                 ActModel act = runState.Acts[actIndex];
@@ -51,7 +50,7 @@ public static class Patches_EventsInAnyAct
                 int before = events.Count;
                 HashSet<ModelId> present = events.Select(e => e.Id).ToHashSet();
                 List<EventModel> combined = events
-                    .Concat(unlocked.Where(e => !present.Contains(e.Id)))
+                    .Concat(allEvents.Where(e => !present.Contains(e.Id)))
                     .ToList();
 
                 // A separate stream leaves the game's UpFront RNG, and everything else it rolls,
@@ -61,22 +60,6 @@ public static class Patches_EventsInAnyAct
                 events.AddRange(combined.UnstableShuffle(rng));
                 LogUtility.Info($"Events in Any Act: act {actIndex + 1} ({act.Id.Entry}) draws from {events.Count} events instead of {before}.");
             }
-        }
-
-        /// <summary>
-        /// Every act's and shared event, minus those whose timeline epoch the profile has not
-        /// revealed yet, as the game filters its own act lists.
-        /// </summary>
-        private static IEnumerable<EventModel> UnlockedEvents(UnlockState unlockState)
-        {
-            IEnumerable<EventModel> events = ModelDb.AllEvents;
-            if (!unlockState.IsEpochRevealed<Event1Epoch>())
-                events = events.Where(e => Event1Epoch.Events.All(locked => locked.Id != e.Id));
-            if (!unlockState.IsEpochRevealed<Event2Epoch>())
-                events = events.Where(e => Event2Epoch.Events.All(locked => locked.Id != e.Id));
-            if (!unlockState.IsEpochRevealed<Event3Epoch>())
-                events = events.Where(e => Event3Epoch.Events.All(locked => locked.Id != e.Id));
-            return events;
         }
     }
 

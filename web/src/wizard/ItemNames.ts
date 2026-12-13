@@ -8,6 +8,7 @@
  */
 
 import type { CatalogItem, OptionCatalog } from "../generated/optionCatalog";
+import { findPredefinedCharacter } from "./CharacterRoster";
 import type { CharacterAnswers } from "./WizardAnswers";
 
 /**
@@ -53,12 +54,7 @@ export function getItemCharacters(
   const characters = [...answers.selectedCharacters];
 
   for (const modded of answers.moddedCharacters) {
-    const key = modded.name.trim().toLowerCase();
-    const predefined = catalog.characters.predefined.find(
-      (character) =>
-        character.name.toLowerCase() === key ||
-        character.internal_id.toLowerCase() === key,
-    );
+    const predefined = findPredefinedCharacter(modded.name, catalog);
     if (predefined && !characters.includes(predefined.name)) {
       characters.push(predefined.name);
     }

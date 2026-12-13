@@ -5,17 +5,13 @@ using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
-using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Saves;
 using Newtonsoft.Json.Linq;
+using DataStorageScope = Archipelago.MultiClient.Net.Enums.Scope;
 using StS2AP.Data;
 using StS2AP.Extensions;
-using StS2AP.Patches;
-using StS2AP.UI;
 using static StS2AP.Data.ItemTable;
 using StS2AP.Utils.RunGraph;
 
@@ -66,10 +62,9 @@ namespace StS2AP.Utils
         /// Returns the slot data configuration for the current character being run.
         /// </summary>
         public static CharacterConfig? CurrentConfig { get; set; }
-        
-        /// <summary>
-        /// Dictionary that holds the current AP Saves for each character. Stored in DataStorage.
-        /// </summary>
+
+        /// <summary>The slot DataStorage key that records which characters reached their goal.</summary>
+        private const string GoaledCharactersKey = "StS2AP_GoaledChars";
 
         /// <summary>
         /// Returns the current player's one-based AP character number.
@@ -107,7 +102,8 @@ namespace StS2AP.Utils
                 return false;
             }
 
-            // EXPLAIN: this to me
+            // Each player's own process grants that player's AP gold; a replica must never
+            // originate it for someone else.
             if (MultiplayerSupport.IsRealMultiplayerRun && !LocalContext.IsMe(CurrentPlayer))
             {
                 LogUtility.Error(
@@ -341,7 +337,7 @@ namespace StS2AP.Utils
             if (session == null || settings == null) return;
             try
             {
-                var storage = session.DataStorage[Archipelago.MultiClient.Net.Enums.Scope.Slot, "StS2AP_GoaledChars"];
+                var storage = session.DataStorage[DataStorageScope.Slot, GoaledCharactersKey];
                 storage.Initialize(new JObject());
                 storage.OnValueChanged += (oldData, newData, args) =>
                 {
@@ -435,7 +431,6 @@ namespace StS2AP.Utils
                 }
 
                 var charName = player.Character.Id.Entry;
-                const string storageKey = "StS2AP_GoaledChars";
                 LogUtility.Debug($"TrySetGoalAchieved: charName - {charName}");
 
                 // Any win also completes the goals of characters whose mods are not loaded.
@@ -454,13 +449,13 @@ namespace StS2AP.Utils
                     // Do not wait for diagnostic reads here: returning to the home screen
                     // can now disconnect this slot while such a read is still in flight.
                     session.DataStorage[
-                        Archipelago.MultiClient.Net.Enums.Scope.Slot, storageKey]
+                        DataStorageScope.Slot, GoaledCharactersKey]
                         .Initialize(new Newtonsoft.Json.Linq.JObject());
 
                     var updateDict = newGoals.ToDictionary(goalCharacterId => goalCharacterId, _ => true);
  
                     session.DataStorage[
-                        Archipelago.MultiClient.Net.Enums.Scope.Slot, storageKey]
+                        DataStorageScope.Slot, GoaledCharactersKey]
                         += Operation.Update(updateDict);
 
                     LogUtility.Success($"TrySetGoalAchieved: Recorded goal for '{string.Join("', '", newGoals)}'. Total goaled: {_goaledCharacters.Count}");
@@ -485,7 +480,7 @@ namespace StS2AP.Utils
 
                 // Completion is evaluated from merged server records, including victories by other
                 // clients connected to this slot. Never goal from this client's local count alone.
-                var merged = await session.DataStorage[Archipelago.MultiClient.Net.Enums.Scope.Slot, storageKey]
+                var merged = await session.DataStorage[DataStorageScope.Slot, GoaledCharactersKey]
                     .GetAsync<Dictionary<string, bool>>();
                 ArchipelagoClient.RunForSession(session, () => ApplySharedGoalProgress(session, settings, merged));
             }
@@ -520,13 +515,7 @@ namespace StS2AP.Utils
                 return;
             }
 
-            TrySendPressStartCheckFor(currentPlayer.Character);
-        }
-
-        public static void TrySendPressStartCheckFor(CharacterModel character)
-        {
-            var locationId = LocationData.GetPressStartLocation(character);
-            QueueCheck(locationId);
+            QueueCheck(LocationData.GetPressStartLocation(currentPlayer.Character));
         }
 
         internal static LocationCheckSendResult QueueCheck(long locationId) =>

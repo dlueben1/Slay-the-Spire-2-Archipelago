@@ -19,17 +19,14 @@ internal static class RelicSight
             ItemTable.APItem.RelicSight);
 
     /// <summary>
-    /// The Relic Sight bonus: relic rewards offer 2 relics to choose from. It changes rewards, so
-    /// it stays out of multiplayer.
+    /// The Relic Sight bonus: relic rewards offer one more relic to choose from (see
+    /// <see cref="RelicRewardChoices"/>). It changes rewards, so it stays out of multiplayer.
     /// </summary>
     internal static bool HasChoiceBonus =>
         ChallengeSightItems.HasGameplayBonus(
             ArchipelagoClient.Settings?.HiddenRelics == true,
             ItemTable.APItem.RelicSight,
             "RelicSight");
-
-    /// <summary>Relics a Relic Sight bonus reward offers.</summary>
-    internal const int ChoiceCount = 2;
 
     /// <summary>
     /// Whether this relic's counter is hidden. Only the local player's relics are counted here. The

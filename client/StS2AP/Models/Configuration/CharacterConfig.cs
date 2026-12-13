@@ -28,41 +28,25 @@ namespace StS2AP.Models
 
         public static CharacterConfig? fromJObject(JObject charObj, Version apworldVersion)
         {
+            // A character without its four identifying keys is skipped.
+            if (!charObj.TryGetValue("name", out var name)
+                || !charObj.TryGetValue("option_name", out var optionName)
+                || !charObj.TryGetValue("char_offset", out var offset))
+            {
+                return null;
+            }
+            int charOffset = (int)offset;
+            if (!charObj.TryGetValue("official_name", out var officialName))
+                return null;
 
-            CharacterConfig config = new CharacterConfig();
-            if(charObj.TryGetValue("name", out var name))
+            var config = new CharacterConfig
             {
-                config.Name = name.ToString();
-            }
-            else
-            {
-                return null;
-            }
+                Name = name.ToString(),
+                OptionName = optionName.ToString(),
+                CharOffset = charOffset,
+                OfficialName = officialName.ToString(),
+            };
 
-            if(charObj.TryGetValue("option_name", out var optionName))
-            {
-                config.OptionName = optionName.ToString();
-            }
-            else
-            {
-                return null;
-            }
-            if(charObj.TryGetValue("char_offset", out var offset))
-            {
-                config.CharOffset = ((int)offset);
-            }
-            else
-            {
-                return null;
-            }
-            if(charObj.TryGetValue("official_name", out var official_name))
-            {
-                config.OfficialName = official_name.ToString();
-            }
-            else
-            {
-                return null;
-            }
             if(charObj.TryGetValue("seed", out var seed))
             {
                 config.Seed = seed.ToString();

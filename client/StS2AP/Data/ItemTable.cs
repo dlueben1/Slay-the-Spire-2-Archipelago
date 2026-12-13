@@ -35,6 +35,7 @@
             DoubleBoss = 28,
             ProgressiveStarterCard = 29,
             ProgressiveStarterRelic = 30,
+            ChestGold = 31,
 
             /// ── Ephemeral Buff items (universal / character-agnostic) ──────────────────
             /// These are one-time-use filler items that apply a temporary in-combat buff
@@ -90,76 +91,6 @@
             RelicSight = 805,
         }
 
-        public static Dictionary<int, string> Items = new Dictionary<int, string>
-        {
-            { 0, "CAW CAW" },
-            { 1, "Card Reward" },
-            { 2, "Rare Card Reward" },
-            { 3, "Relic" },
-            { 4, "Progressive Ancient" },
-            { 5, "One Gold" },
-            { 6, "Five Gold" },
-            { 7, "Progressive Rest" },
-            { 8, "Progressive Smith" },
-            { 9, "Shop Card Slot" },
-            { 10, "Shop Colorless Card Slot" },
-            { 11, "Shop Relic Slot" },
-            { 12, "Shop Potion Slot" },
-            { 13, "Progressive Shop Remove" },
-            { 14, "Unlock" },
-            { 15, "Combat Gold" },
-            { 16, "Elite Gold" },
-            { 17, "Boss Gold" },
-            { 18, "Potion" },
-            { 19, "Disable Swarming Elites" },
-            { 20, "Disable Weary Traveler" },
-            { 21, "Disable Poverty" },
-            { 22, "Disable Tight Belt" },
-            { 23, "Disable Ascender's Bane" },
-            { 24, "Disable Inflation" },
-            { 25, "Disable Scarcity" },
-            { 26, "Disable Tough Enemies" },
-            { 27, "Disable Deadly Enemies" },
-            { 28, "Disable Double Boss" },
-            { 29, "Progressive Starter Card" },
-            { 30, "Progressive Starter Relic" },
-            { 500, "Free Attack" },
-            { 501, "Free Power" },
-            { 502, "Free Skill" },
-            { 503, "Dexterity" },
-            { 504, "Strength" },
-            { 505, "Plating" },
-            { 506, "Friendship" },
-            { 507, "Post-Combat Card Upgrade" },
-            { 508, "Post-Combat Card Removal" },
-            { 509, "Additional Card Reward" },
-            { 510, "Buffer" },
-            { 511, "Vigor" },
-            { 512, "Thorns" },
-            { 513, "Artifact" },
-            { 600, "Bonus Wax Relic" },
-            { 601, "Bonus Relic" },
-            { 602, "Bonus Enchantment" },
-            { 603, "Bonus Enchanted Cards" },
-            { 604, "Bonus Max HP" },
-            { 605, "Bonus Cards" },
-            { 700, "Weak Trap" },
-            { 701, "Frail Trap" },
-            { 702, "Vulnerable Trap" },
-            { 703, "No Draw Trap" },
-            { 704, "Tangled Trap" },
-            { 705, "Vakuu Trap" },
-            { 706, "Confused Trap" },
-            { 707, "Sloth Trap" },
-            { 708, "Dazed Trap" },
-            { 800, "Intent Sight" },
-            { 801, "Health Sight" },
-            { 802, "Pile Sight" },
-            { 803, "Map Sight" },
-            { 804, "Card Sight" },
-            { 805, "Relic Sight" },
-        };
-
         /// <summary>
         /// Maps AP Items to the amount of gold they give
         /// </summary>
@@ -170,6 +101,7 @@
             { APItem.CombatGold, 15 },
             { APItem.EliteGold, 40 },
             { APItem.BossGold, 100 },
+            { APItem.ChestGold, 47 },
         };
 
         public static bool IsUniversalTrap(long itemId) =>
@@ -207,58 +139,15 @@
         public static bool IsMultiplayerBuffGoldFallback(long itemId) =>
             MultiplayerBuffGoldFallbacks.Contains((APItem)itemId);
 
-        public static bool CanBePickedUp(this APItem item)
+        public static bool CanBePickedUp(this APItem item) => item switch
         {
-            switch(item)
-            {
-              case APItem.CAWCAW:
-                   return false;
-              case APItem.CardReward:
-              case APItem.RareCardReward:
-              case APItem.Relic:
-                    return true;
-              case APItem.ProgressiveAncient:
-                    // pickup is true if Anytime since Relics are in AP reward menu, false otherwise
-                    return StS2AP.Utils.AncientSettingsUtility.Current.Location == AncientRelicLocation.Anytime;
-              case APItem.ProgressiveRest:
-              case APItem.ProgressiveSmith:
-              case APItem.ShopCardSlot:
-              case APItem.NeutralShopCardSlot:
-              case APItem.ShopRelicSlot:
-              case APItem.ShopPotionSlot:
-              case APItem.ProgressiveShopRemove:
-              case APItem.ProgressiveStarterCard:
-              case APItem.ProgressiveStarterRelic:
-                    return false;
-              case APItem.Unlock:
-                    return false;
-              case APItem.OneGold:
-              case APItem.FiveGold:
-              case APItem.CombatGold:
-              case APItem.EliteGold:
-              case APItem.BossGold:
-                    return false;
-              case APItem.Potion:
-              case APItem.BonusWaxRelic:
-              case APItem.BonusRelic:
-              case APItem.BonusEnchantment:
-              case APItem.BonusEnchantedCards:
-              case APItem.BonusMaxHp:
-              case APItem.BonusCards:
-                    return true;
-              case APItem.SwarmingElites:
-              case APItem.WearyTraveler:
-              case APItem.Poverty:
-              case APItem.TightBelt:
-              case APItem.AscenderBane:
-              case APItem.Inflation:
-              case APItem.Scarcity:
-              case APItem.ToughEnemies:
-              case APItem.DeadlyEnemies:
-              case APItem.DoubleBoss:
-                    return false;
-            }
-            return false;
-        }
+            APItem.CardReward or APItem.RareCardReward or APItem.Relic or APItem.Potion
+                or APItem.BonusWaxRelic or APItem.BonusRelic or APItem.BonusEnchantment
+                or APItem.BonusEnchantedCards or APItem.BonusMaxHp or APItem.BonusCards => true,
+            // Anytime Ancient relics wait in the AP reward menu.
+            APItem.ProgressiveAncient =>
+                StS2AP.Utils.AncientSettingsUtility.Current.Location == AncientRelicLocation.Anytime,
+            _ => false,
+        };
     }
 }

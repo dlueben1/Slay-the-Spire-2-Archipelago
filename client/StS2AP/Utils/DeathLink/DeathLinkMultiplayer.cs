@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Archipelago.MultiClient.Net.BounceFeatures.DeathLink;
 using Archipelago.MultiClient.Net.Converters;
 using Godot;
@@ -37,14 +36,8 @@ public static class DeathLinkMultiplayer
     private static readonly HashSet<Guid> HandledInboundEvents = new();
 
     private static readonly RitsuLibManagedNetActionDescriptor<DeathLinkActionMessage>
-        CombatActionDescriptor = new(
-            ModuleId: ModEntry.ModId,
-            ActionKey: CombatActionKey,
-            Serialize: static message => JsonSerializer.SerializeToUtf8Bytes(message),
-            Deserialize: DeserializeActionMessage,
-            Execute: ExecuteDamageAction,
-            ActionType: GameActionType.CombatPlayPhaseOnly
-        );
+        CombatActionDescriptor = ApManagedActions.Json<DeathLinkActionMessage>(
+            CombatActionKey, ExecuteDamageAction, GameActionType.CombatPlayPhaseOnly, () => new(), "DeathLink");
     private static bool _initialized;
     private static SceneTree? _sceneTree;
     private static bool _processFrameHooked;
@@ -390,18 +383,6 @@ public static class DeathLinkMultiplayer
         };
     }
 
-    private static DeathLinkActionMessage DeserializeActionMessage(ReadOnlySpan<byte> bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<DeathLinkActionMessage>(bytes) ?? new();
-        }
-        catch (JsonException ex)
-        {
-            LogUtility.Warn($"Could not deserialize managed DeathLink payload: {ex.Message}");
-            return new DeathLinkActionMessage();
-        }
-    }
 
     private static async Task ExecuteDamageAction(
         RitsuLibManagedNetActionContext<DeathLinkActionMessage> context)

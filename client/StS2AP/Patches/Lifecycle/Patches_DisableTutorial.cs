@@ -1,7 +1,5 @@
 ﻿using HarmonyLib;
-using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Rewards;
-using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Saves;
 
 namespace StS2AP.Patches
@@ -34,7 +32,7 @@ namespace StS2AP.Patches
             /// <summary>
             /// Skip the original function and set the result to false
             /// </summary>
-            static bool Prefix(ref bool __result, Player player, AbstractRoom room)
+            static bool Prefix(ref bool __result)
             {
                 __result = false;
                 return false;

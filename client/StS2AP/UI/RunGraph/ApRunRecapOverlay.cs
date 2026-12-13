@@ -69,54 +69,34 @@ internal sealed partial class ApRunRecapOverlay : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
 
-        var dim = new ColorRect { Color = Backdrop, MouseFilter = MouseFilterEnum.Stop };
-        dim.SetAnchorsPreset(LayoutPreset.FullRect);
         // Clicking outside the panel closes the overlay.
-        dim.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                QueueFree();
-        };
-        AddChild(dim);
+        AddChild(DimBackdrop(QueueFree));
 
-        var panel = new PanelContainer();
-        panel.SetAnchorsPreset(LayoutPreset.Center);
-        panel.OffsetLeft = -900; panel.OffsetRight = 900;
-        panel.OffsetTop = -500; panel.OffsetBottom = 500;
-        var panelStyle = Box(Page, PanelBorder, 16, 0f, borderWidth: 2);
-        panelStyle.ShadowColor = new Color(0f, 0f, 0f, 0.6f);
-        panelStyle.ShadowSize = 28;
-        panel.AddThemeStyleboxOverride("panel", panelStyle);
+        var panel = WindowPanel(1800f, 1000f, margin: 0f);
         AddChild(panel);
 
-        var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 0);
+        var root = VBox(0);
         panel.AddChild(root);
         root.AddChild(BuildHeader());
         root.AddChild(BuildTabRow());
         root.AddChild(new ColorRect { Color = PanelBorder, CustomMinimumSize = new Vector2(0f, 1f) });
 
-        var climb = Padded(ApRunRecapView.BuildClimbTab(data, out var canvas), top: 24);
-        climb.SizeFlagsVertical = SizeFlags.ExpandFill;
-        root.AddChild(climb);
+        Control AddPage(Control content, int top)
+        {
+            var page = Padded(content, top);
+            page.SizeFlagsVertical = SizeFlags.ExpandFill;
+            root.AddChild(page);
+            return page;
+        }
+
+        var climb = AddPage(ApRunRecapView.BuildClimbTab(data, out var canvas), top: 24);
         _eventsByFloor = ApRunGraphCanvas.GroupEvents(data.Log, data.Floors.Count);
         canvas.HoveredFloorChanged += ShowTooltip;
 
-        var timeline = Padded(new ApRunTimelineView(data), top: 20);
-        timeline.SizeFlagsVertical = SizeFlags.ExpandFill;
-        root.AddChild(timeline);
-
-        var fights = Padded(new ApRunFightsView(data), top: 20);
-        fights.SizeFlagsVertical = SizeFlags.ExpandFill;
-        root.AddChild(fights);
-
-        var choices = Padded(new ApRunChoicesView(data), top: 24);
-        choices.SizeFlagsVertical = SizeFlags.ExpandFill;
-        root.AddChild(choices);
-
-        var economy = Padded(new ApRunEconomyView(data), top: 24);
-        economy.SizeFlagsVertical = SizeFlags.ExpandFill;
-        root.AddChild(economy);
+        var timeline = AddPage(new ApRunTimelineView(data), top: 20);
+        var fights = AddPage(new ApRunFightsView(data), top: 20);
+        var choices = AddPage(new ApRunChoicesView(data), top: 24);
+        var economy = AddPage(new ApRunEconomyView(data), top: 24);
 
         var scroll = new ScrollContainer
         {
@@ -128,12 +108,9 @@ internal sealed partial class ApRunRecapOverlay : Control
         scroll.AddChild(summary);
         root.AddChild(scroll);
 
-        _tabs.Add((_tabButtons[0], climb));
-        _tabs.Add((_tabButtons[1], timeline));
-        _tabs.Add((_tabButtons[2], fights));
-        _tabs.Add((_tabButtons[3], choices));
-        _tabs.Add((_tabButtons[4], economy));
-        _tabs.Add((_tabButtons[5], scroll));
+        Control[] pages = [climb, timeline, fights, choices, economy, scroll];
+        for (int i = 0; i < pages.Length; i++)
+            _tabs.Add((_tabButtons[i], pages[i]));
 
         // Added last so it draws above the panel; it ignores the mouse so hovering keeps working.
         _tooltip = new PanelContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
@@ -177,8 +154,7 @@ internal sealed partial class ApRunRecapOverlay : Control
         bar.AddThemeConstantOverride("margin_right", 24);
         bar.AddThemeConstantOverride("margin_top", 10);
         bar.AddThemeConstantOverride("margin_bottom", 6);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 12);
+        var row = HBox(12);
         bar.AddChild(row);
 
         var tabs = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -241,11 +217,11 @@ internal sealed partial class ApRunRecapOverlay : Control
         try
         {
             string fileName = $"{_data.Log.StartTime}-{kind}.png";
-            string? path = await ApRecapImage.SaveAsync(this, build, width, ApRunGraphRecorder.Archive.ExportsDirectory, fileName);
-            if (path != null)
+            string? name = await ApRecapImage.SaveAsync(this, build, width, ApStorageLayout.Export(fileName));
+            if (name != null)
             {
-                NotificationUtility.ShowRawText($"Saved the {kind} to {path}", timeout: 8);
-                ApRunGraphFiles.ShowInFileManager(path);
+                NotificationUtility.ShowRawText($"Saved the {kind} to {ApLocalStorage.Describe(name)}", timeout: 8);
+                ApLocalStorage.ShowFolder();
             }
             else
             {
@@ -269,11 +245,7 @@ internal sealed partial class ApRunRecapOverlay : Control
         }
 
         // Removed at once, not just queued, so the resize below measures only the new floor's lines.
-        foreach (var child in _tooltipLines.GetChildren())
-        {
-            _tooltipLines.RemoveChild(child);
-            child.QueueFree();
-        }
+        ClearChildren(_tooltipLines);
 
         var floor = floors[index];
         _tooltipLines.AddChild(Label($"Floor {index + 1} · {floor.RoomName}", 20, Text, bold: true));

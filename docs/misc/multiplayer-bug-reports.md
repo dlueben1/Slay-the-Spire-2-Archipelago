@@ -4,13 +4,14 @@ After a state divergence, open **Archipelago Settings → Bug Reports → Export
 or type **`ap report`** in the developer console. `ap re` supports completion to `ap report`;
 the command's usage hint also describes the export. No AP connection or active run is required.
 
-The exporter opens the file manager at a timestamped ZIP in
-`<game user-data>/logs/ArchipelagoReports/`. Send that ZIP to the developer manually.
-The Settings status card and console show the output path and divergence file timestamp.
-On Windows this uses Explorer; other platforms use Godot's platform file-manager API,
-with opening the containing folder as a fallback.
+The exporter writes a timestamped ZIP to `reports/` in the mod's data folder and opens that
+folder in the file manager. Send the ZIP to the developer manually. The Settings status card
+and console name the file and the divergence file's timestamp.
 
-The archive contains:
+From game version 0.115.0 the mod keeps its data in the game's ModStorage and may not read
+the game's logs folder, so the report holds only the current game log (`game-logs/godot.log`)
+and a README. For a multiplayer desync, also send the newest `ritsulib_state_divergence_*.zip`
+from the game's logs folder. On older game versions the archive contains:
 
 - `divergence/`: every entry from the newest `ritsulib_state_divergence_*.zip`, unchanged.
   RitsuLib includes the state comparison, capture metadata, local structured logs, and
@@ -32,7 +33,7 @@ the browser viewer, collect saves/replays/console history, or upload anything.
 ## Implementation and validation
 
 `APDevCommand.Process` and `ModSettingsRegistration.ConfigureBugReportsSection` both call
-`ApBugReport.TryStart`. `ApBugReportFiles.Create` performs file/ZIP work on a background task;
+`ApBugReport.TryStart`. `ApBugReportFiles.Create` (older games) or `Build` performs the ZIP work on a background task;
 `ApBugReport` defers file-manager/UI feedback to Godot's main thread. Repeated clicks while
 exporting are ignored. No gameplay, grant, network, or save state is changed.
 

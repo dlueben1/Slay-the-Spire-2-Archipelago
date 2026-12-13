@@ -4,7 +4,6 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
-using StS2AP.Persistence;
 using StS2AP.Utils;
 using StS2AP.Utils.RunGraph;
 using static StS2AP.UI.RunGraph.RunGraphStyle;
@@ -74,27 +73,12 @@ internal sealed partial class ApPastRunsOverlay : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
 
-        var dim = new ColorRect { Color = Backdrop, MouseFilter = MouseFilterEnum.Stop };
-        dim.SetAnchorsPreset(LayoutPreset.FullRect);
-        dim.GuiInput += input =>
-        {
-            if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
-                QueueFree();
-        };
-        AddChild(dim);
+        AddChild(DimBackdrop(QueueFree));
 
-        var panel = new PanelContainer();
-        panel.SetAnchorsPreset(LayoutPreset.Center);
-        panel.OffsetLeft = -900; panel.OffsetRight = 900;
-        panel.OffsetTop = -500; panel.OffsetBottom = 500;
-        var panelStyle = Box(Page, PanelBorder, 16, 32f, borderWidth: 2);
-        panelStyle.ShadowColor = new Color(0f, 0f, 0f, 0.6f);
-        panelStyle.ShadowSize = 28;
-        panel.AddThemeStyleboxOverride("panel", panelStyle);
+        var panel = WindowPanel(1800f, 1000f, margin: 32f);
         AddChild(panel);
 
-        var root = new VBoxContainer();
-        root.AddThemeConstantOverride("separation", 24);
+        var root = VBox(24);
         panel.AddChild(root);
         root.AddChild(BuildHeader());
 
@@ -122,8 +106,7 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private Control BuildHeader()
     {
-        var header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", 12);
+        var header = HBox(12);
         var titles = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         titles.AddChild(Label("Past AP Runs", 36, Text, bold: true));
         _subtitle = Label("", 16, TextMuted);
@@ -136,7 +119,7 @@ internal sealed partial class ApPastRunsOverlay : Control
         header.AddChild(exportAll);
         var openFolder = ActionButton("Open folder");
         openFolder.TooltipText = "Open the folder that holds the run logs, exports and saved images.";
-        openFolder.Pressed += () => ApRunGraphFiles.ShowInFileManager(ApLocalStorage.Root);
+        openFolder.Pressed += ApLocalStorage.ShowFolder;
         header.AddChild(openFolder);
         // Escape and the controller's back button close it through ApOverlayLayer.
         _close = ActionButton("Close  (Esc)");
@@ -205,7 +188,7 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private void ShowSeeds()
     {
-        Clear(_seedList);
+        ClearChildren(_seedList);
         _seedList.AddChild(Caps("Seeds", 12, TextMuted, spacing: 3));
         foreach (var seed in _seeds)
             _seedList.AddChild(SeedButton(seed));
@@ -265,7 +248,7 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private void ShowSelectedSeed()
     {
-        Clear(_detail);
+        ClearChildren(_detail);
         var seed = _seeds.FirstOrDefault(s => s.Seed == _selectedSeed);
         if (seed == null)
         {
@@ -310,12 +293,10 @@ internal sealed partial class ApPastRunsOverlay : Control
     private Control RestartFold(List<PastRun> runs)
     {
         var panel = ApRunRecapView.Panel(PanelColor with { A = 0.6f }, PanelBorder, 14, 16f);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 12);
+        var box = VBox(12);
         panel.AddChild(box);
 
-        var header = new HBoxContainer();
-        header.AddThemeConstantOverride("separation", 14);
+        var header = HBox(14);
         var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         text.AddThemeConstantOverride("separation", 2);
         text.AddChild(Label($"{runs.Count} {(runs.Count == 1 ? "restart" : "restarts")}", 19, Text, bold: true));
@@ -348,12 +329,11 @@ internal sealed partial class ApPastRunsOverlay : Control
     private Control RestartRow(PastRun run)
     {
         var log = run.Log;
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 12);
+        var row = HBox(12);
         var character = CharacterOf(run);
         Color color = character?.NameColor ?? TextMuted;
-        row.AddChild(ApRunRecapView.CharacterIcon(character, Pretty(log.Character), color, 38f));
-        row.AddChild(Centered(Label(character?.Title.GetFormattedText() ?? Pretty(log.Character), 16, Text, bold: true), 150f));
+        row.AddChild(ApRunRecapView.CharacterIcon(character, ApCampaignUi.CharacterName(null, log.Character), color, 38f));
+        row.AddChild(Centered(Label(ApCampaignUi.CharacterName(character, log.Character), 16, Text, bold: true), 150f));
         row.AddChild(Centered(Label(LocalDate(log.StartTime).ToString("MMM d · HH:mm"), 14, TextMuted), 130f));
         row.AddChild(Centered(Label($"floor {run.Log.FurthestFloor}", 14, TextMuted), 80f));
         var checks = Label(run.ChecksSent == 0 ? "no checks" : $"{run.ChecksSent} checks", 14, run.ChecksSent == 0 ? TextFaint : Gold);
@@ -381,12 +361,10 @@ internal sealed partial class ApPastRunsOverlay : Control
     private static Control SeedStrip(SeedGroup seed)
     {
         var panel = ApRunRecapView.Panel(PanelColor, PanelBorder, 14, 18f);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 10);
+        var box = VBox(10);
         panel.AddChild(box);
 
-        var heading = new HBoxContainer();
-        heading.AddThemeConstantOverride("separation", 12);
+        var heading = HBox(12);
         heading.AddChild(Label($"Seed …{ApRunRecapView.Tail(seed.Seed)}", 20, Text, bold: true));
         var caption = Label("how each run moved the slot, oldest first", 14, TextMuted);
         caption.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -410,20 +388,17 @@ internal sealed partial class ApPastRunsOverlay : Control
         bool won = log.Outcome == ApRunOutcome.Won;
         var card = ApRunRecapView.Panel(PanelColor, won ? Gold.Darkened(0.45f) : PanelBorder, 14, 16f);
         card.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 12);
+        var box = VBox(12);
         card.AddChild(box);
 
         var character = CharacterOf(run);
         Color color = RunColor(run);
-        var top = new HBoxContainer();
-        top.AddThemeConstantOverride("separation", 12);
-        top.AddChild(ApRunRecapView.CharacterIcon(character, Pretty(log.Character), color));
+        var top = HBox(12);
+        top.AddChild(ApRunRecapView.CharacterIcon(character, ApCampaignUi.CharacterName(null, log.Character), color));
         var names = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         names.AddThemeConstantOverride("separation", 3);
-        var nameRow = new HBoxContainer();
-        nameRow.AddThemeConstantOverride("separation", 8);
-        nameRow.AddChild(Label(character?.Title.GetFormattedText() ?? Pretty(log.Character), 19, Text, bold: true));
+        var nameRow = HBox(8);
+        nameRow.AddChild(Label(ApCampaignUi.CharacterName(character, log.Character), 19, Text, bold: true));
         nameRow.AddChild(OutcomePill(run));
         names.AddChild(nameRow);
         var detail = Label(RunDetail(run), 13, TextMuted);
@@ -437,8 +412,7 @@ internal sealed partial class ApPastRunsOverlay : Control
         if (run.MapHistory != null)
             box.AddChild(new HpSparkline(HpSeries(run), won ? Gold : TextMuted));
 
-        var stats = new HBoxContainer();
-        stats.AddThemeConstantOverride("separation", 16);
+        var stats = HBox(16);
         int floors = run.MapHistory?.Sum(act => act.Count) ?? log.SavedFloor ?? 0;
         stats.AddChild(Label(floors > 0 ? $"{floors} floors" : "no floors saved", 14, TextMuted));
         long? seconds = run.History != null ? (long)run.History.RunTime : run.Snapshot?.RunTime;
@@ -460,8 +434,7 @@ internal sealed partial class ApPastRunsOverlay : Control
             .ToArray();
         box.AddChild(new RecapBar(parts, parts.Length > 0 ? 1f : 0f, 8f));
 
-        var buttons = new HBoxContainer();
-        buttons.AddThemeConstantOverride("separation", 8);
+        var buttons = HBox(8);
         var open = ActionButton("Open recap", Gold.Darkened(0.55f), Gold);
         open.CustomMinimumSize = new Vector2(0f, 42f);
         open.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -628,7 +601,8 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private void ExportRun(ApRunGraphLog log)
     {
-        string fileName = $"{log.StartTime}-{log.Character.ToLowerInvariant()}.json";
+        // A modded character ID can be long; storage names are capped at 72 characters.
+        string fileName = $"{log.StartTime}-{ApStorageLayout.Segment(log.Character).ToLowerInvariant()}.json";
         Export(fileName, () => ApRunGraphStore.ExportBundle(log, LoadRunHistoryJson(log)));
     }
 
@@ -647,10 +621,10 @@ internal sealed partial class ApPastRunsOverlay : Control
 
     private void Export(string fileName, Func<JsonObject> buildBundle)
     {
-        string path;
+        string name;
         try
         {
-            path = _store.WriteExport(fileName, buildBundle());
+            name = _store.WriteExport(fileName, buildBundle());
         }
         catch (Exception ex)
         {
@@ -658,9 +632,9 @@ internal sealed partial class ApPastRunsOverlay : Control
             NotificationUtility.ShowRawText("Export failed: " + ex.Message);
             return;
         }
-        LogUtility.Info($"Exported run graph data to {path}");
-        NotificationUtility.ShowRawText($"Exported to {path}", timeout: 8);
-        ApRunGraphFiles.ShowInFileManager(path);
+        LogUtility.Info($"Exported run graph data to {name}");
+        NotificationUtility.ShowRawText($"Exported to {ApLocalStorage.Describe(name)}", timeout: 8);
+        ApLocalStorage.ShowFolder();
     }
 
     /// <summary>The game's history for a finished run, as the JSON it saves; null for an unfinished one.</summary>
@@ -673,19 +647,6 @@ internal sealed partial class ApPastRunsOverlay : Control
     }
 
     private static DateTimeOffset LocalDate(long startTime) => DateTimeOffset.FromUnixTimeSeconds(startTime).ToLocalTime();
-
-    private static string Pretty(string character) => string.IsNullOrEmpty(character)
-        ? "Unknown"
-        : char.ToUpperInvariant(character[0]) + character[1..].ToLowerInvariant();
-
-    private static void Clear(Node container)
-    {
-        foreach (var child in container.GetChildren())
-        {
-            container.RemoveChild(child);
-            child.QueueFree();
-        }
-    }
 }
 
 /// <summary>A run's HP across its floors as a small line, for the run cards.</summary>

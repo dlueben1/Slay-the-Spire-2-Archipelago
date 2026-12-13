@@ -1,6 +1,5 @@
 using Godot;
 using STS2RitsuLib.Settings;
-using StS2AP.Persistence;
 using StS2AP.UI.RunGraph;
 using StS2AP.Utils;
 
@@ -23,7 +22,7 @@ internal static class LocalSaveManagement
     {
         try
         {
-            ApRunGraphFiles.ShowInFileManager(ApLocalStorage.Root);
+            ApLocalStorage.ShowFolder();
         }
         catch (Exception ex)
         {
@@ -82,7 +81,7 @@ internal static class LocalSaveManagement
             && (slot.Info.Slot == null || (slot.Info.Team == current.ApTeamId && slot.Info.Slot == current.ApSlotId));
 
         DateTimeOffset cutoff = DateTimeOffset.UtcNow.AddDays(-UnplayedDays);
-        return ApStorageLayout.ListSlots(ApLocalStorage.Root)
+        return ApStorageLayout.ListSlots(ApLocalStorage.Store)
             .Where(slot => !IsCurrent(slot))
             .Where(slot => !onlyUnplayed || slot.LastActivityUtc < cutoff)
             .ToArray();
@@ -115,13 +114,12 @@ internal static class LocalSaveManagement
         try
         {
             // A multiplayer save of one of these slots would otherwise be imported back as a campaign.
-            if (ApMultiplayerCampaignStore.ReleaseSlots(slots.Select(slot => slot.Directory).ToArray()))
+            if (ApMultiplayerCampaignStore.ReleaseSlots(slots.Select(slot => slot.Folder).ToArray()))
                 LogUtility.Info("Deleted the current multiplayer save, which belonged to a forgotten AP seed.");
             foreach (var slot in slots)
             {
-                if (Directory.Exists(slot.Directory))
-                    Directory.Delete(slot.Directory, recursive: true);
-                LogUtility.Info($"Forgot local AP data for {slot.DisplayName}: {slot.Directory}");
+                ApLocalStorage.Store.DeleteFolder(slot.Folder);
+                LogUtility.Info($"Forgot local AP data for {slot.DisplayName}: {slot.Folder}");
                 forgotten++;
             }
             NotificationUtility.ShowRawText(

@@ -687,32 +687,6 @@ internal static class ApRunRecapView
         return entry;
     }
 
-    private static HBoxContainer HBox(int separation)
-    {
-        var box = new HBoxContainer();
-        box.AddThemeConstantOverride("separation", separation);
-        return box;
-    }
-
-    private static VBoxContainer VBox(int separation)
-    {
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", separation);
-        return box;
-    }
-
-    private static T Centered<T>(T control) where T : Control
-    {
-        control.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        return control;
-    }
-
-    private static T Bottom<T>(T control) where T : Control
-    {
-        control.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
-        return control;
-    }
-
     private static Label RightAligned(Label label)
     {
         label.HorizontalAlignment = HorizontalAlignment.Right;
@@ -733,13 +707,8 @@ internal static class ApRunRecapView
         return label;
     }
 
-    internal static string CharacterName(ApRunRecapData data)
-    {
-        if (data.Character != null)
-            return data.Character.Title.GetFormattedText();
-        string id = data.Log.Character;
-        return id.Length == 0 ? "Unknown" : char.ToUpperInvariant(id[0]) + id[1..].ToLowerInvariant();
-    }
+    internal static string CharacterName(ApRunRecapData data) =>
+        ApCampaignUi.CharacterName(data.Character, data.Log.Character);
 
     internal static string FormatTime(long seconds)
     {

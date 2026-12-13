@@ -67,6 +67,90 @@ internal static class RunGraphStyle
         return style;
     }
 
+    internal static HBoxContainer HBox(int separation)
+    {
+        var box = new HBoxContainer();
+        box.AddThemeConstantOverride("separation", separation);
+        return box;
+    }
+
+    internal static VBoxContainer VBox(int separation)
+    {
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", separation);
+        return box;
+    }
+
+    internal static T Centered<T>(T control) where T : Control
+    {
+        control.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        return control;
+    }
+
+    internal static T Bottom<T>(T control) where T : Control
+    {
+        control.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        return control;
+    }
+
+    /// <summary>A centered window with the overlays' shadowed page style.</summary>
+    internal static PanelContainer WindowPanel(float width, float height, float margin)
+    {
+        var panel = new PanelContainer();
+        panel.SetAnchorsPreset(Control.LayoutPreset.Center);
+        panel.OffsetLeft = -width / 2f; panel.OffsetRight = width / 2f;
+        panel.OffsetTop = -height / 2f; panel.OffsetBottom = height / 2f;
+        var style = Box(Page, PanelBorder, 16, margin, borderWidth: 2);
+        style.ShadowColor = new Color(0f, 0f, 0f, 0.6f);
+        style.ShadowSize = 28;
+        panel.AddThemeStyleboxOverride("panel", style);
+        return panel;
+    }
+
+    /// <summary>The dimmed full-screen backdrop behind an overlay; clicking it runs <paramref name="onClick"/>.</summary>
+    internal static ColorRect DimBackdrop(Action onClick)
+    {
+        var dim = new ColorRect { Color = Backdrop, MouseFilter = Control.MouseFilterEnum.Stop };
+        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        dim.GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+                onClick();
+        };
+        return dim;
+    }
+
+    /// <summary>A full-width margin with room on the right for a scroll bar, so it never covers the content.</summary>
+    internal static MarginContainer ScrollGutter()
+    {
+        var gutter = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        gutter.AddThemeConstantOverride("margin_right", 16);
+        return gutter;
+    }
+
+    /// <summary>Removes every child at once, so a rebuild measures only the new ones, and frees them.</summary>
+    internal static void ClearChildren(Node parent)
+    {
+        foreach (var child in parent.GetChildren())
+        {
+            parent.RemoveChild(child);
+            child.QueueFree();
+        }
+    }
+
+    /// <summary>One of a view's filter buttons; <see cref="ShowFilterSelected"/> marks the chosen one.</summary>
+    internal static Button FilterButton(string title, Action onPressed)
+    {
+        var button = ActionButton(title);
+        button.CustomMinimumSize = new Vector2(0f, 40f);
+        button.AddThemeFontSizeOverride("font_size", 16);
+        button.Pressed += onPressed;
+        return button;
+    }
+
+    internal static void ShowFilterSelected(Button button, bool selected) =>
+        button.AddThemeStyleboxOverride("normal", Box(selected ? Card : PanelColor, selected ? Gold : PanelBorder, 10, 8f));
+
     internal static Label Label(string text, int size, Color color, bool bold = false)
     {
         var label = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.Off };

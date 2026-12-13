@@ -22,13 +22,13 @@ public sealed class ArchipelagoRewardsTopBarHandler : IModTopBarButtonHandler
     private const float OpenRockAngle = 0.12f;
     private const float OpenRockDuration = 0.3f;
     private const float SettleDuration = 0.5f;
-    private static readonly Color OfflineModulate = new(0.5f, 0.5f, 0.5f, 0.6f);
 
     private NModCardPileButton? _button;
     private Tween? _openTween;
     private bool _wasOpen;
 
     private readonly ApTopBarHotkeyBadge _hotkeyBadge = new();
+    private readonly ApConnectionIconTint _connectionTint = new();
 
     public void OnClick(ModTopBarButtonContext ctx)
     {
@@ -44,8 +44,8 @@ public sealed class ArchipelagoRewardsTopBarHandler : IModTopBarButtonHandler
         if (visible && ctx.Button != null)
         {
             UpdateOpenTween(ctx.Button, ArchipelagoRewardUI.IsOpen);
-            // A singleplayer run continues while AP reconnects; the dimmed icon shows it is offline.
-            ctx.Button.Modulate = ArchipelagoClient.IsConnected ? Colors.White : OfflineModulate;
+            // A run continues while AP reconnects; the icon's colour shows the connection state.
+            _connectionTint.Update(ctx.Button);
             _hotkeyBadge.Update(ctx.Button);
         }
         return visible;

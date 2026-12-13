@@ -1,4 +1,5 @@
 using Godot;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Merchant;
@@ -495,14 +496,9 @@ namespace StS2AP.Patches
         public static class SuppressBackButtonWindowChange
         {
             [HarmonyPrefix]
-            public static bool Prefix(NBackButton __instance)
-            {
-                if (ReferenceEquals(__instance, _toApPageButton) || ReferenceEquals(__instance, _toVanillaButton))
-                {
-                    return false; // Skip execution for custom edge buttons.
-                }
-                return true;
-            }
+            public static bool Prefix(NBackButton __instance) =>
+                // Skip execution for the custom edge buttons.
+                !ReferenceEquals(__instance, _toApPageButton) && !ReferenceEquals(__instance, _toVanillaButton);
         }
 
         // The page buttons are copies of the back button, whose Esc hotkey would close the
@@ -583,44 +579,32 @@ namespace StS2AP.Patches
         // Each page turns its exit button on when it becomes the current screen and off when it
         // stops being current. Both buttons sit at the same spot and either one closes both pages,
         // so keep only the vanilla one, which then stays put while the pages slide.
-        [HarmonyPatch(typeof(NMerchantInventory), nameof(NMerchantInventory.OnActiveScreenUpdated))]
-        public static class KeepExitButtonOnScreenChange
+        [HarmonyPatch]
+        public static class KeepSingleExitButton
         {
-            [HarmonyPostfix]
-            public static void Postfix(NMerchantInventory __instance) => KeepSingleExitButton(__instance);
-        }
+            [HarmonyTargetMethods]
+            static IEnumerable<MethodBase> TargetMethods() =>
+                new[]
+                {
+                    nameof(NMerchantInventory.OnActiveScreenUpdated),
+                    nameof(NMerchantInventory.BlockInput),
+                    nameof(NMerchantInventory.UnblockInput),
+                }.Select(name => AccessTools.DeclaredMethod(typeof(NMerchantInventory), name));
 
-        [HarmonyPatch(typeof(NMerchantInventory), nameof(NMerchantInventory.BlockInput))]
-        public static class KeepExitButtonOnInputBlock
-        {
             [HarmonyPostfix]
-            public static void Postfix(NMerchantInventory __instance) => KeepSingleExitButton(__instance);
-        }
-
-        [HarmonyPatch(typeof(NMerchantInventory), nameof(NMerchantInventory.UnblockInput))]
-        public static class KeepExitButtonOnInputUnblock
-        {
-            [HarmonyPostfix]
-            public static void Postfix(NMerchantInventory __instance) => KeepSingleExitButton(__instance);
-        }
-
-        private static void KeepSingleExitButton(NMerchantInventory page)
-        {
-            if (!ShopPageUtility.HasPages)
+            public static void Postfix(NMerchantInventory __instance)
             {
-                return;
+                if (ShopPageUtility.HasPages
+                    && ShopPageUtility.TryGetLivePages(out var vanillaPage, out var apPage)
+                    && (ReferenceEquals(__instance, vanillaPage) || ReferenceEquals(__instance, apPage)))
+                {
+                    KeepVanillaExitButtonOnly(vanillaPage, apPage);
+                }
             }
+        }
 
-            NMerchantInventory? vanillaPage = ShopPageUtility.VanillaPageInstance;
-            NMerchantInventory? apPage = ShopPageUtility.ApPageInstance;
-            if (vanillaPage == null
-                || apPage == null
-                || !GodotObject.IsInstanceValid(vanillaPage)
-                || !GodotObject.IsInstanceValid(apPage)
-                || (!ReferenceEquals(page, vanillaPage) && !ReferenceEquals(page, apPage)))
-            {
-                return;
-            }
+        private static void KeepVanillaExitButtonOnly(NMerchantInventory vanillaPage, NMerchantInventory apPage)
+        {
 
             if (apPage._backButton.IsEnabled)
             {
@@ -662,12 +646,7 @@ namespace StS2AP.Patches
                 return;
             }
 
-            NMerchantInventory? vanillaPage = ShopPageUtility.VanillaPageInstance;
-            NMerchantInventory? apPage = ShopPageUtility.ApPageInstance;
-            if (vanillaPage == null
-                || apPage == null
-                || !GodotObject.IsInstanceValid(vanillaPage)
-                || !GodotObject.IsInstanceValid(apPage)
+            if (!ShopPageUtility.TryGetLivePages(out var vanillaPage, out var apPage)
                 || !vanillaPage.IsOpen
                 || !apPage.IsOpen)
             {
@@ -708,12 +687,7 @@ namespace StS2AP.Patches
                 return;
             }
 
-            NMerchantInventory? vanillaPage = ShopPageUtility.VanillaPageInstance;
-            NMerchantInventory? apPage = ShopPageUtility.ApPageInstance;
-            if (vanillaPage != null
-                && apPage != null
-                && GodotObject.IsInstanceValid(vanillaPage)
-                && GodotObject.IsInstanceValid(apPage)
+            if (ShopPageUtility.TryGetLivePages(out var vanillaPage, out var apPage)
                 && vanillaPage.IsOpen
                 && !apPage.IsOpen)
             {
@@ -765,7 +739,7 @@ namespace StS2AP.Patches
         public static class AnimateNavButtonsOnOpen
         {
             [HarmonyPostfix]
-            public static void Postfix(NMerchantInventory __instance)
+            public static void Postfix()
             {
                 SyncNavButtonsToFrontPage();
             }
@@ -877,25 +851,16 @@ namespace StS2AP.Patches
             slot.MouseFilter = belongsOnThisPage ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
         }
 
-        [HarmonyPatch(typeof(NMerchantCard), nameof(NMerchantCard.UpdateVisual))]
-        public static class CardPageFilter
+        [HarmonyPatch]
+        public static class PageFilter
         {
-            [HarmonyPostfix]
-            public static void Postfix(NMerchantCard __instance) => ApplyPageFilter(__instance);
-        }
+            [HarmonyTargetMethods]
+            static IEnumerable<MethodBase> TargetMethods() =>
+                new[] { typeof(NMerchantCard), typeof(NMerchantRelic), typeof(NMerchantPotion) }
+                    .Select(slot => AccessTools.DeclaredMethod(slot, nameof(NMerchantCard.UpdateVisual)));
 
-        [HarmonyPatch(typeof(NMerchantRelic), nameof(NMerchantRelic.UpdateVisual))]
-        public static class RelicPageFilter
-        {
             [HarmonyPostfix]
-            public static void Postfix(NMerchantRelic __instance) => ApplyPageFilter(__instance);
-        }
-
-        [HarmonyPatch(typeof(NMerchantPotion), nameof(NMerchantPotion.UpdateVisual))]
-        public static class PotionPageFilter
-        {
-            [HarmonyPostfix]
-            public static void Postfix(NMerchantPotion __instance) => ApplyPageFilter(__instance);
+            public static void Postfix(NMerchantSlot __instance) => ApplyPageFilter(__instance);
         }
 
         #endregion

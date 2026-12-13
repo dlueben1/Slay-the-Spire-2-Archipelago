@@ -9,13 +9,8 @@ namespace StS2AP.Utils;
 /// </summary>
 internal static class InstalledCharacterIds
 {
-    private static readonly HashSet<string> VanillaCharacterIds = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IRONCLAD", "SILENT", "REGENT", "DEFECT", "NECROBINDER",
-#if STS2_AT_LEAST_0_113_0
-        "FOOL",
-#endif
-    };
+    private static readonly HashSet<string> VanillaCharacterIds =
+        new(CrossCharacterCardPoolUtility.DefaultCharacterIds, StringComparer.OrdinalIgnoreCase);
 
     public static string Status { get; private set; } =
         "Copies every installed modded character ID as a modded_characters YAML list.";

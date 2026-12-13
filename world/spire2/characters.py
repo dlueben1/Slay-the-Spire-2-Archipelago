@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import List, Any, Sequence
 
+from Options import OptionError
+
 from .constants import (NUM_CUSTOM, VANILLA_CHARACTER_BLOCKS, GENERIC_CHARACTER_BLOCKS,
                         PREDEFINED_CHARACTER_BLOCKS)
 
@@ -112,13 +114,10 @@ def create_character_registry(
                     if definition.internal_id is not None]
     if len(set(names)) != len(names) or len(set(internal_ids)) != len(internal_ids):
         raise ValueError("Character registry contains duplicate names or internal IDs")
-    aliases = {}
-    for block, definition in registry.items():
-        if definition.internal_id is None:
-            continue
-        for alias in (definition.name, definition.internal_id):
-            if aliases.setdefault(alias.casefold(), block) != block:
-                raise ValueError(f"Character registry contains an ambiguous alias: {alias}")
+    # A display name is rejected in YAML, so it must not spell an internal ID that someone could enter.
+    for definition in predefined:
+        if definition.name.casefold() in internal_ids:
+            raise ValueError(f"Character registry has a display name that spells an internal ID: {definition.name}")
     return registry
 
 
@@ -131,29 +130,37 @@ vanilla_character_ids = {
     for name in (definition.name, definition.internal_id)
     if name is not None
 }
+# Vanilla display names are their internal IDs. Internal IDs ignore case, as the client does when
+# it finds the installed character.
 registered_character_blocks = {
-    alias.casefold(): block
+    definition.internal_id.casefold(): block
     for block, definition in character_registry.items() if definition.internal_id is not None
-    for alias in (definition.name, definition.internal_id)
 }
+_predefined_ids_by_name = {definition.name: definition.internal_id for definition in PREDEFINED_CHARACTERS}
 
 
 def character_identity(value: str) -> str:
-    """Compare aliases and full IDs as the same character without rewriting YAML keys."""
-    key = value.strip().casefold()
-    block = registered_character_blocks.get(key)
-    if block is not None:
-        return character_registry[block].internal_id.casefold()
-    return key
+    """The key that identifies a configured character, raising for a predefined display name.
+
+    Modded characters must be entered by their full internal ID. Display names used to work as
+    aliases, but another mod's internal ID can differ from one only by case, as WATCHER does from
+    Watcher (WATCHER-WATCHER). Only an exact display name is rejected, so WATCHER stays valid.
+    """
+    value = value.strip()
+    internal_id = _predefined_ids_by_name.get(value)
+    if internal_id is not None:
+        raise OptionError(f"'{value}' is the display name of a predefined modded character; "
+                          f"enter its internal ID {internal_id} instead")
+    return value.casefold()
 
 
 def needs_generic_block(value: str) -> bool:
     """Whether a character has no vanilla or predefined block and must take a Custom Character slot."""
-    return value.strip().casefold() not in registered_character_blocks
+    return character_identity(value) not in registered_character_blocks
 
 
 def unique_character_ids(values: Sequence[str]) -> list[str]:
-    """Keep the first occurrence of each character, resolving aliases before deduplication.
+    """Keep the first occurrence of each character, ignoring case.
     In the future I could see us removing this function to allow multiple of the same character
     The blocker is figuring out how to handle this in the client and be ergonomic"""
     result = []

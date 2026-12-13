@@ -1,4 +1,5 @@
 ﻿using Godot;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.addons.mega_text;
 using MegaCrit.Sts2.Core.Nodes.GodotExtensions;
@@ -33,30 +34,21 @@ namespace StS2AP.Patches
         #region Pause Menu Patches
 
         /// <summary>
-        /// Adds the Archipelago Settings button when the pause menu is initialized.
+        /// Adds the Archipelago Settings button when the pause menu is initialized, and makes sure
+        /// it is present and correctly configured whenever the pause menu is reopened.
         /// </summary>
-        [HarmonyPatch(typeof(NPauseMenu), nameof(NPauseMenu._Ready), [])]
+        [HarmonyPatch]
         public static class InjectArchipelagoSettingsIntoPauseMenu
         {
-            [HarmonyPostfix]
-            public static void Postfix(NPauseMenu __instance)
-            {
-                TryAttachArchipelagoSettingsButton(__instance);
-            }
-        }
+            [HarmonyTargetMethods]
+            static IEnumerable<MethodBase> TargetMethods() =>
+            [
+                AccessTools.DeclaredMethod(typeof(NPauseMenu), nameof(NPauseMenu._Ready), []),
+                AccessTools.DeclaredMethod(typeof(NPauseMenu), nameof(NPauseMenu.OnSubmenuOpened), []),
+            ];
 
-        /// <summary>
-        /// Ensures the Archipelago Settings button is present and correctly
-        /// configured whenever the pause menu is reopened.
-        /// </summary>
-        [HarmonyPatch(typeof(NPauseMenu), nameof(NPauseMenu.OnSubmenuOpened), [])]
-        public static class RefreshArchipelagoSettingsPauseButton
-        {
             [HarmonyPostfix]
-            public static void Postfix(NPauseMenu __instance)
-            {
-                TryAttachArchipelagoSettingsButton(__instance);
-            }
+            public static void Postfix(NPauseMenu __instance) => TryAttachArchipelagoSettingsButton(__instance);
         }
 
         #endregion

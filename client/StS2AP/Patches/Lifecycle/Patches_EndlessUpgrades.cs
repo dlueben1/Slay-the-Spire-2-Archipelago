@@ -1,7 +1,5 @@
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Saves.Runs;
-using StS2AP.Models;
 
 namespace StS2AP.Patches;
 

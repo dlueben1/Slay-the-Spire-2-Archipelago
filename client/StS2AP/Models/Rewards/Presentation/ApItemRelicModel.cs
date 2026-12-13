@@ -30,25 +30,17 @@ namespace StS2AP.Models
             {
                 var title = new LocString("relics", "shop_relic_title");
                 title.Add("item_name", ApItemName);
-                title.Add("classification", ClassificationLabel);
+                title.Add("classification", ApClassification.ShortLabel());
 
                 var description = new LocString("relics", "shop_relic_description");
                 description.Add("item_name", ApItemName);
                 description.Add("player_name", ApPlayerName);
-                description.Add("classification", ClassificationLabel);
+                description.Add("classification", ApClassification.ShortLabel());
 
                 yield return new HoverTip(title, description);
             }
         }
 
-        /// <summary>Short label ("Prog.", "Useful", "Filler", "Trap") appended to the relic's title</summary>
-        private string ClassificationLabel => ApClassification switch
-        {
-            ApItemClassification.Progression => "Prog.",
-            ApItemClassification.Useful => "Useful",
-            ApItemClassification.Trap => "Trap",
-            _ => "Filler",
-        };
 
         /// <summary>Stamps this mutable clone with the shop slot's Archipelago item data</summary>
         internal void Stamp(string itemName, string playerName, ApItemClassification classification, long locationId)

@@ -214,13 +214,11 @@ jobs:
     needs:
       - prepare
       - versions
-      - apworld
     uses: ./.github/workflows/build-client.yml
     with:
       source_ref: ${{ needs.prepare.outputs.release_sha }}
       build_mode: Package
       sts2_api_compat: ${{ needs.versions.outputs.main_api }}
-      apworld_artifact: sts2-apworld
       upload_artifact: true
 
   release:
@@ -228,6 +226,7 @@ jobs:
     needs:
       - prepare
       - versions
+      - apworld
       - package
     runs-on: ubuntu-latest
     permissions:
@@ -251,6 +250,12 @@ jobs:
           name: sts2-package-${{ needs.versions.outputs.main_api }}
           path: release-input
 
+      - name: Download APWorld
+        uses: actions/download-artifact@v6
+        with:
+          name: sts2-apworld
+          path: release-input
+
       - name: Stage and verify release assets
         env:
           CLIENT_VERSION: ${{ needs.prepare.outputs.new_client_version }}
@@ -269,18 +274,10 @@ jobs:
           python - <<'PY'
           import os
           from pathlib import Path
-          from zipfile import ZipFile
           from scripts.client_archive import verify_client_archive
 
-          archive = Path("release-assets/Archipelago.zip")
-          verify_client_archive(archive, os.environ["CLIENT_VERSION"])
-          standalone = Path("release-input/spire2.apworld")
-
-          with ZipFile(archive) as package:
-              if package.read("spire2.apworld") != standalone.read_bytes():
-                  raise SystemExit(
-                      "The APWorld in Archipelago.zip differs from the standalone build."
-                  )
+          # Also refuses an APWorld or other non-C# code inside the mod.
+          verify_client_archive(Path("release-assets/Archipelago.zip"), os.environ["CLIENT_VERSION"])
           PY
 
       - name: Render release notes

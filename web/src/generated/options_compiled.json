@@ -4,7 +4,7 @@
   "sources": {
     "characters": {
       "path": "world/spire2/characters.py",
-      "sha256": "b4823b1de0ce40c6d05f5aaa5f3515188842e8e6a8b2b8fb6aafe6e7c75f189c"
+      "sha256": "fa427f1508d4a1c10dde1f079fb62117807ea4f96f158cb5777660355aef5c92"
     },
     "constants": {
       "path": "world/spire2/constants.py",
@@ -12,7 +12,7 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "d6cd690a759aefffd4376675a566909e02af09e65c70a13ccc3edd901b2c1c8b"
+      "sha256": "8ac1bfb69ddde4e46420bd826dbf5b96972435d6e119243145c24b8da2730236"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
@@ -20,7 +20,7 @@
     },
     "items": {
       "path": "world/spire2/items.py",
-      "sha256": "17c6f2568ddfe462c6fa8752b437e47dbad9d794867ce10ca90689e5f95f740a"
+      "sha256": "0f184dc9b04439ac128d11dff7ff8c0495d02e557a14236bdb515f7901e9346b"
     }
   },
   "characters": {
@@ -172,6 +172,12 @@
       },
       {
         "name": "Boss Gold",
+        "groups": [
+          "Gold"
+        ]
+      },
+      {
+        "name": "Chest Gold",
         "groups": [
           "Gold"
         ]
@@ -1211,7 +1217,7 @@
       "module": "worlds.spire2.options",
       "kind": "list",
       "display_name": "Modded Characters",
-      "description": "Modded characters to include when Advanced Characters is disabled. Enter each character's\ninternal ID or a predefined display name, such as Watcher, Guardian, or Tectonic.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\nAny number of predefined characters can be present in the generated character set, but at\nmost 20 characters without a predefined name.\nDuplicate aliases and IDs are removed, keeping the first occurrence. Predefined characters use their\ndisplay names; other selected characters are numbered consecutively in YAML order.\nA larger candidate list is allowed when Pick Number of Characters selects a subset.\n\nIf using a modded character:\nPredefined display names and internal IDs are matched case-insensitively.\nUnrecognised characters still require their full internal ID.\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
+      "description": "Modded characters to include when Advanced Characters is disabled. Enter each character's\nfull internal ID, such as WATCHER-WATCHER. Display names such as Watcher are not accepted.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\nAny number of predefined characters can be present in the generated character set, but at\nmost 20 characters without a predefined name.\nDuplicate IDs are removed, keeping the first occurrence. Predefined characters use their\ndisplay names; other selected characters are numbered consecutively in YAML order.\nA larger candidate list is allowed when Pick Number of Characters selects a subset.\n\nIf using a modded character:\nInternal IDs are matched case-insensitively.\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
       "default": [],
       "raw_default": [],
       "visibility": {
@@ -1330,7 +1336,7 @@
       "module": "worlds.spire2.options",
       "kind": "text_choice",
       "display_name": "Unlocked Character",
-      "description": "Which character you start with when lock_characters is set to locked_fixed.\nIt must be one of your configured characters, and is always kept when Pick Number of\nCharacters selects a subset. Defaults to Ironclad, so generation fails if you use locked_fixed\nwithout Ironclad and leave this unset. Enter \"\" to start with a random character.\nCan also enter a predefined display name or full internal ID for modded characters.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md",
+      "description": "Which character you start with when lock_characters is set to locked_fixed.\nIt must be one of your configured characters, and is always kept when Pick Number of\nCharacters selects a subset. Defaults to Ironclad, so generation fails if you use locked_fixed\nwithout Ironclad and leave this unset. Enter \"\" to start with a random character.\nFor a modded character, enter its full internal ID.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md",
       "default": "ironclad",
       "raw_default": 0,
       "visibility": {
@@ -1894,7 +1900,7 @@
       "module": "worlds.spire2.options",
       "kind": "toggle",
       "display_name": "Gold Sanity",
-      "description": "Whether to replace combat, elite, and boss gold rewards with AP locations. Adds 22 locations per character.\n    ",
+      "description": "Whether to replace combat, elite, boss, and chest gold rewards with AP locations. Adds 32 locations per character.\n    ",
       "default": true,
       "raw_default": 1,
       "visibility": {
@@ -2142,7 +2148,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Shop Sanity Costs",
-      "description": "Controls the price paid for location checks on the AP shop page. Normal shop-item prices are\nunaffected. Tiered modes first calculate a vanilla-style baseline for the AP card, relic, or potion.\n\nFixed: 15 gold per AP check.\nSuper Discount Tiered: 20 percent of the calculated baseline.\nDiscount Tiered: 50 percent of the calculated baseline.\nTiered: the full calculated baseline.\n\nSomewhat accounted for in logic.",
+      "description": "Controls the price paid for location checks on the AP shop page. Normal shop-item prices are\nunaffected. Tiered modes start from the item's card-style baseline, in any slot: 150 gold for\nprogression, 75 for useful, 50 for filler or traps.\n\nFixed: 15 gold per AP check.\nSuper Discount Tiered: 20 percent of the calculated baseline.\nDiscount Tiered: 50 percent of the calculated baseline.\nTiered: the full calculated baseline.\n\nSomewhat accounted for in logic.",
       "default": "Discount_Tiered",
       "raw_default": 2,
       "visibility": {
@@ -3304,7 +3310,7 @@
       "module": "worlds.spire2.options",
       "kind": "toggle",
       "display_name": "Seeded Run",
-      "description": "Whether each character should have a fixed seed to climb the spire with or not.",
+      "description": "Give each character 3 fixed seeds to climb the spire with. You choose one each time you start a run.\nEarly game logic is slightly more lenient than without it.",
       "default": false,
       "raw_default": 0,
       "visibility": {
@@ -3372,7 +3378,7 @@
       "module": "worlds.spire2.options",
       "kind": "dictionary",
       "display_name": "Advanced Characters",
-      "description": "The configuration for advanced characters.  Each character's options can be configured\nindependently of each other.  No validation is done on the character name, so use carefully.\nFormat is:\n    <char name>:\n        ascension:\n            - <string or number>\n        ascension_down:\n            - <string or number>\n        progressive_starter_card: <true or false>\n        progressive_starter_relic: <true or false>\n\nAscension names are not validated here either: a misspelled name is ignored, so check them\nagainst the list in the Ascension option.\n\nOmitted progressive starter options inherit their global settings. Explicit true/false\nvalues override them for that character. Both still require Include Floor Checks.\n\nIf using a modded character:\nEnter its full internal ID or a predefined display name, such as Watcher.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\nDo not include both an alias and its full ID as separate entries.\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
+      "description": "The configuration for advanced characters.  Each character's options can be configured\nindependently of each other.  No validation is done on the character name, so use carefully.\nFormat is:\n    <char name>:\n        ascension:\n            - <string or number>\n        ascension_down:\n            - <string or number>\n        progressive_starter_card: <true or false>\n        progressive_starter_relic: <true or false>\n\nAscension names are not validated here either: a misspelled name is ignored, so check them\nagainst the list in the Ascension option.\n\nOmitted progressive starter options inherit their global settings. Explicit true/false\nvalues override them for that character. Both still require Include Floor Checks.\n\nIf using a modded character:\nEnter its full internal ID, such as WATCHER-WATCHER.\nPredefined characters, with their internal IDs and mods, are listed at\nhttps://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md\n\nIf you don't know the exact ID to enter with the mod installed go to\n`Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.\n\nEvery configured character must be installed with the matching internal ID. The client\nrejects the AP connection if a configured character cannot be loaded.",
       "default": {
         "ironclad": {
           "ascension": [
@@ -4169,7 +4175,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Weak Trap Weight",
-      "description": "Applies 1 Weak, reducing damage dealt by the player for 1 turn.",
+      "description": "Applies 3 Weak, reducing damage dealt by the player for 3 turns.",
       "default": "high",
       "raw_default": 5,
       "visibility": {
@@ -4215,7 +4221,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Frail Trap Weight",
-      "description": "Applies 1 Frail, reducing Block gained for one turn.",
+      "description": "Applies 3 Frail, reducing Block gained for 3 turns.",
       "default": "high",
       "raw_default": 5,
       "visibility": {
@@ -4261,7 +4267,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Vulnerable Trap Weight",
-      "description": "Applies 1 Vulnerable, increasing attack damage taken for one turn.",
+      "description": "Applies 3 Vulnerable, increasing attack damage taken for 3 turns.",
       "default": "high",
       "raw_default": 5,
       "visibility": {
@@ -4307,7 +4313,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "No Draw Trap Weight",
-      "description": "Blocks extra card draws for the turn",
+      "description": "Blocks extra card draws for this turn and the next.",
       "default": "medium",
       "raw_default": 3,
       "visibility": {
@@ -4353,7 +4359,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Tangled Trap Weight",
-      "description": "Attack cards cost 1 more energy for the turn.",
+      "description": "Attack cards cost 1 more energy for this turn and the next.",
       "default": "medium",
       "raw_default": 3,
       "visibility": {
@@ -4491,7 +4497,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Sloth Trap Weight",
-      "description": "Applies a six-card limit per turn for the rest of combat.",
+      "description": "Applies a four-card limit per turn for the rest of combat.",
       "default": "low",
       "raw_default": 1,
       "visibility": {
@@ -4537,7 +4543,7 @@
       "module": "worlds.spire2.options",
       "kind": "choice",
       "display_name": "Dazed Trap Weight",
-      "description": "Shuffles two Dazed into your combat draw pile.",
+      "description": "Shuffles four Dazed into your combat draw pile.",
       "default": "medium",
       "raw_default": 3,
       "visibility": {
@@ -4583,7 +4589,7 @@
       "module": "worlds.spire2.options",
       "kind": "set",
       "display_name": "Boons",
-      "description": "Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.\nWayfinder, SecondWind, EmberEnchanting, SpringCleaning and CampfireBrewing are singleplayer only\nand multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.\n\n- 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.\n- 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.\n- 'EmberEnchanting': Campfires let you enchant a card with a random enchantment. This uses up\n  the campfire and needs the same Progressive Smith as upgrading.\n- 'CompoundInterest': At the start of Act 2 and of Act 3, gain 20% of the gold you hold, up to\n  100.\n- 'Gilded': Gain 30% more gold, including gold from Archipelago items.\n- 'SpringCleaning': After the Act 1 and Act 2 bosses, get one of these at random: remove a\n  card, transform a card, or upgrade 2 random cards.\n- 'LoyalCustomer': Each purchase makes the rest of that shop 15% cheaper, up to 45%.\n  Archipelago checks in the shop count and get the discount too.\n- 'CampfireBrewing': Once per campfire, brew a random potion. You can still rest or upgrade\n  afterwards.\n- 'EndlessUpgrades': Cards can be upgraded any number of times. Each upgrade adds the card's\n  upgrade bonus again; upgrades that only add or remove a keyword do nothing after the first.\n- 'InkBottle': Every time you play 10 cards, draw 1 card.\n- 'MedicalKit': Status cards can be played for 0 energy and Exhaust when played.\n- 'BlueCandle': Curses can be played for 0 energy; playing one costs 1 HP and Exhausts it.\n- 'PreservedInsect': Enemies in Elite fights have 25% less HP.\n- 'Torii': Unblocked attack damage of 5 or less is reduced to 1.\n- 'Turnip': You can't become Frail.\n- 'Amphorae': At the start of each act, fill all empty potion slots with random potions.\n- 'CursedKettle': The first time you draw a Curse each turn, draw 1 card.",
+      "description": "Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.\nWayfinder, SecondWind, EmberEnchanting, SpringCleaning, CampfireBrewing and RelicChoice are\nsingleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.\n\n- 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.\n- 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.\n- 'EmberEnchanting': Campfires let you enchant a card with a random enchantment. This uses up\n  the campfire and needs the same Progressive Smith as upgrading.\n- 'CompoundInterest': At the start of Act 2 and of Act 3, gain 20% of the gold you hold, up to\n  100.\n- 'Gilded': Gain 30% more gold, including gold from Archipelago items.\n- 'SpringCleaning': After the Act 1 and Act 2 bosses, get one of these at random: remove a\n  card, transform a card, or upgrade 2 random cards.\n- 'LoyalCustomer': Each purchase makes the rest of that shop 15% cheaper, up to 45%.\n  Archipelago checks in the shop count and get the discount too.\n- 'CampfireBrewing': Once per campfire, brew a random potion. You can still rest or upgrade\n  afterwards.\n- 'EndlessUpgrades': Cards can be upgraded any number of times. Each upgrade adds the card's\n  upgrade bonus again; upgrades that only add or remove a keyword do nothing after the first.\n- 'InkBottle': Every time you play 10 cards, draw 1 card.\n- 'MedicalKit': Status cards can be played for 0 energy and Exhaust when played.\n- 'BlueCandle': Curses can be played for 0 energy; playing one costs 1 HP and Exhausts it.\n- 'PreservedInsect': Enemies in Elite fights have 25% less HP.\n- 'Torii': Unblocked attack damage of 5 or less is reduced to 1.\n- 'Turnip': You can't become Frail.\n- 'Amphorae': At the start of each act, fill all empty potion slots with random potions.\n- 'CursedKettle': The first time you draw a Curse each turn, draw 1 card.\n- 'RelicChoice': Relic rewards offer 2 relics to choose from, or 3 with the Relic Sight bonus.\n  The ones you leave go back into the relic pool.\n- 'Honed': Cards in Archipelago card rewards, Rare ones included, get a 25% higher chance to be\n  upgraded (12.5% with Scarcity).",
       "default": [],
       "raw_default": [],
       "visibility": {
@@ -4607,10 +4613,12 @@
         "EmberEnchanting",
         "EndlessUpgrades",
         "Gilded",
+        "Honed",
         "InkBottle",
         "LoyalCustomer",
         "MedicalKit",
         "PreservedInsect",
+        "RelicChoice",
         "SecondWind",
         "SpringCleaning",
         "Torii",

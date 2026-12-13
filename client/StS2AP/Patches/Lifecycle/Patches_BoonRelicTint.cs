@@ -1,7 +1,6 @@
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
-using StS2AP.Models;
 
 namespace StS2AP.Patches;
 

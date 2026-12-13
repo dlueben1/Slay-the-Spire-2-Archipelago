@@ -1,6 +1,10 @@
 {
   "ARCHIPELAGO_POWER_VAKUU_TRAP_POWER.title": "Vakuu Trap",
   "ARCHIPELAGO_POWER_VAKUU_TRAP_POWER.description": "Vakuu will play your hand next turn (no earlier than turn 2). Each stack grants one autoplay turn. Expires when combat ends.",
+  "ARCHIPELAGO_POWER_NO_DRAW_TRAP_POWER.title": "No Draw Trap",
+  "ARCHIPELAGO_POWER_NO_DRAW_TRAP_POWER.description": "You get [gold]No Draw[/gold] again next turn. Each stack is one more turn.",
+  "ARCHIPELAGO_POWER_TANGLED_TRAP_POWER.title": "Tangled Trap",
+  "ARCHIPELAGO_POWER_TANGLED_TRAP_POWER.description": "You get [gold]Tangled[/gold] again next turn. Each stack is one more turn.",
   "ARCHIPELAGO_POWER_FOREWARNED_POWER.title": "Forewarned",
   "ARCHIPELAGO_POWER_FOREWARNED_POWER.description": "For each enemy whose attacks your Block stops completely on its turn, draw 1 more card next turn."
 }

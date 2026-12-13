@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
@@ -71,8 +72,8 @@ public static class ApMultiplayerCampaignFlow
 
         var popup = new ConfirmPopup
         {
-            Header = TextUtility.GetLocString(key + "_HEADER", "ap"),
-            Body = TextUtility.GetLocString(key + "_BODY", "ap"),
+            Header = new LocString("ap", key + "_HEADER"),
+            Body = new LocString("ap", key + "_BODY"),
             ButtonPressed = confirmed =>
             {
                 if (!confirmed)

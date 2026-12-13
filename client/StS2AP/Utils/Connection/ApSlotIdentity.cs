@@ -21,9 +21,8 @@ internal sealed record ApSlotIdentity
 
     public static ApSlotIdentity Create(string roomSeed, int apTeamId, int apSlotId)
     {
-        var decoded = ParticipantSlot.Decode(roomSeed, apTeamId, apSlotId);
-        return decoded.IsOk
-            ? new ApSlotIdentity(decoded.ResultValue)
+        return ParticipantSlot.TryDecode(roomSeed, apTeamId, apSlotId, out ParticipantSlot? slot, out _)
+            ? new ApSlotIdentity(slot)
             : throw new ArgumentException("The AP room/team/slot identity is incomplete or invalid.");
     }
 
@@ -31,9 +30,9 @@ internal sealed record ApSlotIdentity
     public static bool TryCreate(string? roomSeed, int? apTeamId, int? apSlotId,
         [NotNullWhen(true)] out ApSlotIdentity? identity)
     {
-        var decoded = ParticipantSlot.Decode(roomSeed!, apTeamId, apSlotId);
-        identity = decoded.IsOk ? new ApSlotIdentity(decoded.ResultValue) : null;
-        return decoded.IsOk;
+        bool valid = ParticipantSlot.TryDecode(roomSeed, apTeamId, apSlotId, out ParticipantSlot? slot, out _);
+        identity = valid ? new ApSlotIdentity(slot!) : null;
+        return valid;
     }
 
     public override string ToString() => Value.ToString();

@@ -109,9 +109,6 @@ class ClientArchiveTests(unittest.TestCase):
             "Archipelago.pck",
             "Archipelago.MultiClient.Net.dll",
             "Newtonsoft.Json.dll",
-            "StS2AP.Domain.dll",
-            "FSharp.Core.dll",
-            "spire2.apworld",
         ):
             path = inputs / name
             if name == "Archipelago.json":
@@ -205,17 +202,14 @@ class ClientArchiveTests(unittest.TestCase):
                 with self.assertRaisesRegex(release.ReleaseError, "forbidden files"):
                     release.verify_client_archive(archive_path)
 
-    def test_rejects_different_bundled_and_standalone_apworlds(self) -> None:
+    def test_rejects_an_apworld_inside_the_client(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            client_archive = root / "Archipelago.zip"
-            standalone = root / "spire2.apworld"
-            standalone.write_bytes(b"standalone")
-            with zipfile.ZipFile(client_archive, "w") as archive:
-                archive.writestr("spire2.apworld", b"different")
+            entries = self.make_valid_entries(root)
+            entries["spire2.apworld"] = b"world"
 
-            with self.assertRaisesRegex(release.ReleaseError, "different spire2.apworld"):
-                release.verify_bundled_apworld(client_archive, standalone)
+            with self.assertRaisesRegex(release.ReleaseError, "only C# and GDScript"):
+                release.create_client_archive(entries, root / "Archipelago.zip")
 
 
 class PublishVersionTests(unittest.TestCase):

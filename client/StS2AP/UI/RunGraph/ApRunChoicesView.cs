@@ -31,8 +31,7 @@ internal sealed partial class ApRunChoicesView : ScrollContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         HorizontalScrollMode = ScrollMode.Disabled;
 
-        var gutter = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        gutter.AddThemeConstantOverride("margin_right", 16);
+        var gutter = ScrollGutter();
         AddChild(gutter);
         var page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         page.AddThemeConstantOverride("separation", 22);
@@ -40,8 +39,7 @@ internal sealed partial class ApRunChoicesView : ScrollContainer
 
         var rewards = CardRewards();
         page.AddChild(Tiles(rewards));
-        var columns = new HBoxContainer();
-        columns.AddThemeConstantOverride("separation", 24);
+        var columns = HBox(24);
         page.AddChild(columns);
 
         var main = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -145,16 +143,14 @@ internal sealed partial class ApRunChoicesView : ScrollContainer
         style.ContentMarginLeft = style.ContentMarginRight = 16f;
         style.ContentMarginTop = style.ContentMarginBottom = 10f;
 
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 16);
+        var row = HBox(16);
         card.AddChild(row);
         var graphFloor = _data.Floors[floor.Index];
         row.AddChild(new RecapRoomIcon(graphFloor.Icon, ApRunFightsView.TypeColor(floor.Entry.Rooms.LastOrDefault()?.RoomType ?? default) ?? PanelBorder, 40f));
 
         var box = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         box.AddThemeConstantOverride("separation", 4);
-        var heading = new HBoxContainer();
-        heading.AddThemeConstantOverride("separation", 8);
+        var heading = HBox(8);
         var (title, kind) = ApRunTimelineView.Title(floor.Entry, graphFloor);
         heading.AddChild(Caps($"Floor {floor.Index + 1} · {kind}", 11, TextFaint));
         if (ap > 0)
@@ -252,8 +248,7 @@ internal sealed partial class ApRunChoicesView : ScrollContainer
         int checks = choices.Count(IsCampfireCheck);
         int other = choices.Count - rests - smiths - checks;
 
-        var counts = new HBoxContainer();
-        counts.AddThemeConstantOverride("separation", 28);
+        var counts = HBox(28);
         counts.AddChild(Count($"{rests}", rests == 1 ? "rest" : "rests", Claim));
         counts.AddChild(Count($"{smiths}", smiths == 1 ? "smith" : "smiths", Gold));
         if (checks > 0)
@@ -493,11 +488,9 @@ internal sealed partial class ApRunChoicesView : ScrollContainer
     private static (Control Panel, VBoxContainer Box) SidePanel(string title, string caption)
     {
         var panel = ApRunRecapView.Panel(PanelColor, PanelBorder, 14, 18f);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 10);
+        var box = VBox(10);
         panel.AddChild(box);
-        var heading = new HBoxContainer();
-        heading.AddThemeConstantOverride("separation", 10);
+        var heading = HBox(10);
         heading.AddChild(Label(title, 21, Text, bold: true));
         var sub = Label(caption, 14, TextMuted);
         sub.SizeFlagsVertical = SizeFlags.ShrinkEnd;
@@ -508,8 +501,7 @@ internal sealed partial class ApRunChoicesView : ScrollContainer
 
     private static Control Count(string value, string caption, Color color)
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 8);
+        var row = HBox(8);
         row.AddChild(Label(value, 30, color, bold: true));
         var label = Label(caption, 15, TextMuted);
         label.SizeFlagsVertical = SizeFlags.ShrinkEnd;

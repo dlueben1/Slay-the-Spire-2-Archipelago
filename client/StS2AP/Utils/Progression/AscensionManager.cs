@@ -2,7 +2,6 @@
 using Godot;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Ascension;
-using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Map;
@@ -17,11 +16,6 @@ namespace StS2AP.Utils
 {
     public class AscensionManager
     {
-        /// <summary>
-        /// The initial ascension configuration for the current character.
-        /// </summary>
-        public ISet<AscensionLevel> ConfiguredAscension { get; set; } = new HashSet<AscensionLevel>();
-
         /// <summary>
         /// The current ascension "level" for the current character, based on the initial configuration
         /// plus any ascension downs that the player has received for the current character.
@@ -49,18 +43,6 @@ namespace StS2AP.Utils
         /// </summary>
         public void InvalidateHoverTip() => _hoverTip = null;
 
-        public int AscensionLevelAsInt
-        {
-            get
-            {
-                if(CurrentAscension.Count == 0)
-                {
-                    return 0;
-                }
-                return CurrentAscension.Select(a => (int)a).Max();
-            }
-        }
-
         /// <summary>
         /// Whether the provided ascension level is set or not.
         /// </summary>
@@ -71,7 +53,6 @@ namespace StS2AP.Utils
 
         public void Reset()
         {
-            ConfiguredAscension.Clear();
             CurrentAscension.Clear();
             _hoverTip = null;
         }
@@ -105,48 +86,35 @@ namespace StS2AP.Utils
             Patches_AscensionOverride.ChangeAscensionLabel(CurrentAscension.Count.ToString());
         }
 
-
-        /// <summary>
-        /// 
-        /// </summary>
         public void Initialize(CharacterConfig currentConfig, ISet<AscensionLevel>? currentLevels = null)
         {
             // Initialize on new run, save, and update in game.
             Reset();
 
-            foreach(var asc in currentConfig.Ascension)
-            {
-                var check = GetLevel(asc);
-                if(check != null)
-                {
-                    AscensionLevel level = (AscensionLevel) check;
-                    ConfiguredAscension.Add(level);
-                    if (currentLevels == null)
-                    {
-                        CurrentAscension.Add(level);
-                    }
-                }
-            }
-
             if (currentLevels != null)
             {
                 // save load flow
                 CurrentAscension.UnionWith(currentLevels);
+                return;
             }
-            else
+
+            // new run flow: the configured levels, minus every Ascension Down received so far
+            foreach (var asc in currentConfig.Ascension)
             {
-                // new run flow
-                foreach (var item in ArchipelagoClient.Progress.AllReceivedItems)
+                if (GetLevel(asc) is { } level)
+                    CurrentAscension.Add(level);
+            }
+
+            foreach (var item in ArchipelagoClient.Progress.AllReceivedItems)
+            {
+                // Universal items such as Progressive Intent Sight have no character type.
+                if (!ArchipelagoIdCodec.IsCharacterItemId(item.Item.ItemId))
+                    continue;
+                var id = item.Item.GetCharacterItemType();
+                if (((int)id) >= 19 && ((int)id) <= 28)
                 {
-                    // Universal items such as Progressive Intent Sight have no character type.
-                    if (!ArchipelagoIdCodec.IsCharacterItemId(item.Item.ItemId))
-                        continue;
-                    var id = item.Item.GetCharacterItemType();
-                    if (((int)id) >= 19 && ((int)id) <= 28)
-                    {
-                        LogUtility.Info($"Removing ascension via item {item.Item.ItemName}");
-                        ProcessAscensionLevel(currentConfig, item.Item, true);
-                    }
+                    LogUtility.Info($"Removing ascension via item {item.Item.ItemName}");
+                    ProcessAscensionLevel(currentConfig, item.Item, true);
                 }
             }
         }
@@ -184,29 +152,18 @@ namespace StS2AP.Utils
         /// </summary>
         public static AscensionLevel ToAscensionLevel(APItem rawItemId)
         {
-
             switch(rawItemId)
             {
-                case APItem.SwarmingElites:
-                    return AscensionLevel.SwarmingElites;
-                case APItem.WearyTraveler:
-                    return AscensionLevel.WearyTraveler;
-                case APItem.Poverty:
-                    return AscensionLevel.Poverty;
-                case APItem.TightBelt:
-                    return AscensionLevel.TightBelt;
-                case APItem.AscenderBane:
-                    return AscensionLevel.AscendersBane;
-                case APItem.Inflation:
-                    return AscensionLevel.Inflation;
-                case APItem.Scarcity:
-                    return AscensionLevel.Scarcity;
-                case APItem.ToughEnemies:
-                    return AscensionLevel.ToughEnemies;
-                case APItem.DeadlyEnemies:
-                    return AscensionLevel.DeadlyEnemies;
-                case APItem.DoubleBoss:
-                    return AscensionLevel.DoubleBoss;
+                case APItem.SwarmingElites: return AscensionLevel.SwarmingElites;
+                case APItem.WearyTraveler: return AscensionLevel.WearyTraveler;
+                case APItem.Poverty: return AscensionLevel.Poverty;
+                case APItem.TightBelt: return AscensionLevel.TightBelt;
+                case APItem.AscenderBane: return AscensionLevel.AscendersBane;
+                case APItem.Inflation: return AscensionLevel.Inflation;
+                case APItem.Scarcity: return AscensionLevel.Scarcity;
+                case APItem.ToughEnemies: return AscensionLevel.ToughEnemies;
+                case APItem.DeadlyEnemies: return AscensionLevel.DeadlyEnemies;
+                case APItem.DoubleBoss: return AscensionLevel.DoubleBoss;
                 default:
                     LogUtility.Error($"Got unrecognized ascension level {rawItemId}");
                     return AscensionLevel.None;
@@ -216,26 +173,17 @@ namespace StS2AP.Utils
         /// <summary>
         /// Attempts to parse the AscensionLevel from the provided string, as the actual enum value.
         /// </summary>
-        public static AscensionLevel? GetLevel(string level)
-        {
-            if(Enum.TryParse(typeof(AscensionLevel), level, true, out var result))
-            {
-                return (AscensionLevel) result;
-            }
-            return null;
-        }
+        public static AscensionLevel? GetLevel(string level) =>
+            Enum.TryParse(level, true, out AscensionLevel result) ? result : null;
 
         /// <summary>
-        /// Replaces the process-local projection with a canonical configured/current pair.
+        /// Replaces the process-local projection with the canonical current levels.
         /// Multiplayer gameplay reads its run-wide source from AP run data, but local AP reward
         /// calculations and top-bar presentation still use this projection.
         /// </summary>
-        public void ReplaceLevels(
-            IEnumerable<AscensionLevel> configuredLevels,
-            IEnumerable<AscensionLevel> currentLevels)
+        public void ReplaceLevels(IEnumerable<AscensionLevel> currentLevels)
         {
             Reset();
-            ConfiguredAscension.UnionWith(configuredLevels);
             CurrentAscension.UnionWith(currentLevels);
             try
             {

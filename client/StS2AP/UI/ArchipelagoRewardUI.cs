@@ -60,8 +60,6 @@ public static class ArchipelagoRewardUI
     private static NRewardsScreen? _hotkeyOwner;
     private static ReturnDestination _returnDestination;
 
-    public static Action? OnScreenClosed;
-
     public static bool IsOpen =>
         _screen != null && GodotObject.IsInstanceValid(_screen) && _screen.IsInsideTree();
 
@@ -436,7 +434,8 @@ public static class ArchipelagoRewardUI
             priority: useLargePresentation
                 ? NotificationUtility.NotificationPriority.High
                 : NotificationUtility.NotificationPriority.Normal,
-            includeInDevConsole: includeInDevConsole
+            includeInDevConsole: includeInDevConsole,
+            staleAfter: NotificationUtility.ActionResponseStaleAfter
         );
     }
 
@@ -460,7 +459,6 @@ public static class ArchipelagoRewardUI
         _closing = false;
         ReturnDestination destination = _returnDestination;
         _returnDestination = ReturnDestination.Room;
-        OnScreenClosed?.Invoke();
         RestoreDestination(destination);
     }
 

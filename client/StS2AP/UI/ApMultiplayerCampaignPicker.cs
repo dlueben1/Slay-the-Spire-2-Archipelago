@@ -79,15 +79,10 @@ public sealed partial class ApMultiplayerCampaignPicker : Control, IScreenContex
         ZIndex = 100;
 
         var window = CreateWindow(this, 1640f, 860f);
-        window.AddChild(CreateHeader(null, "Archipelago multiplayer", "Campaigns", Gold, SlotInfo()));
+        window.AddChild(CreateHeader(null, "Archipelago multiplayer", "Campaigns", Gold,
+            CreateSlotInfo($"Team {MultiplayerSupport.PreparedApTeamId} · slot {MultiplayerSupport.PreparedApSlotId}")));
 
-        var body = HBox(28);
-        body.SizeFlagsVertical = SizeFlags.ExpandFill;
-        var padded = Padded(body, 32, 24);
-        padded.SizeFlagsVertical = SizeFlags.ExpandFill;
-        window.AddChild(padded);
-        body.AddChild(BuildActions());
-        body.AddChild(new ColorRect { Color = PanelBorder, CustomMinimumSize = new Vector2(1f, 0f) });
+        var body = CreateBody(window, BuildActions());
 
         var scroll = new ScrollContainer
         {
@@ -96,9 +91,7 @@ public sealed partial class ApMultiplayerCampaignPicker : Control, IScreenContex
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
         };
         body.AddChild(scroll);
-        // Room on the right for the scroll bar, so it never covers a card's buttons.
-        var gutter = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        gutter.AddThemeConstantOverride("margin_right", 16);
+        var gutter = ScrollGutter();
         scroll.AddChild(gutter);
         var list = VBox(14);
         gutter.AddChild(list);
@@ -109,32 +102,13 @@ public sealed partial class ApMultiplayerCampaignPicker : Control, IScreenContex
         AddCorruptSection(list);
     }
 
-    private static Control? SlotInfo()
-    {
-        string slot = ArchipelagoClient.PlayerName ?? "";
-        if (slot.Length == 0)
-            return null;
-        var info = VBox(2);
-        var name = Label(slot, 20, Text, bold: true);
-        name.HorizontalAlignment = HorizontalAlignment.Right;
-        info.AddChild(name);
-        var caption = Caps($"Team {MultiplayerSupport.PreparedApTeamId} · slot {MultiplayerSupport.PreparedApSlotId}", 11, TextMuted);
-        caption.HorizontalAlignment = HorizontalAlignment.Right;
-        info.AddChild(caption);
-        return info;
-    }
-
     /// <summary>The left column: a new campaign, and leaving.</summary>
     private Control BuildActions()
     {
         var column = VBox(14);
         column.CustomMinimumSize = new Vector2(340f, 0f);
 
-        var content = VBox(6);
-        content.AddChild(Label("Start new campaign", 24, Gold, bold: true));
-        content.AddChild(CreateLabel("Host a new run for this AP slot. Saved campaigns are kept.", 15, TextMuted));
-        var startNew = CreateCard(content, 128f, Gold);
-        startNew.AddThemeStyleboxOverride("normal", Box(Card, Gold.Darkened(0.3f), 12, 0f, borderWidth: 2));
+        var startNew = CreateStartCard("Start new campaign", "Host a new run for this AP slot. Saved campaigns are kept.");
         startNew.Pressed += StartNewCampaign;
         column.AddChild(startNew);
         _defaultFocusedControl = startNew;

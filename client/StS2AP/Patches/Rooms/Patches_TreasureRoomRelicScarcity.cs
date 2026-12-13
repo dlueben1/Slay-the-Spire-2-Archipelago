@@ -21,18 +21,15 @@ public static class Patches_TreasureRoomRelicScarcity
     private static class FocusFirstVisibleScarcityRelic
     {
         [HarmonyPrefix]
-        private static bool Prefix(
-            ref Control? __result,
-            List<NTreasureRoomRelicHolder> ____holdersInUse,
-            IRunState ____runState)
+        private static bool Prefix(NTreasureRoomRelicCollection __instance, ref Control? __result)
         {
-            if (!IsScarcityChest(____runState))
+            if (!IsScarcityChest(__instance._runState))
                 return true;
 
             // The base getter indexes holders by local player slot. That is only valid when the
             // picker contains one candidate per player; use any visible prize as the initial
             // controller focus when AP intentionally creates a smaller shared pool.
-            __result = ____holdersInUse.FirstOrDefault(holder => holder.Visible);
+            __result = __instance._holdersInUse.FirstOrDefault(holder => holder.Visible);
             return false;
         }
     }

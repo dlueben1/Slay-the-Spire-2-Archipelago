@@ -44,7 +44,8 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          # C# 15 union types need the .NET 11 compiler; the client still targets .NET 9.
+          dotnet-version: 11.0.x
 
       - name: Build client against StS2 ${{ matrix.sts2_api }}
         run: >-

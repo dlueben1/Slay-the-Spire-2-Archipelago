@@ -1,7 +1,5 @@
 using Godot;
-using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
-using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 using static StS2AP.UI.RunGraph.RunGraphStyle;
@@ -60,8 +58,7 @@ internal sealed partial class ApRunFightsView : VBoxContainer
             SizeFlagsVertical = SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
         };
-        var gutter = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        gutter.AddThemeConstantOverride("margin_right", 16);
+        var gutter = ScrollGutter();
         var content = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         content.AddThemeConstantOverride("separation", 18);
         if (_fights.Count > 0)
@@ -127,18 +124,14 @@ internal sealed partial class ApRunFightsView : VBoxContainer
 
     private Control BuildFilters()
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 10);
+        var row = HBox(10);
         foreach (var (title, bigOnly) in new[] { ("Every fight", false), ("Elites and bosses", true) })
         {
-            var button = ActionButton(title);
-            button.CustomMinimumSize = new Vector2(0f, 40f);
-            button.AddThemeFontSizeOverride("font_size", 16);
-            button.Pressed += () =>
+            var button = FilterButton(title, () =>
             {
                 _bigOnly = bigOnly;
                 Fill();
-            };
+            });
             _filters.Add((button, bigOnly));
             row.AddChild(button);
         }
@@ -154,8 +147,7 @@ internal sealed partial class ApRunFightsView : VBoxContainer
     /// <summary>The run's fighting in four numbers, then the toughest fight of each act.</summary>
     private Control Summary()
     {
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 12);
+        var box = VBox(12);
 
         var tiles = new GridContainer { Columns = 4 };
         tiles.AddThemeConstantOverride("h_separation", 12);
@@ -171,8 +163,7 @@ internal sealed partial class ApRunFightsView : VBoxContainer
         var toughest = _fights.Where(f => _toughest.Contains(f.Index)).OrderBy(f => f.Act).ToList();
         if (toughest.Count > 0)
         {
-            var cards = new HBoxContainer();
-            cards.AddThemeConstantOverride("separation", 12);
+            var cards = HBox(12);
             foreach (var fight in toughest)
                 cards.AddChild(ToughestCard(fight));
             box.AddChild(cards);
@@ -184,8 +175,7 @@ internal sealed partial class ApRunFightsView : VBoxContainer
     {
         var card = ApRunRecapView.Panel(PanelColor, Gold with { A = 0.55f }, 12, 16f);
         card.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 14);
+        var row = HBox(14);
         card.AddChild(row);
         row.AddChild(new RecapRoomIcon(fight.Icon, TypeColor(fight.Type) ?? PanelBorder, 44f));
 
@@ -214,12 +204,8 @@ internal sealed partial class ApRunFightsView : VBoxContainer
     private void Fill()
     {
         foreach (var (button, bigOnly) in _filters)
-            button.AddThemeStyleboxOverride("normal", Box(bigOnly == _bigOnly ? Card : PanelColor, bigOnly == _bigOnly ? Gold : PanelBorder, 10, 8f));
-        foreach (var child in _list.GetChildren())
-        {
-            _list.RemoveChild(child);
-            child.QueueFree();
-        }
+            ShowFilterSelected(button, bigOnly == _bigOnly);
+        ClearChildren(_list);
 
         int lastAct = -1;
         foreach (var fight in _fights)
@@ -263,8 +249,7 @@ internal sealed partial class ApRunFightsView : VBoxContainer
 
     private static HBoxContainer Columns()
     {
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 20);
+        var row = HBox(20);
         return row;
     }
 
@@ -302,8 +287,7 @@ internal sealed partial class ApRunFightsView : VBoxContainer
 
         var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         info.AddThemeConstantOverride("separation", 2);
-        var heading = new HBoxContainer();
-        heading.AddThemeConstantOverride("separation", 8);
+        var heading = HBox(8);
         heading.AddChild(Caps($"Floor {fight.Index + 1}", 11, TextFaint));
         if (fight.Type == RoomType.Elite)
             heading.AddChild(ApRunRecapView.Pill("Elite", EliteColor));

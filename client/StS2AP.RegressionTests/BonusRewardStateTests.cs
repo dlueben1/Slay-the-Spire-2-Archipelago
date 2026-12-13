@@ -1,5 +1,4 @@
 using System.Text.Json;
-using StS2AP.DomainAdapters;
 using StS2AP.Persistence;
 using StS2AP.Utils;
 using Xunit;

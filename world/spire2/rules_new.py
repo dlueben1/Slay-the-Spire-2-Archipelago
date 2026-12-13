@@ -9,10 +9,10 @@ from rule_builder.options import OptionFilter
 from rule_builder.rules import Rule, True_, CanReachRegion, Has, HasFromListUnique
 from .characters import CharacterConfig, DEFAULT_STARTER_POWER, character_registry
 from .logic_table import (
-    ANCIENT_POWER_BY_TIER, BOSS_GOLD, COMBAT_GOLD, ELITE_GOLD, ELITE_RELIC_REWARDS, FULL_SHOP_PAGE_VALUE,
-    PATH_RELIC_REWARDS, RARE_CARD_POWER, REGIONS, RELIC_POWER, REST_POWER_BY_ACT, REST_SHARE_WHILE_SMITHING,
-    SHOP_GOLD_BY_COST_MODE, SHOP_REMOVE_POWER_BY_TIER, SHOP_SLOT_VALUES, SIGHT_BONUS_FIRST_ACT,
-    SIGHT_BONUS_POWER, SMITH_POWER_BY_TIER,
+    ANCIENT_POWER_BY_TIER, BOSS_GOLD, CHEST_GOLD_ITEM, ELITE_GOLD, ELITE_RELIC_REWARDS,
+    FULL_SHOP_PAGE_VALUE, PATH_RELIC_REWARDS, RARE_CARD_POWER, REGIONS, RELIC_POWER, REST_POWER_BY_ACT,
+    REST_SHARE_WHILE_SMITHING, SHOP_GOLD_BY_COST_MODE, SHOP_REMOVE_POWER_BY_TIER, SHOP_SLOT_VALUES,
+    SIGHT_BONUS_FIRST_ACT, SIGHT_BONUS_POWER, SMITH_POWER_BY_TIER,
     PowerCheck, card_reward_strength, card_reward_table, gold_sanity_run_gold, last_elite, normal_run_gold,
 )
 from .items import SIGHTS
@@ -51,6 +51,7 @@ class PowerItems(NamedTuple):
     ancient: str
     shop_slots: tuple[str, ...]  # in SHOP_SLOT_VALUES order
     elite_gold: str
+    chest_gold: str
     boss_gold: str
 
     @classmethod
@@ -59,7 +60,7 @@ class PowerItems(NamedTuple):
                    "Relic", "Progressive Rest", "Progressive Smith", "Progressive Shop Remove", "Progressive Ancient")
         return cls(*(f"{char} {item}" for item in singles),
                    tuple(f"{char} {item}" for item, _ in SHOP_SLOT_VALUES),
-                   f"{char} Elite Gold", f"{char} Boss Gold")
+                   f"{char} Elite Gold", f"{char} Chest Gold", f"{char} Boss Gold")
 
 
 def sight_bonus_power(options: 'Spire2Options', act: int) -> tuple[tuple[str, float], ...]:
@@ -332,7 +333,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
                     if ledger is not None:
                         ledger.adjustments["Missing shop choices"] = ledger.shop["Missing shop choices"] = missing
                 if self.gold_sanity:
-                    gold = gold_sanity_run_gold(self.act, held[items.elite_gold], held[items.boss_gold])
+                    gold = gold_sanity_run_gold(held[items.elite_gold], held[items.chest_gold],
+                                                held[items.boss_gold])
                     needed = normal_run_gold(self.act)
                     if gold < needed:
                         offered = FULL_SHOP_PAGE_VALUE - missing_choices
@@ -439,7 +441,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
             return lines
 
 
-GOLD_ITEMS = (("Combat Gold", COMBAT_GOLD), ("Elite Gold", ELITE_GOLD), ("Boss Gold", BOSS_GOLD))
+# Shop gold counts the larger gold items. Combat Gold stays out, so it is never progression.
+GOLD_ITEMS = (("Chest Gold", CHEST_GOLD_ITEM), ("Elite Gold", ELITE_GOLD), ("Boss Gold", BOSS_GOLD))
 
 
 @dataclasses.dataclass()
@@ -519,11 +522,10 @@ def _set_rules(world: 'SlayTheSpire2World', config: CharacterConfig) -> None:
 
     seeded = bool(world.options.seeded)
     region_rules: dict[str, Rule] = {region: region_power(offset, prefix, region, seeded) for region in REGIONS}
-    # Relic counts on the elite track assume every earlier elite was fought: each later elite is
-    # entered from the one before, and each act's chest and first elite need the previous act's last.
+    # Elite Relic and Elite Gold N are the run's Nth elite, so each later elite is entered from the
+    # one before, and each act's first elite needs the previous act's last. Chests count separately.
     for act in (2, 3):
-        for region in (f"Act {act} Chest", f"Act {act} Elite 1"):
-            region_rules[region] &= CanReachRegion(f"{prefix} {last_elite(act - 1)}")
+        region_rules[f"Act {act} Elite 1"] &= CanReachRegion(f"{prefix} {last_elite(act - 1)}")
     # Item gates that extra power cannot replace.
     for act in (2, 3):
         region_rules[f"Early Act {act}"] &= Has(f"{prefix} Progressive Ancient", count=act - 1 + neow_tier,

@@ -11,7 +11,6 @@ using MegaCrit.Sts2.Core.Models;
 using Newtonsoft.Json.Linq;
 using System.Text.Json;
 using StS2AP.Data;
-using StS2AP.Persistence;
 using StS2AP.Patches;
 using StS2AP.UI;
 using StS2AP.Utils;
@@ -40,14 +39,21 @@ namespace StS2AP
         /// Compatibility marker emitted by APWorld releases. The marker is diagnostic rather
         /// than a symmetric protocol version: a newer APWorld may still support an older client.
         /// </summary>
-        public const int SupportedCompatFlag = 3;
+        public const int SupportedCompatFlag = 4;
+
+        /// <summary>
+        /// The oldest CompatFlag this client still plays without a warning. CompatFlag 3 slots
+        /// keep their shared Relic 1-10 checks and vanilla chest gold; see
+        /// <see cref="ArchipelagoSettings.HasCompat4Locations"/>.
+        /// </summary>
+        public const int OldestSupportedCompatFlag = 3;
 
         private const string ModManifestResourceName = "StS2AP.Archipelago.json";
         private const string ApWorldManifestResourceName = "StS2AP.Spire2Archipelago.json";
-        private static readonly Lazy<System.Version> ModManifestVersion =
-            new(ReadModManifestVersion);
-        private static readonly Lazy<System.Version> BundledApWorldManifestVersion =
-            new(ReadBundledApWorldManifestVersion);
+        private static readonly Lazy<System.Version> ModManifestVersion = new(() =>
+            ReadEmbeddedSemanticVersion(ModManifestResourceName, "version", "mod manifest"));
+        private static readonly Lazy<System.Version> BundledApWorldManifestVersion = new(() =>
+            ReadEmbeddedSemanticVersion(ApWorldManifestResourceName, "world_version", "bundled APWorld manifest"));
 
         /// <summary>
         /// The version of the Archipelago Mod (semantic version: major.minor.patch)
@@ -56,7 +62,7 @@ namespace StS2AP
         {
             get
             {
-                System.Version version = GetClientSemanticVersion();
+                System.Version version = ModManifestVersion.Value;
                 return $"v{version.Major}.{version.Minor}.{version.Build}";
             }
         }
@@ -137,12 +143,6 @@ namespace StS2AP
             );
 
             Settings = settings;
-        }
-
-        internal static void RebuildUnlockedCharactersFromSettings()
-        {
-            Progress.UnlockedCharacters.Clear();
-            SetupUnlockedCharacters();
         }
 
         /// <summary>
@@ -362,6 +362,13 @@ namespace StS2AP
         private static readonly TimeSpan SocketOpenTimeout = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan DataPackageTimeout = TimeSpan.FromMinutes(3);
         private static readonly TimeSpan LoginTimeout = TimeSpan.FromSeconds(60);
+
+        /// <summary>
+        /// A game name no world uses, requested after the SDK's data package requests so its empty
+        /// reply marks the end of the download. An empty list would ask for nothing on stock
+        /// servers, but some hosts (seen on trackz.dev) answer it with every game in the room.
+        /// </summary>
+        private const string EndOfDownloadMarker = "StS2AP end of download";
 
         private static ReaderWriterLock ConnectionLock { get; } = new ReaderWriterLock();
         private static TaskCompletionSource<bool>? _pendingConnectionWarning;
@@ -646,10 +653,18 @@ namespace StS2AP
                 TaskCreationOptions.RunContinuationsAsynchronously);
             var loginAnswered = new TaskCompletionSource<LoginResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            // Games whose data package the SDK asked for, counted from the socket's send thread.
+            // OnPacket runs on the socket's receive thread and OnPacketsSent on its send thread.
+            // Each updates the counts below and then checks the other's, so both do it under
+            // this lock; otherwise each could miss the other's update and neither would end
+            // the download.
+            var downloadCountLock = new object();
+            // Games whose data package the SDK asked for.
             int gamesRequested = 0;
-            // Only read and written by OnPacket, which the SDK calls from one thread.
+            // Games whose data package has arrived.
             int gamesReceived = 0;
+            // Set once the end marker has been written. The SDK queues its requests before the
+            // marker, so from then on gamesRequested is final.
+            bool markerSent = false;
 
             void Fail(string message)
             {
@@ -659,29 +674,51 @@ namespace StS2AP
             }
             void ShowProgress(string status) =>
                 RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress(status));
+            // Every game the SDK asked for has arrived, so the download is over even if the
+            // marker's reply never comes. Called from both the receive and the send thread, as
+            // the marker's send can be reported after the last reply has arrived. Call it with
+            // downloadCountLock held.
+            void EndDownloadIfAllReceived()
+            {
+                if (markerSent && gamesReceived >= gamesRequested)
+                    downloadEnded.TrySetResult(null);
+            }
             void OnPacket(ArchipelagoPacketBase packet)
             {
                 switch (packet)
                 {
                     case RoomInfoPacket:
                         roomInfoReceived.TrySetResult();
-                        // The SDK subscribed first and blocks until its GetDataPackage requests are
-                        // written. MultiServer finishes each command before reading that client's
-                        // next one, so this empty reply follows the real ones. The protocol docs
-                        // don't promise that order; a server that breaks it only makes us send the
-                        // login before the download ends.
+                        // The SDK subscribed first and has queued its GetDataPackage requests by
+                        // now, so the marker is written after them. MultiServer finishes each
+                        // command before reading that client's next one, so the marker's empty
+                        // reply follows the real ones. The protocol docs don't promise that order;
+                        // a server that breaks it only makes us send the login before the download
+                        // ends.
                         _ = session.Socket.SendPacketAsync(
-                            new GetDataPackagePacket { Games = Array.Empty<string>() });
+                            new GetDataPackagePacket { Games = new[] { EndOfDownloadMarker } });
                         break;
                     case DataPackagePacket { DataPackage.Games.Count: 0 }:
                         downloadEnded.TrySetResult(null);
                         break;
                     case DataPackagePacket { DataPackage.Games: { } games }:
-                        gamesReceived += games.Count;
-                        // OnPacketsSent runs on another thread and can, rarely, count a request
-                        // after its reply has arrived; never show more received than requested.
-                        int requested = Math.Max(Volatile.Read(ref gamesRequested), gamesReceived);
-                        ShowProgress($"Downloading game data ({gamesReceived} of {requested})...");
+                        // A server that answers the marker with real games could send more after
+                        // the download has ended; don't let them replace "Logging in...".
+                        if (downloadEnded.Task.IsCompleted)
+                            break;
+                        int received, requested;
+                        lock (downloadCountLock)
+                        {
+                            gamesReceived += games.Count;
+                            EndDownloadIfAllReceived();
+                            received = gamesReceived;
+                            // The SDK's sends are reported after they are written, so a reply
+                            // can arrive first; never show more received than requested.
+                            requested = Math.Max(gamesRequested, gamesReceived);
+                        }
+                        if (downloadEnded.Task.IsCompleted)
+                            break;
+                        ShowProgress($"Downloading game data ({received} of {requested})...");
                         break;
                     case ConnectedPacket or ConnectionRefusedPacket:
                         loginAnswered.TrySetResult(LoginResult.FromPacket(packet));
@@ -690,11 +727,18 @@ namespace StS2AP
             }
             void OnPacketsSent(ArchipelagoPacketBase[] packets)
             {
-                foreach (var packet in packets)
+                lock (downloadCountLock)
                 {
-                    // Our own empty request asks for nothing, so it adds nothing.
-                    if (packet is GetDataPackagePacket { Games: { } games })
-                        Interlocked.Add(ref gamesRequested, games.Length);
+                    foreach (var packet in packets)
+                    {
+                        if (packet is not GetDataPackagePacket { Games: { } games })
+                            continue;
+                        // Our own end marker is not a game the SDK downloads.
+                        gamesRequested += games.Count(game => game != EndOfDownloadMarker);
+                        if (games.Contains(EndOfDownloadMarker))
+                            markerSent = true;
+                    }
+                    EndDownloadIfAllReceived();
                 }
             }
             void OnClosed(string reason) => Fail("The Archipelago connection closed during login.");
@@ -874,6 +918,7 @@ namespace StS2AP
                 try
                 {
                     preparedSettings = GetPlayerSettings(apWorldVersion);
+                    preparedSettings.CompatFlag = apWorldCompatFlag ?? 0;
                 }
                 catch (Exception ex)
                 {
@@ -902,7 +947,8 @@ namespace StS2AP
                 bool apWorldMajorMinorDiffers =
                     apWorldVersion.Major != bundledApWorldVersion.Major
                     || apWorldVersion.Minor != bundledApWorldVersion.Minor;
-                bool compatFlagDiffers = apWorldCompatFlag != SupportedCompatFlag;
+                bool compatFlagDiffers = apWorldCompatFlag is not int flag
+                    || flag < OldestSupportedCompatFlag || flag > SupportedCompatFlag;
                 if (apWorldMajorMinorDiffers || compatFlagDiffers)
                 {
                     LogUtility.Warn(
@@ -1077,21 +1123,6 @@ namespace StS2AP
                 return true;
             }
         }
-
-        private static System.Version GetClientSemanticVersion() => ModManifestVersion.Value;
-
-        private static System.Version ReadModManifestVersion() => ReadEmbeddedSemanticVersion(
-            ModManifestResourceName,
-            "version",
-            "mod manifest"
-        );
-
-        private static System.Version ReadBundledApWorldManifestVersion() =>
-            ReadEmbeddedSemanticVersion(
-                ApWorldManifestResourceName,
-                "world_version",
-                "bundled APWorld manifest"
-            );
 
         private static System.Version ReadEmbeddedSemanticVersion(
             string resourceName,
@@ -1288,27 +1319,13 @@ namespace StS2AP
             try
             {
                 // Enable/Disable the Death Link Service based on user settings
-                LogUtility.Info(
-                    $"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled.ToString()}"
-                );
-                LogUtility.Info(
-                    $"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent.ToString()}%"
-                );
-                LogUtility.Info(
-                    $"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Settings Override: {LocalSettings.Value.OverrideDeathLinkOptions.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Opt-In to Death Link: {LocalSettings.Value.EnableDeathLink.ToString()}"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Override Damage Percentage: {LocalSettings.Value.DeathLinkPercentDamage.ToString()}%"
-                );
-                LogUtility.Info(
-                    $"LOCAL - Death Link Override Curse Enabled: {LocalSettings.Value.EnableDeathFragments.ToString()}"
-                );
+                LogUtility.Info($"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled}");
+                LogUtility.Info($"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent}%");
+                LogUtility.Info($"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments}");
+                LogUtility.Info($"LOCAL - Death Link Settings Override: {LocalSettings.Value.OverrideDeathLinkOptions}");
+                LogUtility.Info($"LOCAL - Opt-In to Death Link: {LocalSettings.Value.EnableDeathLink}");
+                LogUtility.Info($"LOCAL - Death Link Override Damage Percentage: {LocalSettings.Value.DeathLinkPercentDamage}%");
+                LogUtility.Info($"LOCAL - Death Link Override Curse Enabled: {LocalSettings.Value.EnableDeathFragments}");
                 if (DeathLinkUtility.IsDeathLinkEnabled)
                 {
                     deathLinkController.EnableDeathLink();
@@ -1398,7 +1415,8 @@ namespace StS2AP
                 IReadOnlyList<ItemInfo> receivedItems = Session.Items.AllItemsReceived;
                 // A different AP owner may have used this process previously. Rebuild the
                 // selectable set only from this slot's settings and authoritative history.
-                RebuildUnlockedCharactersFromSettings();
+                Progress.UnlockedCharacters.Clear();
+                SetupUnlockedCharacters();
                 if (!MultiplayerSupport.PrepareApSession(
                         Seed,
                         Session.ConnectionInfo.Team,
@@ -1808,30 +1826,31 @@ namespace StS2AP
                 APWorldVersion = apWorldVersion,
             };
 
-            // Apply all found settings
-            if (slotData.ContainsKey("seeded"))
-                settings.IsSeeded = Convert.ToBoolean(slotData["seeded"]);
-            if (slotData.ContainsKey("death_link"))
-                settings.IsDeathLinkEnabled = Convert.ToBoolean(slotData["death_link"]);
-            if (slotData.ContainsKey("shuffle_all_cards"))
-                settings.ShouldShuffleAllCards = Convert.ToBoolean(slotData["shuffle_all_cards"]);
+            // Apply all found settings. A key the slot leaves out keeps the setting's default.
+            void ReadBool(string key, Action<bool> apply)
+            {
+                if (slotData.TryGetValue(key, out object? value))
+                    apply(Convert.ToBoolean(value));
+            }
+            void ReadInt(string key, Action<int> apply)
+            {
+                if (slotData.TryGetValue(key, out object? value))
+                    apply(Convert.ToInt32(value));
+            }
+
+            ReadBool("seeded", value => settings.IsSeeded = value);
+            ReadBool("death_link", value => settings.IsDeathLinkEnabled = value);
+            ReadBool("shuffle_all_cards", value => settings.ShouldShuffleAllCards = value);
             // Older APWorlds omit this key; their slots keep free card reward browsing.
-            if (slotData.ContainsKey("strict_card_rewards"))
-                settings.StrictCardRewards = Convert.ToBoolean(slotData["strict_card_rewards"]);
+            ReadBool("strict_card_rewards", value => settings.StrictCardRewards = value);
             // Older APWorlds omit these keys, so nothing is hidden on their slots. The values are
             // Sight copies in the pool, and 0 turns the challenge off.
-            if (slotData.ContainsKey("hidden_intents"))
-                settings.HiddenIntents = Convert.ToInt32(slotData["hidden_intents"]) > 0;
-            if (slotData.ContainsKey("hidden_health"))
-                settings.HiddenHealth = Convert.ToInt32(slotData["hidden_health"]) > 0;
-            if (slotData.ContainsKey("hidden_piles"))
-                settings.HiddenPiles = Convert.ToInt32(slotData["hidden_piles"]) > 0;
-            if (slotData.ContainsKey("hidden_map"))
-                settings.HiddenMap = Convert.ToInt32(slotData["hidden_map"]) > 0;
-            if (slotData.ContainsKey("hidden_cards"))
-                settings.HiddenCards = Convert.ToInt32(slotData["hidden_cards"]) > 0;
-            if (slotData.ContainsKey("hidden_relics"))
-                settings.HiddenRelics = Convert.ToInt32(slotData["hidden_relics"]) > 0;
+            ReadInt("hidden_intents", value => settings.HiddenIntents = value > 0);
+            ReadInt("hidden_health", value => settings.HiddenHealth = value > 0);
+            ReadInt("hidden_piles", value => settings.HiddenPiles = value > 0);
+            ReadInt("hidden_map", value => settings.HiddenMap = value > 0);
+            ReadInt("hidden_cards", value => settings.HiddenCards = value > 0);
+            ReadInt("hidden_relics", value => settings.HiddenRelics = value > 0);
             if (slotData.TryGetValue("sight_bonuses", out object? sightBonusesValue)
                 && sightBonusesValue is Newtonsoft.Json.Linq.JArray sightBonuses)
             {
@@ -1845,17 +1864,10 @@ namespace StS2AP
                 // already in their pool is no longer a dead item.
                 settings.SightBonuses = ChallengeSightItems.AllBonusNames.ToHashSet();
             }
-            if (slotData.ContainsKey("lock_characters"))
-                settings.NoCharactersLocked = Convert.ToInt32(slotData["lock_characters"]) == 0;
-            if (slotData.ContainsKey("enable_death_fragments"))
-                settings.EnableDeathFragments =
-                    Convert.ToInt32(slotData["enable_death_fragments"]) == 1;
-            if (slotData.ContainsKey("death_link_damage_percent"))
-                settings.DeathLinkDamagePercent = Convert.ToInt32(
-                    slotData["death_link_damage_percent"]
-                );
-            if (slotData.ContainsKey("num_chars_goal"))
-                settings.NumCharsGoal = Convert.ToInt32(slotData["num_chars_goal"]);
+            ReadInt("lock_characters", value => settings.NoCharactersLocked = value == 0);
+            ReadInt("enable_death_fragments", value => settings.EnableDeathFragments = value == 1);
+            ReadInt("death_link_damage_percent", value => settings.DeathLinkDamagePercent = value);
+            ReadInt("num_chars_goal", value => settings.NumCharsGoal = value);
             if (playerCharacters is System.Collections.IList charsList)
             {
                 // Grab the total number of characters
@@ -1881,20 +1893,15 @@ namespace StS2AP
 
             }
 
-            if (slotData.ContainsKey("neow_sanity"))
-                settings.NeowSanity = Convert.ToInt32(slotData["neow_sanity"]) != 0;
+            ReadInt("neow_sanity", value => settings.NeowSanity = value != 0);
 
-            if(slotData.ContainsKey("ancient_relic_location"))
-                settings.AncientRelicLocation = (AncientRelicLocation)Convert.ToInt32(slotData["ancient_relic_location"]);
-            if(slotData.ContainsKey("ancient_relic_pool"))
-                settings.AncientRelicPool = (AncientRelicPoolMode)Convert.ToInt32(slotData["ancient_relic_pool"]);
+            ReadInt("ancient_relic_location", value => settings.AncientRelicLocation = (AncientRelicLocation)value);
+            ReadInt("ancient_relic_pool", value => settings.AncientRelicPool = (AncientRelicPoolMode)value);
             AncientSlotDefaults = new(settings.AncientRelicLocation, settings.AncientRelicPool);
             // These keys are one APWorld/client contract. Missing values should reject the slot
             // instead of silently changing the run's reward rules.
-            if(slotData.ContainsKey("relic_rewards_available_anytime"))
-                settings.RelicRewardsAvailableAnytime = Convert.ToInt32(slotData["relic_rewards_available_anytime"]);
-            if(slotData.ContainsKey("release_on_victory"))
-                settings.ReleaseOnVictory = Convert.ToBoolean(slotData["release_on_victory"]);
+            ReadInt("relic_rewards_available_anytime", value => settings.RelicRewardsAvailableAnytime = value);
+            ReadBool("release_on_victory", value => settings.ReleaseOnVictory = value);
             // Older APWorlds omit this key; their slots keep every relic.
             if (slotData.GetValueOrDefault("remove_op_relics") is JArray categoryNames)
             {
@@ -1906,8 +1913,7 @@ namespace StS2AP
             }
 
             // Older APWorlds omit this key; their slots keep events in their usual acts.
-            if (slotData.ContainsKey("events_in_any_act"))
-                settings.EventsInAnyAct = Convert.ToBoolean(slotData["events_in_any_act"]);
+            ReadBool("events_in_any_act", value => settings.EventsInAnyAct = value);
 
             if (slotData.TryGetValue("bonus_items", out object? bonusItemsValue))
             {
@@ -1927,37 +1933,24 @@ namespace StS2AP
                 settings.Boons = boons.Select(token => token.ToString()).ToList();
                 LogUtility.Info($"SLOT - Boons: [{string.Join(",", settings.Boons)}]");
             }
-            if (slotData.ContainsKey("enemy_hp_scaling"))
-                settings.EnemyHpScaling = Convert.ToInt32(slotData["enemy_hp_scaling"]);
-            if (slotData.ContainsKey("enemy_damage_scaling"))
-                settings.EnemyDamageScaling = Convert.ToInt32(slotData["enemy_damage_scaling"]);
+            ReadInt("enemy_hp_scaling", value => settings.EnemyHpScaling = value);
+            ReadInt("enemy_damage_scaling", value => settings.EnemyDamageScaling = value);
             // Older APWorlds omit this key; their slots play standard runs.
-            if (slotData.ContainsKey("dread_mode"))
-                settings.DreadMode = Convert.ToInt32(slotData["dread_mode"]) != 0;
-            if (slotData.ContainsKey("blitz_merchant_chance"))
-                settings.BlitzMerchantChance = Convert.ToInt32(slotData["blitz_merchant_chance"]);
+            ReadInt("dread_mode", value => settings.DreadMode = value != 0);
+            ReadInt("blitz_merchant_chance", value => settings.BlitzMerchantChance = value);
 
-            if (slotData.ContainsKey("campfire_sanity"))
-                settings.CampfireSanity = Convert.ToInt32(slotData["campfire_sanity"]) != 0;
+            ReadInt("campfire_sanity", value => settings.CampfireSanity = value != 0);
 
-            if (slotData.ContainsKey("gold_sanity"))
-                settings.GoldSanity = Convert.ToInt32(slotData["gold_sanity"]) != 0;
+            ReadInt("gold_sanity", value => settings.GoldSanity = value != 0);
 
-            if (slotData.ContainsKey("potion_sanity"))
-                settings.PotionSanity = Convert.ToInt32(slotData["potion_sanity"]) != 0;
+            ReadInt("potion_sanity", value => settings.PotionSanity = value != 0);
 
-            if (slotData.ContainsKey("include_floor_checks"))
-                settings.Floorsanity = Convert.ToInt32(slotData["include_floor_checks"]) != 0;
+            ReadInt("include_floor_checks", value => settings.Floorsanity = value != 0);
 
-            if(slotData.ContainsKey("progressive_starter_card"))
-                settings.ProgressiveStarterCard =
-                    Convert.ToInt32(slotData["progressive_starter_card"]) != 0;
-            if(slotData.ContainsKey("progressive_starter_relic"))
-                settings.ProgressiveStarterRelic =
-                    Convert.ToInt32(slotData["progressive_starter_relic"]) != 0;
+            ReadInt("progressive_starter_card", value => settings.ProgressiveStarterCard = value != 0);
+            ReadInt("progressive_starter_relic", value => settings.ProgressiveStarterRelic = value != 0);
 
-            if (slotData.ContainsKey("shop_sanity"))
-                settings.ShopSanity = Convert.ToInt32(slotData["shop_sanity"]) != 0;
+            ReadInt("shop_sanity", value => settings.ShopSanity = value != 0);
                 
             if (slotData.ContainsKey("shop_sanity_options") && slotData["shop_sanity_options"] is Newtonsoft.Json.Linq.JObject shopOptions)
             {

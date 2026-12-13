@@ -1,5 +1,4 @@
 using Godot;
-using StS2AP.Utils;
 using static StS2AP.UI.RunGraph.RunGraphStyle;
 
 namespace StS2AP.UI.RunGraph;
@@ -36,9 +35,10 @@ internal static class ApRecapImage
 
     /// <summary>
     /// Draws the page <paramref name="build"/> makes at <paramref name="width"/> pixels wide and
-    /// saves it. Returns the saved file's path, or null when the picture could not be made.
+    /// saves it as <paramref name="name"/> in the mod's data store. Returns that name, or null when
+    /// the picture could not be made.
     /// </summary>
-    internal static async Task<string?> SaveAsync(Node host, Func<Control> build, int width, string directory, string fileName)
+    internal static async Task<string?> SaveAsync(Node host, Func<Control> build, int width, string name)
     {
         SubViewport? viewport = null;
         try
@@ -65,15 +65,14 @@ internal static class ApRecapImage
             await host.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
 
             var image = viewport.GetTexture().GetImage();
-            Directory.CreateDirectory(directory);
-            string path = Path.Combine(directory, fileName);
-            Error saved = image.SavePng(path);
-            if (saved != Error.Ok)
+            byte[] png = image.SavePngToBuffer();
+            if (png.Length == 0)
             {
-                LogUtility.Warn($"Could not save the recap image to {path}: {saved}");
+                LogUtility.Warn($"Could not encode the recap image {name}.");
                 return null;
             }
-            return path;
+            ApLocalStorage.Store.WriteBytes(name, png);
+            return name;
         }
         catch (Exception ex)
         {

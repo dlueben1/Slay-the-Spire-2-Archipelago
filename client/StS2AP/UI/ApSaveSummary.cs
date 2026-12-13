@@ -3,9 +3,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using StS2AP.Patches;
-using StS2AP.Persistence;
 using StS2AP.UI.RunGraph;
-using StS2AP.Utils;
 
 namespace StS2AP.UI;
 
@@ -30,6 +28,8 @@ internal sealed class ApSaveSummary
     internal required IReadOnlyList<RunGraphFloor> Floors { get; init; }
     internal int Act { get; init; }
     internal long RunSeconds { get; init; }
+    /// <summary>The game's seed for the run, which tells a Seeded Run checkpoint's seed apart.</summary>
+    internal string? RunSeed { get; init; }
 
     /// <summary>A singleplayer checkpoint, stored as the compressed AP envelope around the game's run.</summary>
     internal static ApSaveSummary? FromCheckpoint(string compressedPayload)
@@ -83,6 +83,7 @@ internal sealed class ApSaveSummary
             Floors = ApRunGraphCanvas.BuildFloors(run.MapPointHistory, firstPlayer),
             Act = run.CurrentActIndex + 1,
             RunSeconds = run.RunTime,
+            RunSeed = run.SerializableRng?.Seed,
         };
     }
 }

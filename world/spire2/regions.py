@@ -2,7 +2,7 @@ from math import ceil, floor
 from typing import TYPE_CHECKING, List
 
 from BaseClasses import Region
-from .logic_table import ELITES_PER_ACT, RELIC_REGIONS
+from .logic_table import ELITES_PER_ACT, ELITE_GOLD_REGIONS, RELIC_LOCATIONS
 
 if TYPE_CHECKING:
     from worlds.spire2.world import SlayTheSpire2World
@@ -33,10 +33,19 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     ascension_mod = 1 if 'DoubleBoss'.lower() in config.ascension and 'DoubleBoss'.lower() not in config.ascension_down else 0
     # Old logic has no elite track, so it keeps the relic checks in their original path regions.
     is_new_logic = world.effective_logic == "new"
-    relic_regions = RELIC_REGIONS if is_new_logic else LEGACY_RELIC_REGIONS
+    relic_locations = RELIC_LOCATIONS if is_new_logic else LEGACY_RELIC_LOCATIONS
+    elite_gold_regions = ELITE_GOLD_REGIONS if is_new_logic else LEGACY_ELITE_GOLD_REGIONS
 
     def relics(region: str) -> List[str]:
-        return [f"Relic {number}" for number, name in relic_regions.items() if name == region]
+        return [location for location, name in relic_locations.items() if name == region]
+
+    def elite_gold(region: str) -> List[str]:
+        return [f"Elite Gold {number}" for number, name in elite_gold_regions.items() if name == region]
+
+    def chest_gold(region: str) -> List[str]:
+        """Chest Gold N is the run's Nth chest, the same chest as Chest Relic N."""
+        return [f"Chest Gold {number}" for number in range(1, 4)
+                if relic_locations[f"Chest Relic {number}"] == region]
 
     def elite_track_entrances(act: int) -> List[str]:
         """Elite track regions entered from an act's Mid region: its chest and its first elite."""
@@ -45,18 +54,20 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
         return ([f"Act {act} Chest"] if act > 1 else []) + [f"Act {act} Elite 1"]
 
     def create_elite_track(act: int) -> None:
-        """One region per relic: the act's chest after the previous act's elites, then each elite in
-        turn, entered from the one before."""
+        """One region per relic: the act's chest, then each elite in turn, entered from the one
+        before."""
         if not is_new_logic:
             return
         if act > 1:
             chest = f"Act {act} Chest"
-            multiworld.regions.append(world.create_region(player, prefix, chest, config, relics(chest)))
+            multiworld.regions.append(world.create_region(player, prefix, chest, config,
+                                                          [*relics(chest), *chest_gold(chest)]))
         elites = ELITES_PER_ACT[act - 1]
         for number in range(1, elites + 1):
             elite = f"Act {act} Elite {number}"
             exits = [f"Act {act} Elite {number + 1}"] if number < elites else []
-            multiworld.regions.append(world.create_region(player, prefix, elite, config, relics(elite), exits))
+            multiworld.regions.append(world.create_region(player, prefix, elite, config,
+                                                          [*relics(elite), *elite_gold(elite)], exits))
 
     # IMPORTANT: Keep these location ranges at the canonical singleplayer counts. Multiplayer
     # has one fewer physical floor per act and fewer associated reward opportunities; the client
@@ -108,6 +119,8 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Mid Act 1', config,
                                                   [
                                                       *relics('Mid Act 1'),
+                                                      *elite_gold('Mid Act 1'),
+                                                      *chest_gold('Mid Act 1'),
                                                       "Potion Drop 2",
                                                       *first_campfire(1, "Mid"),
                                                       "Act 1 Campfire 2",
@@ -119,6 +132,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Late Act 1', config,
                                                   [
                                                       *relics('Late Act 1'),
+                                                      *elite_gold('Late Act 1'),
                                                       "Potion Drop 3",
                                                       *_create_floor_check(12, 16),
                                                       *_create_combat_check(7, act_1_fights),
@@ -150,6 +164,8 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Mid Act 2', config,
                                                   [
                                                       *relics('Mid Act 2'),
+                                                      *elite_gold('Mid Act 2'),
+                                                      *chest_gold('Mid Act 2'),
                                                       "Potion Drop 5",
                                                       *first_campfire(2, "Mid"),
                                                       "Act 2 Campfire 2",
@@ -161,6 +177,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Late Act 2', config,
                                                   [
                                                       *relics('Late Act 2'),
+                                                      *elite_gold('Late Act 2'),
                                                       "Potion Drop 6",
                                                       *_create_floor_check(28, 32),
                                                       *_create_combat_check(13, 14),
@@ -193,6 +210,8 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Mid Act 3', config,
                                                   [
                                                       *relics('Mid Act 3'),
+                                                      *elite_gold('Mid Act 3'),
+                                                      *chest_gold('Mid Act 3'),
                                                       "Potion Drop 8",
                                                       *first_campfire(3, "Mid"),
                                                       "Act 3 Campfire 2",
@@ -205,6 +224,7 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
     multiworld.regions.append(world.create_region(player, prefix, 'Late Act 3', config,
                                                   [
                                                       *relics('Late Act 3'),
+                                                      *elite_gold('Late Act 3'),
                                                       "Potion Drop 9",
                                                       *_create_floor_check(44, 47),
                                                       *_create_combat_check(19, 20),
@@ -220,11 +240,13 @@ def _create_regions(world: 'SlayTheSpire2World', player: int, config: 'Character
                                                   ]))
 
 # Relic placement before the elite track. Old logic gates these path regions by power alone.
-LEGACY_RELIC_REGIONS = {
-    1: "Mid Act 1", 2: "Mid Act 1", 3: "Late Act 1",
-    4: "Mid Act 2", 5: "Mid Act 2", 6: "Late Act 2",
-    7: "Mid Act 3", 8: "Mid Act 3", 9: "Late Act 3", 10: "Late Act 3",
+LEGACY_RELIC_LOCATIONS = {
+    "Chest Relic 1": "Mid Act 1", "Chest Relic 2": "Mid Act 2", "Chest Relic 3": "Mid Act 3",
+    "Elite Relic 1": "Mid Act 1", "Elite Relic 2": "Late Act 1",
+    "Elite Relic 3": "Mid Act 2", "Elite Relic 4": "Late Act 2",
+    "Elite Relic 5": "Mid Act 3", "Elite Relic 6": "Late Act 3", "Elite Relic 7": "Late Act 3",
 }
+LEGACY_ELITE_GOLD_REGIONS = {number: LEGACY_RELIC_LOCATIONS[f"Elite Relic {number}"] for number in range(1, 8)}
 
 
 def _create_floor_check(start: int, end: int) -> List[str]:

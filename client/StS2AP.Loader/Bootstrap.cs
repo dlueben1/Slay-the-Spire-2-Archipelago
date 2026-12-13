@@ -114,6 +114,8 @@ public static class Bootstrap
         if (string.Equals(name.Name, RitsuLibAssemblyName, StringComparison.OrdinalIgnoreCase))
             return ResolveLoadedRitsuLib(name);
 
+        // From 0.115.0 the game loads the DLLs listed under extra_dlls in Archipelago.json before
+        // this loader, so they never reach here. Older games ignore extra_dlls and need this.
         string candidate = Path.Combine(_modDirectory, name.Name + ".dll");
         if (!File.Exists(candidate))
             return null;

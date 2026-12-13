@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Archipelago.MultiClient.Net;
 using Archipelago.MultiClient.Net.Models;
 using Godot;
@@ -27,14 +26,8 @@ public static class AscensionMultiplayer
     private const string ActionKey = "ascension_down";
 
     private static readonly RitsuLibManagedNetActionDescriptor<ApAscensionDownActionMessage>
-        ActionDescriptor = new(
-            ModuleId: ModEntry.ModId,
-            ActionKey: ActionKey,
-            Serialize: static message => JsonSerializer.SerializeToUtf8Bytes(message),
-            Deserialize: DeserializeMessage,
-            Execute: ExecuteAction,
-            ActionType: GameActionType.NonCombat
-        );
+        ActionDescriptor = ApManagedActions.Json<ApAscensionDownActionMessage>(
+            ActionKey, ExecuteAction, GameActionType.NonCombat, () => new(), "Ascension Down");
 
     private static readonly HashSet<AscensionLevel> ConstructionCurrent = new();
     private static StartRunLobby? _constructionLobby;
@@ -317,7 +310,7 @@ public static class AscensionMultiplayer
             return true;
         }
 
-        if (MultiplayerSupport.IsMultiplayerScope && _constructionStateReady)
+        if (_constructionStateReady)
         {
             enabled = ConstructionCurrent.Contains(level);
             return true;
@@ -426,18 +419,6 @@ public static class AscensionMultiplayer
         && ApRunData.TryGetSharedState(runState, out ApRunSharedState shared)
         && shared.RunId == message.RunId;
 
-    private static ApAscensionDownActionMessage DeserializeMessage(ReadOnlySpan<byte> bytes)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<ApAscensionDownActionMessage>(bytes) ?? new();
-        }
-        catch (JsonException ex)
-        {
-            LogUtility.Warn($"Could not deserialize managed Ascension Down payload: {ex.Message}");
-            return new ApAscensionDownActionMessage();
-        }
-    }
 
     private static async Task ExecuteAction(
         RitsuLibManagedNetActionContext<ApAscensionDownActionMessage> context)
@@ -605,9 +586,7 @@ public static class AscensionMultiplayer
     private static void SyncLocalProjection(ApRunSharedState shared)
     {
         ArchipelagoClient.Progress.Ascensions.ReplaceLevels(
-            shared.ConfiguredAscensions.Select(level => (AscensionLevel)level),
-            shared.CurrentAscensions.Select(level => (AscensionLevel)level)
-        );
+            shared.CurrentAscensions.Select(level => (AscensionLevel)level));
     }
 
     private static bool TryGetAscensionLevel(ItemInfo item, out AscensionLevel level)

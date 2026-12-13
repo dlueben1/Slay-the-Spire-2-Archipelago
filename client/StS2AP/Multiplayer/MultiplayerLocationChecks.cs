@@ -1,6 +1,5 @@
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Extensions;
 using StS2AP.Utils;
 
@@ -54,8 +53,7 @@ public static class MultiplayerLocationChecks
             return true;
         if (!ApPlayerContextResolver.HasCharacterChecks(player))
             return false;
-        if (player.RunState is not RunState runState
-            || !ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
         {
             return false;
         }
@@ -72,6 +70,12 @@ public static class MultiplayerLocationChecks
 
     public static int IncrementGoldRewards(Player player) =>
         IncrementCounter(player, Counter.Gold);
+
+    public static int IncrementEliteGoldRewards(Player player) =>
+        IncrementCounter(player, Counter.EliteGold);
+
+    public static int IncrementChestGoldRewards(Player player) =>
+        IncrementCounter(player, Counter.ChestGold);
 
     public static int IncrementPotionRewards(Player player) =>
         IncrementCounter(player, Counter.Potion);
@@ -97,12 +101,12 @@ public static class MultiplayerLocationChecks
         return true;
     }
 
-    public static int GetRelicRewardsAttempted(Player player)
+    public static int GetChestRelicRewardsAttempted(Player player)
     {
         if (!MultiplayerSupport.IsRealMultiplayerRun || IsLocalProgressOwner(player))
-            return ArchipelagoClient.Progress.RelicRewardsAttempted;
+            return ArchipelagoClient.Progress.ChestRelicRewardsAttempted;
         return TryGetRemoteProgress(player, out ApRunProgressState progress)
-            ? progress.RelicRewardsAttempted
+            ? progress.ChestRelicRewardsAttempted
             : int.MaxValue;
     }
 
@@ -115,6 +119,8 @@ public static class MultiplayerLocationChecks
                 Counter.Card => ++ArchipelagoClient.Progress.CardRewardsAttempted,
                 Counter.RareCard => ++ArchipelagoClient.Progress.RareCardRewardsAttempted,
                 Counter.Gold => ++ArchipelagoClient.Progress.GoldRewardsAttempted,
+                Counter.EliteGold => ++ArchipelagoClient.Progress.EliteGoldRewardsAttempted,
+                Counter.ChestGold => ++ArchipelagoClient.Progress.ChestGoldRewardsAttempted,
                 Counter.Potion => ++ArchipelagoClient.Progress.PotionRewardsAttempted,
                 _ => throw new ArgumentOutOfRangeException(nameof(counter)),
             };
@@ -129,6 +135,8 @@ public static class MultiplayerLocationChecks
             Counter.Card => construction.IncrementCardRewards(),
             Counter.RareCard => construction.IncrementRareCardRewards(),
             Counter.Gold => construction.IncrementGoldRewards(),
+            Counter.EliteGold => construction.IncrementEliteGoldRewards(),
+            Counter.ChestGold => construction.IncrementChestGoldRewards(),
             Counter.Potion => construction.IncrementPotionRewards(),
             _ => throw new ArgumentOutOfRangeException(nameof(counter)),
         };
@@ -146,6 +154,12 @@ public static class MultiplayerLocationChecks
                 case Counter.Gold:
                     ArchipelagoClient.Progress.GoldRewardsAttempted = result;
                     break;
+                case Counter.EliteGold:
+                    ArchipelagoClient.Progress.EliteGoldRewardsAttempted = result;
+                    break;
+                case Counter.ChestGold:
+                    ArchipelagoClient.Progress.ChestGoldRewardsAttempted = result;
+                    break;
                 case Counter.Potion:
                     ArchipelagoClient.Progress.PotionRewardsAttempted = result;
                     break;
@@ -162,8 +176,7 @@ public static class MultiplayerLocationChecks
         bool localOwner,
         out ApReplicaConstructionState construction)
     {
-        if (player.RunState is RunState runState
-            && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state)
+        if (ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
             && state.Participation != ApParticipationKind.VanillaGuest)
         {
             ApRunProgressState baseline;
@@ -187,8 +200,7 @@ public static class MultiplayerLocationChecks
 
     internal static bool TryGetRemoteProgress(Player player, out ApRunProgressState progress)
     {
-        if (player.RunState is RunState runState
-            && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state)
+        if (ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
             && state.Participation != ApParticipationKind.VanillaGuest)
         {
             progress = state.Progress;
@@ -212,8 +224,7 @@ public static class MultiplayerLocationChecks
             out List<int>? liveIndexes)
                 ? liveIndexes
                 : Array.Empty<int>();
-        if (player.RunState is RunState runState
-            && ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state)
+        if (ApRunData.TryGetPlayerState(player, out ApPlayerRunState state)
             && state.InitialRelicReceiptIndexesByCharacter.TryGetValue(
                 characterOffset.Value,
                 out List<int>? initialIndexes))
@@ -229,8 +240,7 @@ public static class MultiplayerLocationChecks
             return false;
         if (!MultiplayerSupport.IsRealMultiplayerRun)
             return player == GameUtility.CurrentPlayer;
-        if (player.RunState is not RunState runState
-            || !ApRunData.TryGetPlayerState(runState, player.NetId, out ApPlayerRunState state))
+        if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState state))
         {
             return false;
         }
@@ -272,6 +282,8 @@ public static class MultiplayerLocationChecks
         Card,
         RareCard,
         Gold,
+        EliteGold,
+        ChestGold,
         Potion,
     }
 }

@@ -1,5 +1,6 @@
 ﻿using Godot;
 using MegaCrit.Sts2.addons.mega_text;
+using StS2AP.UI.RunGraph;
 using StS2AP.Utils;
 
 namespace StS2AP.UI
@@ -32,7 +33,6 @@ namespace StS2AP.UI
         #region Constants
 
         // The game font used throughout the mod for consistency
-        private const string FontPath = "res://fonts/kreon_regular.ttf";
 
         // Font size for the goal text
         private const int FontSize = 24;
@@ -59,11 +59,6 @@ namespace StS2AP.UI
         #region Public API
 
         /// <summary>
-        /// Whether the goal tracker panel is currently present and visible.
-        /// </summary>
-        public static bool IsVisible => _rootPanel?.Visible ?? false;
-
-        /// <summary>
         /// Injects the goal tracker panel into the scene tree, creating it if it does not yet exist.
         /// Safe to call multiple times — duplicate injection is ignored.
         /// </summary>
@@ -71,22 +66,11 @@ namespace StS2AP.UI
         {
             try
             {
-                var sceneTree = Engine.GetMainLoop() as SceneTree;
-                if (sceneTree == null)
-                {
-                    LogUtility.Error("[GoalTracker] Failed to get SceneTree — cannot inject goal tracker UI");
+                if (!OverlayUi.TryGetSceneRoot("the goal tracker UI", out Window? root))
                     return;
-                }
-
-                var root = sceneTree.Root;
-                if (root == null)
-                {
-                    LogUtility.Error("[GoalTracker] Failed to get root node — cannot inject goal tracker UI");
-                    return;
-                }
 
                 // Avoid rebuilding the UI if it is already present
-                if (_rootPanel != null && IsInstanceValid(_rootPanel))
+                if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
                 {
                     Show();
                     return;
@@ -115,7 +99,7 @@ namespace StS2AP.UI
         /// </summary>
         public static void RemoveUI()
         {
-            if (_canvasLayer != null && IsInstanceValid(_canvasLayer))
+            if (_canvasLayer != null && GodotObject.IsInstanceValid(_canvasLayer))
             {
                 _canvasLayer.QueueFree();
                 _canvasLayer  = null;
@@ -129,20 +113,9 @@ namespace StS2AP.UI
         /// </summary>
         public static void Show()
         {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
+            if (_rootPanel != null && GodotObject.IsInstanceValid(_rootPanel))
             {
                 _rootPanel.Visible = true;
-            }
-        }
-
-        /// <summary>
-        /// Hides the goal tracker panel without removing it from the tree.
-        /// </summary>
-        public static void Hide()
-        {
-            if (_rootPanel != null && IsInstanceValid(_rootPanel))
-            {
-                _rootPanel.Visible = false;
             }
         }
 
@@ -153,7 +126,7 @@ namespace StS2AP.UI
         /// <param name="bbcodeText">BBCode-formatted string to display.</param>
         private static void SetContent(string bbcodeText)
         {
-            if (_contentLabel != null && IsInstanceValid(_contentLabel))
+            if (_contentLabel != null && GodotObject.IsInstanceValid(_contentLabel))
             {
                 // Re-apply the font size each time — the game sometimes resets theme overrides
                 _contentLabel.RemoveThemeFontSizeOverride("normal_font_size");
@@ -197,73 +170,42 @@ namespace StS2AP.UI
         /// </summary>
         private static Control CreateUI()
         {
-            // Root
-            var root = new Control();
-            root.Name = "ArchipelagoGoalTrackerUI";
+            // Every node passes the mouse through, so the tracker never blocks game input.
+            var root = new Control { Name = "ArchipelagoGoalTrackerUI", MouseFilter = Control.MouseFilterEnum.Ignore };
             root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            // Pass all mouse events through so we don't block game input
-            root.MouseFilter = Control.MouseFilterEnum.Ignore;
 
-            // Panel
-            var panel = new PanelContainer();
-            panel.Name = "GoalTrackerPanel";
-            panel.CustomMinimumSize = new Vector2(PanelWidth, PanelHeight);
-
-            // Anchor Positions
-            panel.AnchorLeft   = 0f;
-            panel.AnchorRight  = 0f;
-            panel.AnchorTop    = 1f;
-            panel.AnchorBottom = 1f;
-
-            // Offset Positions
-            panel.OffsetLeft   = PanelLeftOffset;
-            panel.OffsetRight  = PanelLeftOffset + PanelWidth;
-            panel.OffsetTop    = -(PanelBottomOffset + PanelHeight);
-            panel.OffsetBottom = -PanelBottomOffset;
-
-            // Mouse passthrough — we don't need interaction on the goal tracker panel itself
-            panel.MouseFilter = Control.MouseFilterEnum.Ignore;
-
-            // Setup Background
-            var panelStyle = new StyleBoxFlat();
-            panelStyle.BgColor = PanelBgColor;
-            panelStyle.SetBorderWidthAll(0);
-            panelStyle.SetCornerRadiusAll(10);
-            panelStyle.ContentMarginLeft   = PanelPadding;
-            panelStyle.ContentMarginRight  = PanelPadding;
-            panelStyle.ContentMarginTop    = PanelPadding;
-            panelStyle.ContentMarginBottom = PanelPadding;
-            panel.AddThemeStyleboxOverride("panel", panelStyle);
-
+            // Anchored to the bottom-left corner.
+            var panel = new PanelContainer
+            {
+                Name = "GoalTrackerPanel",
+                CustomMinimumSize = new Vector2(PanelWidth, PanelHeight),
+                AnchorLeft = 0f,
+                AnchorRight = 0f,
+                AnchorTop = 1f,
+                AnchorBottom = 1f,
+                OffsetLeft = PanelLeftOffset,
+                OffsetRight = PanelLeftOffset + PanelWidth,
+                OffsetTop = -(PanelBottomOffset + PanelHeight),
+                OffsetBottom = -PanelBottomOffset,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            panel.AddThemeStyleboxOverride("panel",
+                RunGraphStyle.Box(PanelBgColor, PanelBgColor, radius: 10, margin: PanelPadding, borderWidth: 0));
             root.AddChild(panel);
 
-            // Content label
-            _contentLabel = new MegaRichTextLabel();
-            _contentLabel.Name = "GoalTrackerLabel";
-            _contentLabel.SizeFlagsHorizontal = Control.SizeFlags.Fill;
-            _contentLabel.SizeFlagsVertical   = Control.SizeFlags.ShrinkCenter;
-            _contentLabel.FitContent          = true;
-            _contentLabel.AutowrapMode        = TextServer.AutowrapMode.Word;
-            _contentLabel.BbcodeEnabled       = true;
-            _contentLabel.MouseFilter         = Control.MouseFilterEnum.Ignore;
+            _contentLabel = new MegaRichTextLabel
+            {
+                Name = "GoalTrackerLabel",
+                SizeFlagsHorizontal = Control.SizeFlags.Fill,
+                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+                FitContent = true,
+                AutowrapMode = TextServer.AutowrapMode.Word,
+                BbcodeEnabled = true,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
 
             // Apply the game font so the text matches the rest of the UI
-            try
-            {
-                var font = GD.Load<Font>(FontPath);
-                if (font != null)
-                {
-                    _contentLabel.AddThemeFontOverride("normal_font", font);
-                }
-                else
-                {
-                    LogUtility.Warn($"[GoalTracker] Could not load font: {FontPath}");
-                }
-            }
-            catch (Exception ex)
-            {
-                LogUtility.Warn($"[GoalTracker] Failed to load label font: {ex.Message}");
-            }
+            OverlayUi.ApplyKreon(_contentLabel, "normal_font", "GoalTracker");
 
             /// Font size is intentionally NOT set here — MegaRichTextLabel._Ready() fires when the
             /// node enters the tree and resets font size overrides. SetContent() applies it at runtime
@@ -273,18 +215,6 @@ namespace StS2AP.UI
             panel.AddChild(_contentLabel);
 
             return root;
-        }
-
-        #endregion
-
-        #region Helpers
-
-        /// <summary>
-        /// Checks whether a GodotObject instance is still valid (not null and not freed).
-        /// </summary>
-        private static bool IsInstanceValid(GodotObject obj)
-        {
-            return GodotObject.IsInstanceValid(obj);
         }
 
         #endregion

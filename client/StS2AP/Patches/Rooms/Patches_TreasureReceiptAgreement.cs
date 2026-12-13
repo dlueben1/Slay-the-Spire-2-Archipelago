@@ -40,7 +40,10 @@ public static class Patches_TreasureReceiptAgreement
             // but ignore early presses, so it can be clicked normally once the picker is ready.
             if (!Enabled || RunManager.Instance.DebugOnlyGetState() is not RunState run
                 || RelicReceiptMultiplayer.IsPickerReady(run)) return true;
-            NotificationUtility.ShowRawText("Waiting for the host's chest decision.");
+            NotificationUtility.ShowRawText(
+                "Waiting for the host's chest decision.",
+                staleAfter: NotificationUtility.ActionResponseStaleAfter
+            );
             return false;
         }
     }

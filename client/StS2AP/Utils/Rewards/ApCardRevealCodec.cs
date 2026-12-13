@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace StS2AP.DomainAdapters;
+namespace StS2AP.Utils;
 
 /// <summary>
 /// Compares serialized card models by meaning rather than by text.

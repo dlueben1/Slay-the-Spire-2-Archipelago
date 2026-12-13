@@ -60,57 +60,35 @@ namespace StS2AP.Patches
                 {
                     return;
                 }
-                // Update Card Locations
-                var cardLocations = LocationData.GetCardRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.CardChecks, cardLocations, ArchipelagoProgress._maxCardRewards / (settings.ShouldShuffleAllCards ? 1 : 2));
-
-                // Update Rare Card Locations
-                var rareCardLocations = LocationData.GetRareCardRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.RareCardChecks, rareCardLocations, ArchipelagoProgress._maxRareCardRewards);
-
-                // Update Relic Locations
-                var relicLocations = LocationData.GetRelicRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.RelicChecks, relicLocations, ArchipelagoProgress._maxRelicRewards);
-                
-                // Update Ancient Locations
-                var ancientLocations = LocationData.GetAncientRewardLocations(character);
-                SetCheckedLocation(ArchipelagoCharTrackerUI.AncientChecks, ancientLocations, ArchipelagoProgress.MaxConfiguredAncients);
-
+                // Each list holds the character's locations that the slot has, so its length is
+                // the total to show.
+                SetCheckedLocation(ArchipelagoCharTrackerUI.CardChecks, LocationData.GetCardRewardLocations(character));
+                SetCheckedLocation(ArchipelagoCharTrackerUI.RareCardChecks, LocationData.GetRareCardRewardLocations(character));
+                SetCheckedLocation(ArchipelagoCharTrackerUI.RelicChecks, LocationData.GetRelicRewardLocations(character));
+                SetCheckedLocation(ArchipelagoCharTrackerUI.AncientChecks, LocationData.GetAncientRewardLocations(character));
 
                 // Update Floorsanity Locations
                 if (settings.Floorsanity)
                 {
-                    var floorLocations = LocationData.GetFloorsanityLocations(character);
-                    SetCheckedLocation(
-                        ArchipelagoCharTrackerUI.FloorsanityChecks,
-                        floorLocations,
-                        floorLocations.Count
-                    );
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.FloorsanityChecks, LocationData.GetFloorsanityLocations(character));
                 }
 
                 // Update Campfiresanity Locations
                 if (settings.CampfireSanity)
                 {
-                    var campfireLocations = LocationData.GetCampfiresanityLocations(character);
-                    SetCheckedLocation(ArchipelagoCharTrackerUI.CampfiresanityChecks, campfireLocations, ArchipelagoProgress._maxCampfireChecks);
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.CampfiresanityChecks, LocationData.GetCampfiresanityLocations(character));
                 }
 
                 // Update Goldsanity Locations
                 if (settings.GoldSanity)
                 {
-                    var goldLocations = LocationData.GetGoldsanityLocations(character);
-                    SetCheckedLocation(
-                        ArchipelagoCharTrackerUI.GoldsanityChecks,
-                        goldLocations,
-                        ArchipelagoProgress._maxGoldRewards + ArchipelagoProgress._maxBossGoldRewards
-                    );
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.GoldsanityChecks, LocationData.GetGoldsanityLocations(character));
                 }
 
                 // Update Potionsanity Locations
                 if (settings.PotionSanity)
                 {
-                    var potionLocations = LocationData.GetPotionsanityLocations(character);
-                    SetCheckedLocation(ArchipelagoCharTrackerUI.PotionsanityChecks, potionLocations, ArchipelagoProgress._maxPotionRewards);
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.PotionsanityChecks, LocationData.GetPotionsanityLocations(character));
                 }
 
                 // Update Press Start State
@@ -124,20 +102,19 @@ namespace StS2AP.Patches
 
                 if (settings.ShopSanity)
                 {
-                    var shopLocations = LocationData.GetShopsanityLocations(character);
-                    SetCheckedLocation(ArchipelagoCharTrackerUI.ShopsanityChecks, shopLocations, shopLocations.Count);
+                    SetCheckedLocation(ArchipelagoCharTrackerUI.ShopsanityChecks, LocationData.GetShopsanityLocations(character));
                 }
             }
 
             /// <summary>
             /// Updates the text of the given ItemCountLabel to show how many of the given locations have
-            /// been checked off by the player, out of the total number of those locations for this character.
+            /// been checked off by the player, out of all of them.
             /// </summary>
             /// <param name="component">The UI component to update.</param>
-            /// <param name="locations">The list of locations to check against what we've found so far.</param>
-            /// <param name="totalCount">The total number of locations for this character.</param>
-            private static void SetCheckedLocation(ItemCountLabel? component, List<long> locations, int totalCount)
+            /// <param name="locations">The character's locations of this kind that the slot has.</param>
+            private static void SetCheckedLocation(ItemCountLabel? component, List<long> locations)
             {
+                int totalCount = locations.Count;
                 var checkedLocations = ArchipelagoClient.CheckedLocations.Intersect(locations).ToList();
                 var label = $"({checkedLocations.Count} / {totalCount})";
 
@@ -186,7 +163,9 @@ namespace StS2AP.Patches
                     ArchipelagoCharTrackerUI.ProgressiveRestLabel?.SetText($"({ArchipelagoClient.Progress.MaxRestLevel(offset) ?? 0} / 3)");
                     ArchipelagoCharTrackerUI.ProgressiveSmithLabel?.SetText($"({ArchipelagoClient.Progress.MaxSmithLevel(offset) ?? 0} / 3)");
                 }
-                ArchipelagoCharTrackerUI.ProgressiveAncients?.SetText($"{ArchipelagoClient.Progress.MaxProgressiveAncientLevel(offset)} / 3");
+                // Extra copies (from start inventory, say) can push the level past 3.
+                int ancientLevel = Math.Min(ArchipelagoClient.Progress.MaxProgressiveAncientLevel(offset), 3);
+                ArchipelagoCharTrackerUI.ProgressiveAncients?.SetText($"{ancientLevel} / 3");
 
                 ArchipelagoClient.Progress.ProgressiveStarterCards.TryGetValue(offset, out int starterCardTier);
                 ArchipelagoCharTrackerUI.ProgressiveStarterCardLabel?.SetText($"({starterCardTier} / 2)");
@@ -206,59 +185,22 @@ namespace StS2AP.Patches
                         g => g.Key,
                         g => g.Count());
 
-                // Update Card Rewards
-                if (itemCounts.TryGetValue(ItemTable.APItem.CardReward, out int cardCount))
-                {
-                    ArchipelagoCharTrackerUI.CardRewards?.SetText(cardCount.ToString());
-                }
-                else
-                {
-                    ArchipelagoCharTrackerUI.CardRewards?.SetText("0");
-                }
+                ArchipelagoCharTrackerUI.CardRewards?.SetText(itemCounts.GetValueOrDefault(ItemTable.APItem.CardReward).ToString());
+                ArchipelagoCharTrackerUI.RareCardRewards?.SetText(itemCounts.GetValueOrDefault(ItemTable.APItem.RareCardReward).ToString());
+                ArchipelagoCharTrackerUI.RelicRewards?.SetText(itemCounts.GetValueOrDefault(ItemTable.APItem.Relic).ToString());
+                ArchipelagoCharTrackerUI.PotionRewards?.SetText(itemCounts.GetValueOrDefault(ItemTable.APItem.Potion).ToString());
 
-                // Update Rare Card Rewards
-                if (itemCounts.TryGetValue(ItemTable.APItem.RareCardReward, out int rareCardCount))
-                {
-                    ArchipelagoCharTrackerUI.RareCardRewards?.SetText(rareCardCount.ToString());
-                }
-                else
-                {
-                    ArchipelagoCharTrackerUI.RareCardRewards?.SetText("0");
-                }
-
-                // Update Relic Rewards (both regular and boss relics)
-                var relicCount = itemCounts.TryGetValue(ItemTable.APItem.Relic, out int relicStandard) ? relicStandard : 0;
-                                 //(itemCounts.TryGetValue(ItemTable.APItem.ProgressiveAncient, out int relicBoss) ? relicBoss : 0);
-                ArchipelagoCharTrackerUI.RelicRewards?.SetText(relicCount.ToString());
-
-                // Update Potion Rewards
-                if (itemCounts.TryGetValue(ItemTable.APItem.Potion, out int potionCount))
-                {
-                    ArchipelagoCharTrackerUI.PotionRewards?.SetText(potionCount.ToString());
-                }
-                else
-                {
-                    ArchipelagoCharTrackerUI.PotionRewards?.SetText("0");
-                }
-
-                // Update Shopsanity Item Unlocks (only tracked/shown when Shopsanity is enabled)
+                // Shop slot unlocks are only tracked and shown with Shop Sanity.
                 if (settings.ShopSanity)
                 {
-                    int shopCardSlots = ArchipelagoClient.Progress.ShopCardSlotsReceived.TryGetValue(offset, out int cs) ? cs : 0;
-                    ArchipelagoCharTrackerUI.ShopCardSlots?.SetText(
-                        $"({Math.Min(shopCardSlots, settings.ShopCardSlots)} / {settings.ShopCardSlots})");
+                    static string Slots(Dictionary<long, int> received, long offset, int total) =>
+                        $"({Math.Min(received.GetValueOrDefault(offset), total)} / {total})";
 
-                    int shopNeutralSlots = ArchipelagoClient.Progress.ShopNeutralSlotsReceived.TryGetValue(offset, out int ns) ? ns : 0;
-                    ArchipelagoCharTrackerUI.ShopNeutralSlots?.SetText(
-                        $"({Math.Min(shopNeutralSlots, settings.ShopNeutralSlots)} / {settings.ShopNeutralSlots})");
-
-                    int shopRelicSlots = ArchipelagoClient.Progress.ShopRelicSlotsReceived.TryGetValue(offset, out int rs) ? rs : 0;
-                    ArchipelagoCharTrackerUI.ShopRelicSlots?.SetText(
-                        $"({Math.Min(shopRelicSlots, settings.ShopRelicSlots)} / {settings.ShopRelicSlots})");
-
-                    int shopPotionSlots = ArchipelagoClient.Progress.ShopPotionSlotsReceived.TryGetValue(offset, out int ps) ? ps : 0;
-                    ArchipelagoCharTrackerUI.ShopPotionSlots?.SetText(
-                        $"({Math.Min(shopPotionSlots, settings.ShopPotionSlots)} / {settings.ShopPotionSlots})");
+                    var progress = ArchipelagoClient.Progress;
+                    ArchipelagoCharTrackerUI.ShopCardSlots?.SetText(Slots(progress.ShopCardSlotsReceived, offset, settings.ShopCardSlots));
+                    ArchipelagoCharTrackerUI.ShopNeutralSlots?.SetText(Slots(progress.ShopNeutralSlotsReceived, offset, settings.ShopNeutralSlots));
+                    ArchipelagoCharTrackerUI.ShopRelicSlots?.SetText(Slots(progress.ShopRelicSlotsReceived, offset, settings.ShopRelicSlots));
+                    ArchipelagoCharTrackerUI.ShopPotionSlots?.SetText(Slots(progress.ShopPotionSlotsReceived, offset, settings.ShopPotionSlots));
 
                     if (settings.ShopRemoveSlots)
                     {

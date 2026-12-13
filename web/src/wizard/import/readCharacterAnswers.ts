@@ -15,7 +15,10 @@ import {
   isAscensionLevel,
   type AscensionLevel,
 } from "../AscensionModifier";
-import { copyAscensionConfiguration } from "../CharacterRoster";
+import {
+  characterIdentity,
+  copyAscensionConfiguration,
+} from "../CharacterRoster";
 import type {
   AscensionConfigurationAnswers,
   CharacterAnswers,
@@ -49,23 +52,6 @@ const STARTER_OVERRIDE_FIELDS = [
   ["progressive_starter_card", "progressiveStarterCard"],
   ["progressive_starter_relic", "progressiveStarterRelic"],
 ] as const;
-
-/**
- * Compares two characters the way the Python world's `character_identity` does.
- *
- * @param name - Built-in name, predefined display name, or modded internal ID.
- * @param catalog - Generated registry of predefined modded characters.
- * @returns A key shared by a predefined character's display name and internal ID.
- */
-function characterIdentity(name: string, catalog: OptionCatalog): string {
-  const key = name.trim().toLowerCase();
-  const predefined = catalog.characters.predefined.find(
-    (character) =>
-      character.name.toLowerCase() === key ||
-      character.internal_id.toLowerCase() === key,
-  );
-  return predefined ? predefined.internal_id.toLowerCase() : key;
-}
 
 /**
  * Reads one Ascension entry as a level.
@@ -330,19 +316,17 @@ function readCharacterEntries(
  * Removes repeated characters, keeping the first, as `unique_character_ids` does.
  *
  * @param entries - Characters in YAML order.
- * @param catalog - Generated registry used to match aliases with full IDs.
  * @param warn - Receives one warning naming the repeated characters.
  * @returns Each character once.
  */
 function removeRepeatedCharacters(
   entries: CharacterEntry[],
-  catalog: OptionCatalog,
   warn: Warn,
 ): CharacterEntry[] {
   const seen = new Set<string>();
   const repeated: string[] = [];
   const unique = entries.filter((entry) => {
-    const identity = characterIdentity(entry.name, catalog);
+    const identity = characterIdentity(entry.name);
     if (seen.has(identity)) {
       repeated.push(entry.name);
       return false;
@@ -376,7 +360,6 @@ export function readCharacterAnswers(
   const builtIns = catalog.options.characters?.valid_keys ?? [];
   const entries = removeRepeatedCharacters(
     readCharacterEntries(options, warn),
-    catalog,
     warn,
   );
 
@@ -466,11 +449,9 @@ export function readCharacterAnswers(
 
   let startingCharacter: string | null = roster[0] ?? null;
   if (availability === "fixed") {
-    // Built-ins arrive as lowercase choice names; modded starts use any alias.
-    const identity = characterIdentity(unlockedCharacter, catalog);
-    const match = roster.find(
-      (name) => characterIdentity(name, catalog) === identity,
-    );
+    // Built-ins arrive as lowercase choice names; modded starts use their internal ID in any case.
+    const identity = characterIdentity(unlockedCharacter);
+    const match = roster.find((name) => characterIdentity(name) === identity);
     if (match) {
       startingCharacter = match;
     } else {

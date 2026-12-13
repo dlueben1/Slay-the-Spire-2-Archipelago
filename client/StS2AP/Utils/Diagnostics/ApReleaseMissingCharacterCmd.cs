@@ -2,7 +2,6 @@ using MegaCrit.Sts2.Core.DevConsole;
 using MegaCrit.Sts2.Core.DevConsole.ConsoleCommands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using StS2AP.Data;
-using StS2AP.Models;
 
 namespace StS2AP.Utils.Diagnostics;
 

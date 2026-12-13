@@ -3,8 +3,6 @@ using MegaCrit.Sts2.Core.Multiplayer.Game.Lobby;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Utils;
-using StS2AP.Domain;
-using StS2AP.DomainAdapters;
 using STS2RitsuLib;
 using STS2RitsuLib.Networking.Sidecar;
 using STS2RitsuLib.RunData;
@@ -22,6 +20,32 @@ namespace StS2AP.Multiplayer;
 public static class ApRunData
 {
     internal const int RunSchemaVersion = 9;
+
+    /// <summary>
+    /// Projects a player's lobby contribution for synchronous validation without copying settings
+    /// or receipts. Staging, sender authentication and roster revalidation stay here.
+    /// </summary>
+    private static ParticipantContributionInput ContributionInput(ApPlayerRunState state) => new()
+    {
+        SchemaVersion = state.SchemaVersion,
+        Participation = IdentityInput(state.Participation, state.ApRoomSeed, state.ApTeamId, state.ApSlotId),
+        HasSettings = state.SlotSettings != null,
+        ReceiptSourceReady = state.ReceiptSourceReady,
+        RelicReceipts = state.InitialRelicReceiptIndexesByCharacter?.Select(
+            pair => new KeyValuePair<long, IReadOnlyList<int>>(pair.Key, pair.Value)),
+        ProgressiveAncients = state.InitialProgressiveAncientsByCharacter,
+    };
+
+    /// <summary>Matches a saved player against the participation this process prepared.</summary>
+    internal static bool TryMatchReturning(ApPlayerRunState saved, ApParticipationKind currentKind,
+        ApSlotIdentity? currentSlot, out ParticipantIdentity identity, out string failure) =>
+        ParticipantResume.TryMatch(RunSchemaVersion, saved.SchemaVersion,
+            IdentityInput(saved.Participation, saved.ApRoomSeed, saved.ApTeamId, saved.ApSlotId),
+            IdentityInput(currentKind, currentSlot?.RoomSeed, currentSlot?.ApTeamId, currentSlot?.ApSlotId),
+            out identity, out failure);
+
+    private static ParticipationInput IdentityInput(ApParticipationKind kind, string? seed, int? team, int? slot) =>
+        new() { Kind = kind, RoomSeed = seed, ApTeamId = team, ApSlotId = slot };
     private const string ProgressSnapshotMessageKey = "player_ap_progress_snapshot";
     private const string ProgressDeltaMessageKey = "player_ap_progress_delta";
     private static RunSavedData<ApRunSharedState> _sharedRun = null!;
@@ -46,8 +70,6 @@ public static class ApRunData
             ProgressDeltaSerializer.Deserialize,
             Required: true
         );
-    private static IDisposable? _progressSnapshotSubscription;
-    private static IDisposable? _progressDeltaSubscription;
     private static bool _initialized;
     private static long _localProgressRevision;
     private static ApRunProgressState? _lastPublishedLocalProgress;
@@ -78,11 +100,11 @@ public static class ApRunData
         );
 
         _initialized = true;
-        _progressSnapshotSubscription = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+        RitsuLibSidecarTypedMessageRegistry.Subscribe(
             ProgressSnapshotDescriptor,
             OnProgressSnapshotReceived
         );
-        _progressDeltaSubscription = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+        RitsuLibSidecarTypedMessageRegistry.Subscribe(
             ProgressDeltaDescriptor,
             OnProgressDeltaReceived
         );
@@ -160,18 +182,6 @@ public static class ApRunData
         }
     }
 
-    public static bool TryGetLocalPlayerState(
-        RunState runState,
-        ulong localNetId,
-        out ApPlayerRunState state)
-    {
-        if (_initialized)
-            return _players.TryGet(runState, localNetId, out state);
-
-        state = null!;
-        return false;
-    }
-
     public static ApRunSharedState GetSharedState(RunState runState) => _sharedRun.Get(runState);
 
     public static void ModifyRelicReceipts(RunState runState, Action<ApRelicReceiptState> update) =>
@@ -181,6 +191,15 @@ public static class ApRunData
     {
         if (_initialized)
             return _sharedRun.TryGet(runState, out state);
+        state = null!;
+        return false;
+    }
+
+    /// <summary>The AP state of <paramref name="player"/>, when it belongs to a run AP tracks.</summary>
+    public static bool TryGetPlayerState(Player player, out ApPlayerRunState state)
+    {
+        if (player.RunState is RunState runState)
+            return TryGetPlayerState(runState, player.NetId, out state);
         state = null!;
         return false;
     }
@@ -328,8 +347,9 @@ public static class ApRunData
         foreach (ulong netId in lobby.Players.Select(player => player.id).ToArray())
         {
             bool contributed = TryGetLobbyPlayerState(lobby, netId, out ApPlayerRunState state);
-            ContributionReadiness readiness = ParticipantAdapter.Evaluate(contributed ? state : null);
-            string? blocker = ParticipantAdapter.Blocker(readiness);
+            ContributionReadiness readiness = ContributionReadiness.Evaluate(
+                RunSchemaVersion, contributed ? ContributionInput(state) : null);
+            string? blocker = readiness.Blocker;
             if (blocker != null)
             {
                 reason = contributed
@@ -338,10 +358,10 @@ public static class ApRunData
                 return false;
             }
             if (netId == fixedHostNetId)
-                hostIdentity = readiness.Match<ParticipantIdentity?>(ready => ready, _ => null, _ => null);
+                hostIdentity = readiness is ContributionReadiness.Ready ready ? ready.Participant : (ParticipantIdentity?)null;
         }
 
-        if (hostIdentity?.Kind != ParticipantKind.OwnApSlot)
+        if (hostIdentity?.Kind != ApParticipationKind.OwnApSlot)
         {
             reason = "The fixed STS host must have a prepared AP slot.";
             return false;
@@ -680,6 +700,8 @@ public static class ApRunData
             baseline.CardRewardsAttempted,
             baseline.RareCardRewardsAttempted,
             baseline.GoldRewardsAttempted,
+            baseline.EliteGoldRewardsAttempted,
+            baseline.ChestGoldRewardsAttempted,
             baseline.PotionRewardsAttempted,
             baseline.MultiplayerBossCompensatedActs
         );
@@ -844,27 +866,13 @@ public static class ApRunData
         && (left.SlotSettings == null) == (right.SlotSettings == null)
         && left.SlotSettings?.AncientRelicLocation == right.SlotSettings?.AncientRelicLocation
         && left.SlotSettings?.AncientRelicPool == right.SlotSettings?.AncientRelicPool
-        && RelicReceiptMapsEqual(
+        && ApProgressDelta.RelicReceiptMapsEqual(
             left.InitialRelicReceiptIndexesByCharacter,
             right.InitialRelicReceiptIndexesByCharacter)
-        && CountMapsEqual(
+        && ApProgressDelta.CountMapsEqual(
             left.InitialProgressiveAncientsByCharacter,
             right.InitialProgressiveAncientsByCharacter)
         && left.ReceiptSourceReady == right.ReceiptSourceReady;
-
-    private static bool RelicReceiptMapsEqual(
-        IReadOnlyDictionary<long, List<int>> left,
-        IReadOnlyDictionary<long, List<int>> right) =>
-        left.Count == right.Count
-        && left.All(pair =>
-            right.TryGetValue(pair.Key, out List<int>? values)
-            && pair.Value.SequenceEqual(values));
-
-    private static bool CountMapsEqual(
-        IReadOnlyDictionary<long, int> left,
-        IReadOnlyDictionary<long, int> right) =>
-        left.Count == right.Count
-        && left.All(pair => right.TryGetValue(pair.Key, out int value) && value == pair.Value);
 
     private static void OnLobbyStagingChanged(RunSavedDataLobbyStagingEvent evt)
     {

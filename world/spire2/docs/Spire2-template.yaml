@@ -15,7 +15,7 @@ game: "Slay the Spire II"
 requires:
   version: 0.6.7 # Minimum Archipelago version for this YAML.
   game:
-    Slay the Spire II: 1.4.1 # Minimum APWorld version for this YAML.
+    Slay the Spire II: 1.5.0 # Minimum APWorld version for this YAML.
 Slay the Spire II:
   #####################
   # Character Options #
@@ -68,7 +68,8 @@ Slay the Spire II:
   # Helpful modifiers for every run; logic ignores them. Names (case-sensitive):
   #   Wayfinder, SecondWind, EmberEnchanting, CompoundInterest, Gilded,
   #   SpringCleaning, LoyalCustomer, CampfireBrewing, EndlessUpgrades, InkBottle,
-  #   MedicalKit, BlueCandle, PreservedInsect, Torii, Turnip, Amphorae, CursedKettle.
+  #   MedicalKit, BlueCandle, PreservedInsect, Torii, Turnip, Amphorae, CursedKettle,
+  #   RelicChoice, Honed.
   #   Details are on the website.
   boons: []
 
@@ -214,7 +215,7 @@ Slay the Spire II:
   # Shuffles the ability to rest and smith in each act, and adds campfire locations.
   campfire_sanity: true
 
-  # Replaces combat, elite and boss gold rewards with locations (22 per character).
+  # Replaces combat, elite, boss and chest gold rewards with locations (32 per character).
   gold_sanity: true
 
   # Replaces potion rewards with locations (9 per character).
@@ -230,6 +231,8 @@ Slay the Spire II:
   shop_remove_slots: false    # card removal, unlocked progressively per act
 
   # Price of checks on the Archipelago shop page (normal shop prices are unaffected).
+  # The vanilla-style price depends on the item, not the slot: 150 gold for progression,
+  # 75 for useful, 50 for filler or traps.
   #   fixed                  - 15 gold each
   #   super_discount_tiered  - 20% of a vanilla-style price
   #   discount_tiered        - 50% of a vanilla-style price
@@ -300,7 +303,8 @@ Slay the Spire II:
   # Release a character's remaining checks when they win.
   release_on_victory: true
 
-  # Give each character a fixed seed for their runs.
+  # Give each character 3 fixed seeds; choose one when starting a run.
+  # Early game logic is slightly more lenient.
   seeded: false
 
   ###############
@@ -334,15 +338,15 @@ Slay the Spire II:
   trap_chance: 0
 
   # How often each trap is picked: none, low, medium or high
-  weak_trap_weight: "high"        # 1 Weak for one turn
-  frail_trap_weight: "high"       # 1 Frail for one turn
-  vulnerable_trap_weight: "high"  # 1 Vulnerable for one turn
-  no_draw_trap_weight: "medium"   # No extra card draw for the turn
-  tangled_trap_weight: "medium"   # Attacks cost 1 more energy for the turn
+  weak_trap_weight: "high"        # 3 Weak for 3 turns
+  frail_trap_weight: "high"       # 3 Frail for 3 turns
+  vulnerable_trap_weight: "high"  # 3 Vulnerable for 3 turns
+  no_draw_trap_weight: "medium"   # No extra card draw for 2 turns
+  tangled_trap_weight: "medium"   # Attacks cost 1 more energy for 2 turns
   vakuu_trap_weight: "medium"     # Vakuu plays your hand on one turn (turn 2 or later)
   confused_trap_weight: "low"     # Random card costs for the rest of combat
-  sloth_trap_weight: "low"        # Only play 6 cards per turn for the rest of combat
-  dazed_trap_weight: "medium"     # Two Dazed shuffled into your draw pile
+  sloth_trap_weight: "low"        # Only play 4 cards per turn for the rest of combat
+  dazed_trap_weight: "medium"     # Four Dazed shuffled into your draw pile
 
   ################
   # Filler Items #

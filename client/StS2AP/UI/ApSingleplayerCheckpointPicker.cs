@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Rooms;
+using StS2AP.Persistence;
 using StS2AP.UI.RunGraph;
 using StS2AP.Utils;
 using static StS2AP.UI.ApCampaignUi;
@@ -17,12 +18,12 @@ namespace StS2AP.UI;
 public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenContext
 {
     private const float CheckpointHeight = 128f;
+    private const float SeedCardHeight = 112f;
 
-    /// <summary>One checkpoint position: what is saved there, if anything, and whether it may load.</summary>
+    /// <summary>One checkpoint position: what is saved there, if anything.</summary>
     internal sealed record CheckpointChoice(
         string Key,
         SingleplayerCheckpointBank.Snapshot? Snapshot,
-        bool Allowed,
         ApSaveSummary? Summary);
 
     /// <summary>The character's checkpoint bank as the picker shows it, or why it could not be read.</summary>
@@ -34,6 +35,8 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
     private NCharacterSelectScreen _screen = null!;
     private string _character = "";
     private CheckpointList _list = null!;
+    // Seeded Run's seeds for this character; empty when the slot is not seeded.
+    private IReadOnlyList<string> _seeds = Array.Empty<string>();
     private bool _loading;
     private Control? _defaultFocus;
     public Control? DefaultFocusedControl => _defaultFocus;
@@ -43,7 +46,13 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
 
     internal static void Show(NCharacterSelectScreen screen, string character, CheckpointList list)
     {
-        var picker = new ApSingleplayerCheckpointPicker { _screen = screen, _character = character, _list = list };
+        var picker = new ApSingleplayerCheckpointPicker
+        {
+            _screen = screen,
+            _character = character,
+            _list = list,
+            _seeds = ApSeededRun.SeedsFor(character),
+        };
         picker.Build();
         var container = NModalContainer.Instance
             ?? throw new InvalidOperationException("The modal container is unavailable.");
@@ -64,8 +73,7 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
             var choices = SingleplayerCheckpointBank.Milestones.Select(key =>
             {
                 saved.Checkpoints.TryGetValue(key, out var snapshot);
-                bool allowed = ApSingleplayerSaves.CanLoad(key, character, snapshot?.StartOfAct ?? false);
-                return new CheckpointChoice(key, snapshot, allowed, snapshot == null ? null : ReadSummary(bank, bankKey, key));
+                return new CheckpointChoice(key, snapshot, snapshot == null ? null : ReadSummary(bank, bankKey, key));
             }).ToList();
             return new CheckpointList(bankKey, choices, null);
         }
@@ -111,44 +119,28 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
             "Archipelago singleplayer",
             CharacterName(character, _character),
             characterColor,
-            SlotInfo()));
+            CreateSlotInfo("AP slot")));
 
-        var body = HBox(28);
-        body.SizeFlagsVertical = SizeFlags.ExpandFill;
-        var padded = Padded(body, 32, 24);
-        padded.SizeFlagsVertical = SizeFlags.ExpandFill;
-        window.AddChild(padded);
-        body.AddChild(BuildActions());
-        body.AddChild(new ColorRect { Color = PanelBorder, CustomMinimumSize = new Vector2(1f, 0f) });
-        body.AddChild(BuildCheckpoints());
+        CreateBody(window, BuildActions()).AddChild(BuildCheckpoints());
     }
 
-    private static Control? SlotInfo()
-    {
-        string slot = ArchipelagoClient.PlayerName ?? "";
-        if (slot.Length == 0)
-            return null;
-        var info = VBox(2);
-        var name = Label(slot, 20, Text, bold: true);
-        name.HorizontalAlignment = HorizontalAlignment.Right;
-        info.AddChild(name);
-        var caption = Caps("AP slot", 11, TextMuted);
-        caption.HorizontalAlignment = HorizontalAlignment.Right;
-        info.AddChild(caption);
-        return info;
-    }
-
-    /// <summary>The left column: a new run, the remote save, and leaving.</summary>
+    /// <summary>The left column: a new run (on a chosen seed in Seeded Run), the remote save, and leaving.</summary>
     private Control BuildActions()
     {
         var column = VBox(14);
         column.CustomMinimumSize = new Vector2(340f, 0f);
 
-        var start = CreateCard(ActionCardContent(
-            "Start new run", "A fresh run with this character. Your checkpoints are kept.", Gold), 128f, Gold);
-        start.AddThemeStyleboxOverride("normal", Box(Card, Gold.Darkened(0.3f), 12, 0f, borderWidth: 2));
-        start.Pressed += StartNewRun;
-        column.AddChild(start);
+        Button start;
+        if (_seeds.Count > 0)
+        {
+            start = AddSeedCards(column);
+        }
+        else
+        {
+            start = CreateStartCard("Start new run", "A fresh run with this character. Your checkpoints are kept.");
+            start.Pressed += () => StartNewRun(seedNumber: null);
+            column.AddChild(start);
+        }
         _defaultFocus = start;
         Ready += () => start.GrabFocus();
 
@@ -168,18 +160,85 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
         return column;
     }
 
+    /// <summary>
+    /// One start card per seed, each with what its earlier runs reached. Returns the card to focus:
+    /// the seed played last, so Enter plays it again.
+    /// </summary>
+    private Button AddSeedCards(VBoxContainer column)
+    {
+        column.AddChild(Caps("Start a new run on", 13, TextMuted, spacing: 3));
+        var history = ReadSeedHistory();
+        var latest = history.Values.MaxBy(seed => seed.Latest.StartTime)?.Latest;
+        int playedLast = ApSeededRun.NumberOf(_seeds, latest?.RunSeed) ?? 1;
+
+        Button? focus = null;
+        for (int i = 0; i < _seeds.Count; i++)
+        {
+            int number = i + 1;
+            history.TryGetValue(_seeds[i], out var seedHistory);
+            var card = CreateCard(SeedCardContent(number, _seeds[i], seedHistory, latest != null && number == playedLast),
+                SeedCardHeight, Gold);
+            card.AddThemeStyleboxOverride("normal", Box(Card, Gold.Darkened(0.3f), 12, 0f, borderWidth: 2));
+            card.TooltipText = $"Seed {_seeds[i]}";
+            card.Pressed += () => StartNewRun(number);
+            column.AddChild(card);
+            if (number == playedLast)
+                focus = card;
+        }
+        return focus!;
+    }
+
+    private IReadOnlyDictionary<string, ApSeededRun.SeedHistory> ReadSeedHistory()
+    {
+        try
+        {
+            return ApSeededRun.HistoryFor(_character);
+        }
+        catch (Exception ex)
+        {
+            // The seeds still start without their history.
+            LogUtility.Warn($"Could not read Seeded Run history: {ex.Message}");
+            return new Dictionary<string, ApSeededRun.SeedHistory>();
+        }
+    }
+
+    private static Control SeedCardContent(int number, string seed, ApSeededRun.SeedHistory? history, bool playedLast)
+    {
+        var box = VBox(4);
+        var title = HBox(10);
+        var name = Label($"Seed {number}", 24, Gold, bold: true);
+        name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        title.AddChild(name);
+        title.AddChild(Centered(Label($"…{ApRunRecapView.Tail(seed)}", 14, TextFaint)));
+        box.AddChild(title);
+
+        if (history == null)
+        {
+            box.AddChild(Label("Not played yet", 15, TextMuted));
+            return box;
+        }
+        string runs = history.Runs == 1 ? "1 run" : $"{history.Runs} runs";
+        string won = history.Won ? " · won" : "";
+        box.AddChild(Label($"{runs} · best floor {history.BestFloor}{won}", 15, TextMuted));
+        box.AddChild(Label(LastRun(history.Latest) + (playedLast ? " · played last" : ""), 14, TextFaint));
+        return box;
+    }
+
+    private static string LastRun(ApRunGraphLog log)
+    {
+        int floor = Math.Max(1, log.FurthestFloor);
+        return log.Outcome switch
+        {
+            ApRunOutcome.Won => "Last run: won",
+            ApRunOutcome.Lost => $"Last run: died on floor {floor}",
+            _ => $"Last run: left on floor {floor}",
+        };
+    }
+
     private void Cancel()
     {
         if (!_loading)
             NModalContainer.Instance?.Clear();
-    }
-
-    private static Control ActionCardContent(string title, string text, Color color)
-    {
-        var box = VBox(6);
-        box.AddChild(Label(title, 24, color, bold: true));
-        box.AddChild(CreateLabel(text, 15, TextMuted));
-        return box;
     }
 
     /// <summary>The checkpoints, one column per act in the order a run reaches them.</summary>
@@ -224,10 +283,11 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
         names.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         names.AddChild(Label(Title(choice.Key), 19, snapshot == null ? TextMuted : Text, bold: true));
         string detail = snapshot == null ? "Not reached yet"
-            : !choice.Allowed ? "Locked: Start of Act Ancient progression"
             : $"Floor {snapshot.Floor} · saved {FormatSaved(snapshot.SavedAt)}";
-        names.AddChild(Label(detail, 13, !choice.Allowed && snapshot != null ? DeathText : TextFaint));
+        names.AddChild(Label(detail, 13, TextFaint));
         top.AddChild(names);
+        if (ApSeededRun.NumberOf(_seeds, choice.Summary?.RunSeed) is int seedNumber)
+            top.AddChild(Centered(ApRunRecapView.Pill($"Seed {seedNumber}", Gold)));
         content.AddChild(top);
 
         if (player != null)
@@ -243,12 +303,11 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
             content.AddChild(stats);
         }
 
-        var card = CreateCard(content, CheckpointHeight, choice.Allowed ? Progression : PanelBorder);
-        card.Disabled = snapshot == null || !choice.Allowed;
+        var card = CreateCard(content, CheckpointHeight, Progression);
+        card.Disabled = snapshot == null;
         if (card.Disabled)
             card.FocusMode = FocusModeEnum.None;
-        card.TooltipText = !choice.Allowed ? "Start of Act Ancient progression is locked."
-            : snapshot != null ? $"Saved {snapshot.SavedAt.ToLocalTime():g}" : "No checkpoint recorded.";
+        card.TooltipText = snapshot != null ? $"Saved {snapshot.SavedAt.ToLocalTime():g}" : "No checkpoint recorded.";
         card.Pressed += () => { if (!_loading && _list.BankKey != null) _ = Load(_list.BankKey, choice.Key); };
         return card;
     }
@@ -294,48 +353,42 @@ public sealed partial class ApSingleplayerCheckpointPicker : Control, IScreenCon
         return frame;
     }
 
-    private void StartNewRun()
+    /// <summary>Starts a fresh run, on Seeded Run's seed <paramref name="seedNumber"/> when it is given.</summary>
+    private void StartNewRun(int? seedNumber)
     {
         if (_loading) return;
         if (!ArchipelagoClient.CanSelectCharacter(_screen.Lobby.LocalPlayer.character, out string reason))
         { NotificationUtility.ShowRawText(reason); return; }
+        if (seedNumber is int number)
+            ApSeededRun.Choose(number);
         NModalContainer.Instance?.Clear();
         _screen.Lobby.SetReady(ready: true);
     }
 
-    private async Task Load(SingleplayerCheckpointBank.BankKey bankKey, string key)
+    private Task Load(SingleplayerCheckpointBank.BankKey bankKey, string key) => RunLoad(
+        () => ApSingleplayerSaves.Load(bankKey, key),
+        $"local AP checkpoint {bankKey.Character}/{key}",
+        ex => $"Could not load checkpoint: {ex.Message}. Saved checkpoints were preserved.");
+
+    private Task LoadRemote(SingleplayerCheckpointBank.BankKey bankKey) => RunLoad(
+        () => ApSingleplayerSaves.LoadRemote(bankKey),
+        $"remote AP checkpoint {bankKey.Character}",
+        ex => $"Could not load remote save: {ex.Message}");
+
+    private async Task RunLoad(Func<Task> load, string description, Func<Exception, string> failureNotice)
     {
         _loading = true;
         NModalContainer.Instance?.Clear();
         try
         {
-            await ApSingleplayerSaves.Load(bankKey, key);
+            await load();
         }
         catch (Exception ex)
         {
-            LogUtility.Error($"Failed to load local AP checkpoint {bankKey.Character}/{key}: {ex}");
-            NotificationUtility.ShowRawText($"Could not load checkpoint: {ex.Message}. Saved checkpoints were preserved.");
+            LogUtility.Error($"Failed to load {description}: {ex}");
+            NotificationUtility.ShowRawText(failureNotice(ex));
             // Setup may have partially initialized the native run. Return through its cleanup
             // with AP ownership still active, instead of allowing a second setup on stale state.
-            if (ApSingleplayerSaves.IsHandlingSingleplayerRun)
-                if (MegaCrit.Sts2.Core.Nodes.NGame.Instance is { } game)
-                    await game.ReturnToMainMenuAfterRun();
-        }
-        finally { _loading = false; }
-    }
-
-    private async Task LoadRemote(SingleplayerCheckpointBank.BankKey bankKey)
-    {
-        _loading = true;
-        NModalContainer.Instance?.Clear();
-        try
-        {
-            await ApSingleplayerSaves.LoadRemote(bankKey);
-        }
-        catch (Exception ex)
-        {
-            LogUtility.Error($"Failed to load remote AP checkpoint {bankKey.Character}: {ex}");
-            NotificationUtility.ShowRawText($"Could not load remote save: {ex.Message}");
             if (ApSingleplayerSaves.IsHandlingSingleplayerRun)
                 if (MegaCrit.Sts2.Core.Nodes.NGame.Instance is { } game)
                     await game.ReturnToMainMenuAfterRun();

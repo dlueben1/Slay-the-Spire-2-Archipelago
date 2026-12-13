@@ -15,8 +15,6 @@ namespace StS2AP.Utils;
 /// </summary>
 public static class ApGrantDispatcher
 {
-    public const int UniversalBuffGoldValue = UniversalBuffGold.ValuePerBuff;
-
     /// <summary>Rebuilds the raw per-character bank from authoritative AP history.</summary>
     public static void RebuildGoldBank(IReadOnlyList<ItemInfo> receivedItems)
     {
@@ -77,7 +75,7 @@ public static class ApGrantDispatcher
         bank.TryGetValue(characterOffset, out int previous);
         int total = previous + amount;
         bank[characterOffset] = total;
-        if (itemId is APItem.CombatGold or APItem.EliteGold or APItem.BossGold)
+        if (itemId is APItem.CombatGold or APItem.EliteGold or APItem.ChestGold or APItem.BossGold)
             GoldGainCount.RecordItemEnd(gainItemEnds, characterOffset, total);
         return true;
     }

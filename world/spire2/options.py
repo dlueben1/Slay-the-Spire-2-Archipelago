@@ -28,18 +28,17 @@ class Characters(OptionSet):
 
 class ModdedCharacters(OptionList):
     """Modded characters to include when Advanced Characters is disabled. Enter each character's
-    internal ID or a predefined display name, such as Watcher, Guardian, or Tectonic.
+    full internal ID, such as WATCHER-WATCHER. Display names such as Watcher are not accepted.
     Predefined characters, with their internal IDs and mods, are listed at
     https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
     Any number of predefined characters can be present in the generated character set, but at
     most 20 characters without a predefined name.
-    Duplicate aliases and IDs are removed, keeping the first occurrence. Predefined characters use their
+    Duplicate IDs are removed, keeping the first occurrence. Predefined characters use their
     display names; other selected characters are numbered consecutively in YAML order.
     A larger candidate list is allowed when Pick Number of Characters selects a subset.
 
     If using a modded character:
-    Predefined display names and internal IDs are matched case-insensitively.
-    Unrecognised characters still require their full internal ID.
+    Internal IDs are matched case-insensitively.
 
     If you don't know the exact ID to enter with the mod installed go to
     `Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.
@@ -92,7 +91,7 @@ class UnlockedCharacter(TextChoice):
     It must be one of your configured characters, and is always kept when Pick Number of
     Characters selects a subset. Defaults to Ironclad, so generation fails if you use locked_fixed
     without Ironclad and leave this unset. Enter "" to start with a random character.
-    Can also enter a predefined display name or full internal ID for modded characters.
+    For a modded character, enter its full internal ID.
     Predefined characters, with their internal IDs and mods, are listed at
     https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md"""
     display_name = "Unlocked Character"
@@ -300,7 +299,8 @@ class ShopRemoveSlots(Toggle):
 
 class ShopSanityCosts(Choice):
     """Controls the price paid for location checks on the AP shop page. Normal shop-item prices are
-    unaffected. Tiered modes first calculate a vanilla-style baseline for the AP card, relic, or potion.
+    unaffected. Tiered modes start from the item's card-style baseline, in any slot: 150 gold for
+    progression, 75 for useful, 50 for filler or traps.
 
     Fixed: 15 gold per AP check.
     Super Discount Tiered: 20 percent of the calculated baseline.
@@ -420,7 +420,7 @@ class ShopPotionEventWeight(ShopCardWeight):
     default = ShopCardWeight.option_low
 
 class GoldSanity(Toggle):
-    """Whether to replace combat, elite, and boss gold rewards with AP locations. Adds 22 locations per character.
+    """Whether to replace combat, elite, boss, and chest gold rewards with AP locations. Adds 32 locations per character.
     """
     display_name = "Gold Sanity"
     default = 1
@@ -543,7 +543,8 @@ class SightBonuses(OptionSet):
     default = frozenset(valid_keys)
 
 class SeededRun(Toggle):
-    """Whether each character should have a fixed seed to climb the spire with or not."""
+    """Give each character 3 fixed seeds to climb the spire with. You choose one each time you start a run.
+    Early game logic is slightly more lenient than without it."""
     display_name = "Seeded Run"
     default = 0
 
@@ -578,10 +579,9 @@ class CharacterOptions(OptionDict):
     values override them for that character. Both still require Include Floor Checks.
 
     If using a modded character:
-    Enter its full internal ID or a predefined display name, such as Watcher.
+    Enter its full internal ID, such as WATCHER-WATCHER.
     Predefined characters, with their internal IDs and mods, are listed at
     https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
-    Do not include both an alias and its full ID as separate entries.
 
     If you don't know the exact ID to enter with the mod installed go to
     `Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.
@@ -758,8 +758,8 @@ class RunModifiers(OptionSet):
 
 class Boons(OptionSet):
     """Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.
-    Wayfinder, SecondWind, EmberEnchanting, SpringCleaning and CampfireBrewing are singleplayer only
-    and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.
+    Wayfinder, SecondWind, EmberEnchanting, SpringCleaning, CampfireBrewing and RelicChoice are
+    singleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.
 
     - 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.
     - 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.
@@ -783,7 +783,11 @@ class Boons(OptionSet):
     - 'Torii': Unblocked attack damage of 5 or less is reduced to 1.
     - 'Turnip': You can't become Frail.
     - 'Amphorae': At the start of each act, fill all empty potion slots with random potions.
-    - 'CursedKettle': The first time you draw a Curse each turn, draw 1 card."""
+    - 'CursedKettle': The first time you draw a Curse each turn, draw 1 card.
+    - 'RelicChoice': Relic rewards offer 2 relics to choose from, or 3 with the Relic Sight bonus.
+      The ones you leave go back into the relic pool.
+    - 'Honed': Cards in Archipelago card rewards, Rare ones included, get a 25% higher chance to be
+      upgraded (12.5% with Scarcity)."""
     display_name = "Boons"
     valid_keys_casefold = False
     valid_keys = {
@@ -804,6 +808,8 @@ class Boons(OptionSet):
         "Turnip",
         "Amphorae",
         "CursedKettle",
+        "RelicChoice",
+        "Honed",
     }
     default = frozenset()
 
@@ -897,31 +903,31 @@ class TrapWeight(Choice):
 
 
 class WeakTrapWeight(TrapWeight):
-    """Applies 1 Weak, reducing damage dealt by the player for 1 turn."""
+    """Applies 3 Weak, reducing damage dealt by the player for 3 turns."""
     display_name = "Weak Trap Weight"
     default = TrapWeight.option_high
 
 
 class FrailTrapWeight(TrapWeight):
-    """Applies 1 Frail, reducing Block gained for one turn."""
+    """Applies 3 Frail, reducing Block gained for 3 turns."""
     display_name = "Frail Trap Weight"
     default = TrapWeight.option_high
 
 
 class VulnerableTrapWeight(TrapWeight):
-    """Applies 1 Vulnerable, increasing attack damage taken for one turn."""
+    """Applies 3 Vulnerable, increasing attack damage taken for 3 turns."""
     display_name = "Vulnerable Trap Weight"
     default = TrapWeight.option_high
 
 
 class NoDrawTrapWeight(TrapWeight):
-    """Blocks extra card draws for the turn"""
+    """Blocks extra card draws for this turn and the next."""
     display_name = "No Draw Trap Weight"
     default = TrapWeight.option_medium
 
 
 class TangledTrapWeight(TrapWeight):
-    """Attack cards cost 1 more energy for the turn."""
+    """Attack cards cost 1 more energy for this turn and the next."""
     display_name = "Tangled Trap Weight"
     default = TrapWeight.option_medium
 
@@ -939,13 +945,13 @@ class ConfusedTrapWeight(TrapWeight):
 
 
 class SlothTrapWeight(TrapWeight):
-    """Applies a six-card limit per turn for the rest of combat."""
+    """Applies a four-card limit per turn for the rest of combat."""
     display_name = "Sloth Trap Weight"
     default = TrapWeight.option_low
 
 
 class DazedTrapWeight(TrapWeight):
-    """Shuffles two Dazed into your combat draw pile."""
+    """Shuffles four Dazed into your combat draw pile."""
     display_name = "Dazed Trap Weight"
     default = TrapWeight.option_medium
 

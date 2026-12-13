@@ -58,9 +58,12 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 |---|---|---|
 | `Card Reward 1`–`20` | Your Nth card reward from a non-boss combat in the run. With **Shuffle All Cards** off, only every other card reward is a check, so there are 10: `Card Reward N` is your (2N−1)th card reward. | Always |
 | `Rare Card Reward 1`, `2` | The rare card reward from the Act 1 and Act 2 bosses. | Always |
-| `Relic 1`–`10` | Your Nth relic from an elite or treasure chest in the run. Opening a chest sends its check straight away. Empty chests don't count. | Always |
+| `Chest Relic 1`, `2`, `3` | The relic from your Nth treasure chest in the run. Opening the chest sends its check straight away. Empty chests don't count. | Always |
+| `Elite Relic 1`–`7` | The relic reward from your Nth elite in the run. | Always |
 | `Ancient Act 1`, `2`, `3` | Reaching the Ancient at the start of that act. Act 1 is Neow. | Act 1 with **Neow Sanity**; Acts 2 and 3 always |
 | `Combat Gold 1`–`20` | The gold reward from your Nth non-boss combat of the run, hallway fights and elites alike. Gold an enemy stole and you got back doesn't count. | **Gold Sanity** |
+| `Elite Gold 1`–`7` | A bonus check from your Nth elite in the run, on top of the Combat Gold check for its gold. | **Gold Sanity** |
+| `Chest Gold 1`, `2`, `3` | Opening your Nth treasure chest in the run, the same chest as `Chest Relic N`. The chest gives this check instead of its gold; later chests keep their gold, and a Spoils Map still pays. | **Gold Sanity** |
 | `Boss Gold 1`, `2` | The gold from the Act 1 and Act 2 bosses. | **Gold Sanity** |
 | `Potion Drop 1`–`9` | Your Nth potion dropped as a combat reward in the run. | **Potion Sanity** |
 | `Act 1 Campfire 1`, `2` (and Acts 2, 3) | An extra option at a campfire. Picking it uses that campfire visit, like resting or smithing. Every campfire offers the unchecked ones for its act and earlier acts, so you can still do Act 1's in Act 3. | **Campfire Sanity** |
@@ -70,13 +73,13 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 
 ### Going for a late check
 
-Late numbers such as `Combat Gold 20`, `Card Reward 20` or `Relic 10` need a long run
+Late numbers such as `Combat Gold 20`, `Card Reward 20` or `Elite Relic 7` need a long run
 with lots of fights:
 
 - **Combat Gold and Card Rewards:** pick map paths with many combat rooms and elites.
   `?` rooms sometimes turn into fights. Bosses don't count towards these.
-- **Relics:** fight elites and open treasure chests. Black Star's extra elite relic counts
-  as its own check.
+- **Relics and Elite Gold:** fight elites and open treasure chests. Black Star's extra elite
+  relic is a normal relic, not a check.
 - **Potion Drops:** these come from combat rewards, so more fights mean more chances.
 
 If your YAML has **Release On Victory** (on by default), winning with a character sends
@@ -102,6 +105,7 @@ You claim these from the Archipelago reward menu during each run.
 | `One Gold`, `Five Gold` | 1 or 5 gold. Filler. |
 | `Combat Gold` | 15 gold. |
 | `Elite Gold` | 40 gold. |
+| `Chest Gold` | 47 gold. |
 | `Boss Gold` | 100 gold. |
 
 ### Unlocks
@@ -136,8 +140,8 @@ Hint whatever is stopping you, for the character you're playing:
 - **Can't rest or smith in an act:** `Progressive Rest` or `Progressive Smith`.
 - **Runs are too weak:** `Relic`, `Card Reward` or `Rare Card Reward`. With Ancients
   locked, `Progressive Ancient` helps a lot.
-- **Shop is bare:** the shop slot items and, with Gold Sanity, `Elite Gold` or `Boss Gold`
-  to afford what's there.
+- **Shop is bare:** the shop slot items and, with Gold Sanity, `Elite Gold`, `Chest Gold`
+  or `Boss Gold` to afford what's there.
 - **Missing your starter card or relic:** `Progressive Starter Card` or `Progressive Starter Relic`.
 
 To decide whether a check is worth chasing, `!hint_location` it first. If it holds

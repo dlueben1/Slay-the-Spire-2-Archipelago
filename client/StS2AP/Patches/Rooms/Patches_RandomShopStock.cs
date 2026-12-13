@@ -7,8 +7,6 @@ using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.PotionPools;
 using MegaCrit.Sts2.Core.Models.Relics;
-using StS2AP.Models;
-using StS2AP.Multiplayer;
 using StS2AP.Utils;
 
 namespace StS2AP.Patches;
@@ -176,21 +174,17 @@ public static class Patches_RandomShopStock
         out Dictionary<ShopRelicKind, int> weights,
         out ArchipelagoSettings settings)
     {
-        weights = new Dictionary<ShopRelicKind, int>();
-        if (!TryGetShopSettings(player, out settings))
-            return false;
-
-        ParseWeights(settings.ShopRelicWeights, weights);
+        weights = TryGetShopSettings(player, out settings)
+            ? ShopKindWeights.Parse<ShopRelicKind>(settings.ShopRelicWeights)
+            : [];
         return weights.Count > 0;
     }
 
     private static bool TryGetPotionWeights(Player player, out Dictionary<ShopPotionKind, int> weights)
     {
-        weights = new Dictionary<ShopPotionKind, int>();
-        if (!TryGetShopSettings(player, out ArchipelagoSettings settings))
-            return false;
-
-        ParseWeights(settings.ShopPotionWeights, weights);
+        weights = TryGetShopSettings(player, out ArchipelagoSettings settings)
+            ? ShopKindWeights.Parse<ShopPotionKind>(settings.ShopPotionWeights)
+            : [];
         return weights.Count > 0;
     }
 
@@ -201,31 +195,6 @@ public static class Patches_RandomShopStock
             && ApPlayerContextResolver.TryGetRewardSettings(player, out settings);
     }
 
-    private static void ParseWeights<TKind>(Dictionary<string, int> source, Dictionary<TKind, int> weights)
-        where TKind : struct, Enum
-    {
-        foreach ((string name, int weight) in source)
-        {
-            if (Enum.TryParse(name, ignoreCase: true, out TKind kind) && weight > 0)
-                weights[kind] = weight;
-        }
-    }
-
-    private static TKind RollKind<TKind>(Player player, Dictionary<TKind, int> weights)
-        where TKind : struct, Enum
-    {
-        int roll = player.PlayerRng.Shops.NextInt(weights.Values.Sum());
-        // Walk the kinds in a fixed order so every replica maps the roll to the same kind.
-        foreach (TKind kind in Enum.GetValues<TKind>())
-        {
-            if (!weights.TryGetValue(kind, out int weight))
-                continue;
-            if (roll < weight)
-                return kind;
-            roll -= weight;
-        }
-        throw new InvalidOperationException("Random shop stock: weighted roll fell outside the weights.");
-    }
 
     /// <summary>Fills an inventory's empty relic entry list.</summary>
     private static void PopulateRelics(
@@ -238,7 +207,7 @@ public static class Patches_RandomShopStock
 
         for (int slot = 0; slot < RelicSlotCount; slot++)
         {
-            ShopRelicKind kind = RollKind(player, weights);
+            ShopRelicKind kind = ShopKindWeights.Roll(player, weights);
             MerchantRelicEntry entry = CreateRelicEntry(player, entries, kind, slot, settings);
             entries.Add(entry);
             rolled.Add($"{kind}:{entry.Model?.Id.Entry}");
@@ -311,7 +280,7 @@ public static class Patches_RandomShopStock
 
         for (int slot = 0; slot < PotionSlotCount; slot++)
         {
-            ShopPotionKind kind = RollKind(player, weights);
+            ShopPotionKind kind = ShopKindWeights.Roll(player, weights);
             HashSet<PotionModel> onSale = entries
                 .Select(entry => entry.Model?.CanonicalInstance)
                 .OfType<PotionModel>()

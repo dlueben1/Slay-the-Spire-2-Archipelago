@@ -10,12 +10,12 @@ public sealed class CampaignSaveTests : IDisposable
 
     public CampaignSaveTests() => Directory.CreateDirectory(_directory);
 
-    private (string FileName, string Hash) Store(string contents)
-    {
-        string source = Path.Combine(_directory, "native.save");
-        File.WriteAllText(source, contents);
-        return CampaignSaveFiles.Store(_directory, source);
-    }
+    private const string Folder = "c";
+    private DirectoryFileStore Files => new(_directory);
+    private string FolderPath => Path.Combine(_directory, Folder);
+
+    private (string FileName, string Hash) Store(string contents) =>
+        CampaignSaveFiles.StoreBytes(Files, Folder, System.Text.Encoding.UTF8.GetBytes(contents));
 
     [Fact]
     public void NewRecoveryPayloadDoesNotOverwriteCheckpoint()
@@ -23,9 +23,9 @@ public sealed class CampaignSaveTests : IDisposable
         var checkpoint = Store("treasure checkpoint");
         var recovery = Store("next floor");
         Assert.NotEqual(checkpoint.FileName, recovery.FileName);
-        Assert.Equal("treasure checkpoint", File.ReadAllText(Path.Combine(_directory, checkpoint.FileName)));
-        Assert.Null(CampaignSaveFiles.Verify(_directory, checkpoint.FileName, checkpoint.Hash));
-        Assert.Null(CampaignSaveFiles.Verify(_directory, recovery.FileName, recovery.Hash));
+        Assert.Equal("treasure checkpoint", File.ReadAllText(Path.Combine(FolderPath, checkpoint.FileName)));
+        Assert.Null(CampaignSaveFiles.Verify(Files, Folder, checkpoint.FileName, checkpoint.Hash));
+        Assert.Null(CampaignSaveFiles.Verify(Files, Folder, recovery.FileName, recovery.Hash));
     }
 
     [Fact]
@@ -34,8 +34,8 @@ public sealed class CampaignSaveTests : IDisposable
         var first = Store("same payload");
         var second = Store("same payload");
         Assert.Equal(first, second);
-        Assert.Single(Directory.GetFiles(_directory, "run-*.save"));
-        Assert.Empty(Directory.GetFiles(_directory, "*.tmp-*"));
+        Assert.Single(Directory.GetFiles(FolderPath, "run-*.save"));
+        Assert.Empty(Directory.GetFiles(FolderPath, "*.tmp"));
     }
 
     [Fact]
@@ -43,16 +43,16 @@ public sealed class CampaignSaveTests : IDisposable
     {
         var checkpoint = Store("checkpoint");
         var recovery = Store("recovery");
-        File.WriteAllText(Path.Combine(_directory, recovery.FileName), "corrupt");
-        Assert.NotNull(CampaignSaveFiles.Verify(_directory, recovery.FileName, recovery.Hash));
-        Assert.Null(CampaignSaveFiles.Verify(_directory, checkpoint.FileName, checkpoint.Hash));
+        File.WriteAllText(Path.Combine(FolderPath, recovery.FileName), "corrupt");
+        Assert.NotNull(CampaignSaveFiles.Verify(Files, Folder, recovery.FileName, recovery.Hash));
+        Assert.Null(CampaignSaveFiles.Verify(Files, Folder, checkpoint.FileName, checkpoint.Hash));
     }
 
     [Fact]
     public void MissingSnapshotIsReported()
     {
         string hash = new('A', 64);
-        Assert.NotNull(CampaignSaveFiles.Verify(_directory, $"run-{hash}.save", hash));
+        Assert.NotNull(CampaignSaveFiles.Verify(Files, Folder, ApStorageLayout.SaveFileName(hash), hash));
     }
 
     [Theory]
@@ -63,12 +63,7 @@ public sealed class CampaignSaveTests : IDisposable
     [InlineData("multiplayer_run.save")]
     public void SnapshotNamesCannotEscapeOrReplaceAnotherFile(string name) =>
         Assert.Throws<InvalidDataException>(() =>
-            CampaignSaveFiles.GetPath(_directory, name, new string('A', 64)));
+            CampaignSaveFiles.GetName(Folder, name, new string('A', 64)));
 
-    public void Dispose()
-    {
-        foreach (string file in Directory.GetFiles(_directory))
-            File.Delete(file);
-        Directory.Delete(_directory, recursive: false);
-    }
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
 }
