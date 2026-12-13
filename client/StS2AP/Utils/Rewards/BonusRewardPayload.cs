@@ -10,12 +10,19 @@ namespace StS2AP.Utils;
 /// </summary>
 internal sealed class BonusRewardPayload
 {
+    /// <summary>The category of a bonus that cannot be given; <see cref="Reason"/> says why.</summary>
+    public const string UnavailableCategory = "UNAVAILABLE";
+
     [JsonPropertyName("ap_bonus")] public string Category { get; set; } = "";
     [JsonPropertyName("enchantment")] public string? Enchantment { get; set; }
     [JsonPropertyName("amount")] public int Amount { get; set; }
     [JsonPropertyName("cards")] public List<string>? Cards { get; set; }
     // The CARDS bonus's pools as the reward describes them, such as "Regent Attack, Colorless Rare".
     [JsonPropertyName("label")] public string? Label { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+
+    public static BonusRewardPayload Unavailable(string reason) =>
+        new() { Category = UnavailableCategory, Reason = reason };
 
     public string ToJson() => JsonSerializer.Serialize(this);
 

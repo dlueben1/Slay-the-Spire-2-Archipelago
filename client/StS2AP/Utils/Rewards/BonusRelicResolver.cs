@@ -17,31 +17,6 @@ namespace StS2AP.Utils
     public static class BonusRelicResolver
     {
         /// <summary>
-        /// Resolves the relic for an explicit <see cref="BonusItemDefinition.Value"/> entry, or null
-        /// when the id is unknown. Pickup-effect relics are rejected only when requested by the bonus
-        /// category that owns the entry.
-        /// </summary>
-        public static RelicModel? ResolveValue(string valueId, bool rejectPickupEffectRelics = false)
-        {
-            RelicModel? relic = FindRelicByJsonId(valueId);
-            if (relic == null)
-            {
-                LogUtility.Error($"Bonus relic value '{valueId}' did not match any relic in the game");
-                return null;
-            }
-
-            if (rejectPickupEffectRelics && HasPickupEffect(relic))
-            {
-                LogUtility.Error(
-                    $"Bonus relic value '{valueId}' has an upon-pickup effect and cannot be granted"
-                );
-                return null;
-            }
-
-            return relic;
-        }
-
-        /// <summary>
         /// Builds the deduplicated candidate set for a pool-based entry, without the relics a pool
         /// never rolls. The caller orders these deterministically and picks one at
         /// run start. When requested by the owning category, relics with upon-pickup effects are
@@ -89,10 +64,14 @@ namespace StS2AP.Utils
         /// before the relic is offered. Without it Dusty Tome adds no card and Sea Glass shows
         /// Ironclad's cards. AP's Ancient rewards do the same in <see cref="AncientRelicPool"/>.
         /// The picks use the bonus's own selection key, not the game's RNG, so every replica of a
-        /// multiplayer run agrees. Returns false when the relic cannot work for this player.
+        /// multiplayer run agrees. Returns false, with a reason for the player, when the relic cannot
+        /// work for this player.
         /// </summary>
-        public static bool TrySetUpForPlayer(RelicModel relic, Player player, Func<string, string> selectionKey)
+        public static bool TrySetUpForPlayer(
+            RelicModel relic, Player player, Func<string, string> selectionKey, out string failure)
         {
+            failure = "";
+            string character = player.Character.Title.GetFormattedText();
             switch (relic)
             {
                 case DustyTome dustyTome:
@@ -104,7 +83,10 @@ namespace StS2AP.Utils
                         .OrderBy(card => selectionKey(card.Id.ToString()), StringComparer.Ordinal)
                         .FirstOrDefault();
                     if (ancientCard == null)
+                    {
+                        failure = $"Dusty Tome needs an Ancient card from {character}'s cards, and {character} has none.";
                         return false;
+                    }
                     dustyTome.AncientCard = ancientCard.Id;
                     return true;
                 case SeaGlass seaGlass:
@@ -116,15 +98,21 @@ namespace StS2AP.Utils
                     seaGlass.CharacterId = (otherCharacter ?? player.Character).Id;
                     return true;
                 case ArchaicTooth archaicTooth:
-                    return archaicTooth.SetupForPlayer(player);
+                    if (archaicTooth.SetupForPlayer(player))
+                        return true;
+                    failure = "Archaic Tooth has no starter card in your deck that it can transform.";
+                    return false;
                 case TouchOfOrobas touchOfOrobas:
-                    return touchOfOrobas.SetupForPlayer(player);
+                    if (touchOfOrobas.SetupForPlayer(player))
+                        return true;
+                    failure = "Touch of Orobas has no starter relic of yours to upgrade.";
+                    return false;
                 default:
                     return true;
             }
         }
 
-        private static bool HasPickupEffect(RelicModel relic) =>
+        public static bool HasPickupEffect(RelicModel relic) =>
             relic.HasUponPickupEffect
             || BonusRelicCatalog.AncientPickupEffects.Contains(BonusRelicIds.Normalize(relic.Id.Entry));
 
