@@ -23,7 +23,7 @@ class TestItemGroups(TestCase):
             item_groups["Rare Card Rewards"],
             {name for name in item_table if name.endswith(" Rare Card Reward")},
         )
-        self.assertEqual(item_groups["Buffs"], set(universal_items))
+        self.assertEqual(item_groups["Buffs"] | item_groups["Draft Tokens"], set(universal_items))
         self.assertLessEqual(
             {"Ironclad Progressive Rest", "Ironclad Progressive Smith"},
             item_groups["Campfire Upgrades"],

@@ -37,6 +37,7 @@ export const RUN_OPTION_KEYS = {
 export const BOON_OPTION_KEYS = {
   boons: "boons",
   blitzMerchantChance: "blitz_merchant_chance",
+  draftShop: "draft_shop",
 } as const;
 
 /** Generated `remove_op_relics` category names keyed by their Run Settings answer field. */

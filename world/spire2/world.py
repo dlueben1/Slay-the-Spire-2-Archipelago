@@ -19,7 +19,7 @@ from .characters import (CharacterConfig, character_list, vanilla_character_ids,
                          registered_character_blocks, unique_character_ids, character_identity,
                          needs_generic_block)
 from .constants import NUM_CUSTOM, ASCENSION_LIST, CHAR_OFFSET, GENERIC_CHARACTER_BLOCKS
-from .items import (item_table, chars_to_items, bonus_item_table, ItemType, base_event_item_pairs, ItemData,
+from .items import (MAX_DRAFT_TOKENS, item_table, chars_to_items, bonus_item_table, ItemType, base_event_item_pairs, ItemData,
                     item_groups, BONUS_ENCHANTMENT_TIERS, BONUS_ENCHANTMENT_VALUES, BONUS_MAX_HP_LIMIT,
                     normalize_bonus_enchantment, parse_bonus_card_pool, SIGHTS)
 from .locations import (location_table, MAX_CARD_REWARDS, loc_ids_to_data, LocationData, LocationType,
@@ -531,6 +531,13 @@ class SlayTheSpire2World(World):
             "Artifact": self.options.artifact_filler_weight.value,
         }
 
+        if self.options.draft_shop.value:
+            universal_item_option_map |= {
+                "Draft Token": self.options.draft_token_filler_weight.value,
+                "Temporary Draft Token": self.options.temporary_draft_token_filler_weight.value,
+            }
+        self.draft_tokens_left = MAX_DRAFT_TOKENS
+
         self.filler_universal = {
             name: weight for name, weight in universal_item_option_map.items() if weight > 0
         }
@@ -568,9 +575,14 @@ class SlayTheSpire2World(World):
             character = self.random.choice(self.characters).name
 
         weights = self.filler_universal | self.filler_characters.get(character, {})
+        if self.draft_tokens_left <= 0:
+            weights.pop("Draft Token", None)
         if not weights:
             return self.filler_fallbacks.get(character, "Ironclad One Gold")
-        return self.random.choices(list(weights), weights=list(weights.values()), k=1)[0]
+        name = self.random.choices(list(weights), weights=list(weights.values()), k=1)[0]
+        if name == "Draft Token":
+            self.draft_tokens_left -= 1
+        return name
 
     def get_filler_item_name(self) -> str:
         """AP framework entry point for fill and item-link replacements."""
@@ -815,6 +827,7 @@ class SlayTheSpire2World(World):
             "relic_rewards_available_anytime",
             "remove_op_relics",
             "events_in_any_act",
+            "draft_shop",
             "release_on_victory",
             "shop_sanity",
             "potion_sanity",
@@ -930,6 +943,7 @@ class SlayTheSpire2World(World):
         self.options.ancient_relic_location.value = slot_data['ancient_relic_location']
         self.options.ancient_relic_pool.value = slot_data['ancient_relic_pool']
         self.options.relic_rewards_available_anytime.value = slot_data['relic_rewards_available_anytime']
+        self.options.draft_shop.value = slot_data.get('draft_shop', 0)
         self.options.release_on_victory.value = slot_data['release_on_victory']
         self.options.campfire_sanity.value = slot_data['campfire_sanity']
         self.options.progressive_starter_card.value = slot_data['progressive_starter_card']

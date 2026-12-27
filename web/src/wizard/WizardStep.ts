@@ -643,7 +643,7 @@ export const challengeSetupStep: WizardStep = {
       isVisible: usesChallenges,
       title: "Should relics be hidden?",
       description:
-        "Hidden Relics makes every relic unknown: its name, text and art are hidden (Ancient relics keep their art) and its counter shows \"?\", until a Relic Sight is found. Relics still flash when they trigger, so you can work out what they are. Finding one shows relics again, for every character.",
+        'Hidden Relics makes every relic unknown: its name, text and art are hidden (Ancient relics keep their art) and its counter shows "?", until a Relic Sight is found. Relics still flash when they trigger, so you can work out what they are. Finding one shows relics again, for every character.',
       control: {
         kind: "radio",
         field: "hiddenRelics",
@@ -985,6 +985,19 @@ export const boonSetupStep: WizardStep = {
         range: generatedRange("blitzMerchantChance"),
         unit: "%",
         ariaLabel: "Blitz merchant chance percent",
+      },
+    },
+    {
+      id: "draft-shop",
+      title: "Should runs start with a Draft Shop?",
+      description:
+        "A merchant opens after Neow and sells small boons for draft tokens: gold, potions, cards, relics and lasting effects. The best ones cost a curse or a debuff that lasts all run instead, and taking a harsher debuff pays tokens.",
+      help: "The further your last run got, the more tokens you have: 1 for every 15 floors, 1 for every 2 Elites and 1 for each boss, up to 8. Draft Token items give more; set how often they appear under Filler Items in the Item Pool step. Your first run may have none. Singleplayer only.",
+      control: {
+        kind: "checkbox",
+        field: "draftShop",
+        label: "Draft Shop",
+        description: "Open the Draft Shop at the start of every run.",
       },
     },
   ],

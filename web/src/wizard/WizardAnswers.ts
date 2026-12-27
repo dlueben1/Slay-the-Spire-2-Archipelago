@@ -155,7 +155,9 @@ export type FillerItemId =
   | "friendship"
   | "postCombatCardUpgrade"
   | "postCombatCardRemoval"
-  | "additionalCardReward";
+  | "additionalCardReward"
+  | "draftToken"
+  | "temporaryDraftToken";
 
 /** Explicit checkbox state for one shared or character-specific Ascension setup. */
 export interface AscensionConfigurationAnswers {
@@ -241,6 +243,8 @@ export interface BoonAnswers {
   selected: string[];
   /** Percent of shops that are Blitz merchants. Only the game's beta branch has them. */
   blitzMerchantChance: number;
+  /** Whether a merchant sells boons for draft tokens at the start of singleplayer runs. */
+  draftShop: boolean;
 }
 
 /** Optional difficulty settings that logic does not account for. */
@@ -740,6 +744,7 @@ export function createDefaultWizardAnswers(
         catalog,
         BOON_OPTION_KEYS.blitzMerchantChance,
       ),
+      draftShop: getBooleanDefault(catalog, BOON_OPTION_KEYS.draftShop),
     },
     progression: {
       progressionBalancing: getNumberDefault(

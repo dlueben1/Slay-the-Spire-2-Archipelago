@@ -8,7 +8,8 @@ namespace StS2AP.Models;
 
 /// <summary>
 /// Turns the slot's Run Modifiers and Boons options into run modifiers on each new AP run. Boons
-/// with uses to track are relics instead, so the relic bar shows their counter and used-up state.
+/// with uses to track are relics instead, so the relic bar shows their counter and used-up state,
+/// and so are the Run Modifiers that the draft shop also sells as debuffs.
 /// </summary>
 public static class ApRunModifiers
 {
@@ -28,6 +29,23 @@ public static class ApRunModifiers
             ["DangerousUnknowns"] = ModelDb.Modifier<ApDangerousUnknowns>,
         };
 
+    // Run Modifiers that are the draft shop's debuff relics. Each acts on its owner only, so in
+    // multiplayer every player gets one.
+    private static readonly IReadOnlyDictionary<string, Func<RelicModel>> DebuffsByOptionName =
+        new Dictionary<string, Func<RelicModel>>(StringComparer.Ordinal)
+        {
+            ["LitteredDeck"] = ModelDb.Relic<ApDraftLitteredDeck>,
+            ["Hunger"] = ModelDb.Relic<ApDraftHunger>,
+            ["Grip"] = ModelDb.Relic<ApDraftGrip>,
+            ["Overexertion"] = ModelDb.Relic<ApDraftOverexertion>,
+            ["Rattled"] = ModelDb.Relic<ApDraftRattled>,
+            ["SlimPickings"] = ModelDb.Relic<ApDraftSlimPickings>,
+            ["MessyShuffle"] = ModelDb.Relic<ApDraftMessyShuffle>,
+            ["OffBalance"] = ModelDb.Relic<ApDraftOffBalance>,
+            ["FullPrice"] = ModelDb.Relic<ApDraftFullPrice>,
+            ["DelayedGratification"] = ModelDb.Relic<ApDraftDelayedGratification>,
+        };
+
     /// <summary>
     /// A Boon is a run modifier, or a relic given to each player when it has uses to track.
     /// Singleplayer-only Boons hold state or choices that belong to one player, or change the
@@ -45,6 +63,7 @@ public static class ApRunModifiers
             ["Gilded"] = new(Modifier: ModelDb.Modifier<ApGilded>),
             ["SpringCleaning"] = new(Modifier: ModelDb.Modifier<ApSpringCleaning>, SingleplayerOnly: true),
             ["LoyalCustomer"] = new(Modifier: ModelDb.Modifier<ApLoyalCustomer>),
+            ["RecklessSmithing"] = new(Relic: ModelDb.Relic<ApRecklessSmithing>, SingleplayerOnly: true),
             ["CampfireBrewing"] = new(Modifier: ModelDb.Modifier<ApCampfireBrewing>, SingleplayerOnly: true),
             ["EndlessUpgrades"] = new(Modifier: ModelDb.Modifier<ApEndlessUpgrades>),
             ["Wayfinder"] = new(Relic: ModelDb.Relic<ApWayfinder>, SingleplayerOnly: true),
@@ -95,6 +114,8 @@ public static class ApRunModifiers
         {
             if (CanonicalByOptionName.TryGetValue(optionName, out Func<ModifierModel>? canonical))
                 added.Add(canonical().ToMutable());
+            else if (DebuffsByOptionName.TryGetValue(optionName, out Func<RelicModel>? debuff))
+                GiveToEveryPlayer(runState, debuff);
             else
                 LogUtility.Warn($"Ignoring unknown run modifier '{optionName}' from slot data.");
         }
@@ -137,7 +158,7 @@ public static class ApRunModifiers
     }
 
     /// <summary>
-    /// Adds a boon relic after each player's starting relics. The players exist with their
+    /// Adds a boon or debuff relic after each player's starting relics. The players exist with their
     /// starting relics at this point, before the run begins, so direct insertion is enough: there
     /// is no relic bar to update yet and no pickup to record in the run history.
     /// </summary>
@@ -151,7 +172,7 @@ public static class ApRunModifiers
             RelicModel mutable = relic.ToMutable();
             mutable.FloorAddedToDeck = 1;
             player.AddRelicInternal(mutable, silent: true);
-            LogUtility.Info($"Added boon relic {relic.Id.Entry}");
+            LogUtility.Info($"Added relic {relic.Id.Entry}");
         }
     }
 }

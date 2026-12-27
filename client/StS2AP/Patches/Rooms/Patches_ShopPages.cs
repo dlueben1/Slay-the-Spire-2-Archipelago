@@ -1,5 +1,6 @@
 using Godot;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.ControllerInput;
 using MegaCrit.Sts2.Core.Entities.Merchant;
@@ -13,7 +14,8 @@ using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 namespace StS2AP.Patches
 {
     /// <summary>
-    /// Splits the merchant shop into independent vanilla and AP-check pages.
+    /// Splits the merchant shop into independent vanilla and AP-check pages. The draft shop builds its
+    /// own page buttons with the helpers here.
     /// </summary>
     public static class Patches_ShopPages
     {
@@ -110,7 +112,7 @@ namespace StS2AP.Patches
 
                     Node commonParent = __instance.GetParent();
 
-                    _toApPageButton = spawnedToApButton = BuildNavButton(__instance, "AP Checks >", () =>
+                    _toApPageButton = spawnedToApButton = BuildNavButton(__instance, "AP Checks >", NextPageHotkeys, () =>
                     {
                         ShopPageUtility.ShowApPage();
                         SyncNavButtonsToFrontPage();
@@ -124,7 +126,7 @@ namespace StS2AP.Patches
                     commonParent.AddChildSafely(_toApPageButton);
                     _toApPageButton.Visible = false;
 
-                    _toVanillaButton = spawnedToVanillaButton = BuildNavButton(apPage, "< Shop", () =>
+                    _toVanillaButton = spawnedToVanillaButton = BuildNavButton(apPage, "< Shop", PreviousPageHotkeys, () =>
                     {
                         ShopPageUtility.ShowVanillaPage();
                         SyncNavButtonsToFrontPage();
@@ -193,7 +195,7 @@ namespace StS2AP.Patches
             /// Waits a frame before reading button.Size / ContentScaleSize, since both are
             /// unreliable during room pre-warm.
             /// </summary>
-            private static async Task PositionEdgeButtonsDeferred(NMerchantInventory vanillaPage, Node commonParent, Control? toApButton, Control? toVanillaButton)
+            internal static async Task PositionEdgeButtonsDeferred(NMerchantInventory vanillaPage, Node commonParent, Control? toApButton, Control? toVanillaButton)
             {
                 await vanillaPage.ToSignal(vanillaPage.GetTree(), SceneTree.SignalName.ProcessFrame);
 
@@ -207,7 +209,12 @@ namespace StS2AP.Patches
                 }
             }
 
-            private static Control BuildNavButton(Node searchRoot, string fallbackText, System.Action onPressed)
+            /// <summary>
+            /// A page button made from the back button under <paramref name="searchRoot"/>. It answers
+            /// to <paramref name="hotkeys"/> instead of Esc.
+            /// </summary>
+            internal static Control BuildNavButton(
+                Node searchRoot, string fallbackText, string[] hotkeys, System.Action onPressed)
             {
                 NBackButton? template = FindDescendant<NBackButton>(searchRoot);
                 if (template == null)
@@ -228,6 +235,7 @@ namespace StS2AP.Patches
                     else
                     {
                         NBackButton realButton = scene.Instantiate<NBackButton>();
+                        PageButtonHotkeys.Add(realButton, hotkeys);
                         realButton.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => onPressed()));
 
                         LogUtility.Info($"ShopPages: successfully reused NBackButton for '{fallbackText}'.");
@@ -317,7 +325,7 @@ namespace StS2AP.Patches
                 }
             }
 
-            private static void FlipButtonArtwork(NBackButton button)
+            internal static void FlipButtonArtwork(NBackButton button)
             {
                 foreach (string childName in new[] { "Outline", "Image" })
                 {
@@ -416,7 +424,7 @@ namespace StS2AP.Patches
                 return true;
             }
 
-            private static void TintShopNavBackground(NBackButton button)
+            internal static void TintShopNavBackground(NBackButton button)
             {
                 if (button.GetNodeOrNull<TextureRect>("Image") is not TextureRect background)
                 {
@@ -498,27 +506,20 @@ namespace StS2AP.Patches
             [HarmonyPrefix]
             public static bool Prefix(NBackButton __instance) =>
                 // Skip execution for the custom edge buttons.
-                !ReferenceEquals(__instance, _toApPageButton) && !ReferenceEquals(__instance, _toVanillaButton);
+                PageSwitchHotkeys(__instance) == null;
         }
 
         // The page buttons are copies of the back button, whose Esc hotkey would close the
         // shop (and once soft-locked it). They use the game's tab keys instead, as Settings
         // and Run History do: Q/F in keyboard-only mode, LB/RB on a controller.
-        private static readonly string[] ToApPageHotkeys = [MegaInput.viewExhaustPileAndTabRight];
-        private static readonly string[] ToVanillaPageHotkeys = [MegaInput.viewDeckAndTabLeft];
+        internal static readonly string[] NextPageHotkeys = [MegaInput.viewExhaustPileAndTabRight];
+        internal static readonly string[] PreviousPageHotkeys = [MegaInput.viewDeckAndTabLeft];
 
-        private static string[]? PageSwitchHotkeys(NBackButton button)
-        {
-            if (ReferenceEquals(button, _toApPageButton))
-            {
-                return ToApPageHotkeys;
-            }
-            if (ReferenceEquals(button, _toVanillaButton))
-            {
-                return ToVanillaPageHotkeys;
-            }
-            return null;
-        }
+        // Every page button, for as long as it exists.
+        private static readonly ConditionalWeakTable<NBackButton, string[]> PageButtonHotkeys = new();
+
+        private static string[]? PageSwitchHotkeys(NBackButton button) =>
+            PageButtonHotkeys.TryGetValue(button, out string[]? hotkeys) ? hotkeys : null;
 
         [HarmonyPatch(typeof(NBackButton), nameof(NBackButton.Hotkeys), MethodType.Getter)]
         public static class UsePageSwitchHotkeys
@@ -697,7 +698,7 @@ namespace StS2AP.Patches
             SyncNavButtonsToFrontPage();
         }
 
-        private static void EnableNavButton(Control button)
+        internal static void EnableNavButton(Control button)
         {
             button.Visible = true;
             button.MouseFilter = Control.MouseFilterEnum.Stop;
@@ -712,7 +713,7 @@ namespace StS2AP.Patches
             }
         }
 
-        private static void DisableAndHideNavButton(Control? button)
+        internal static void DisableAndHideNavButton(Control? button)
         {
             if (button == null || !GodotObject.IsInstanceValid(button))
             {

@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 using StS2AP.Data;
+using StS2AP.UI;
 using StS2AP.Utils;
 using System.Collections.Concurrent;
 using StS2AP.Extensions;
@@ -355,6 +356,12 @@ namespace StS2AP.Patches
                 case APItem.BonusMaxHp:
                 case APItem.BonusCards:
                     ArchipelagoClient.Progress.Items.RegisterReceived(receipt);
+                    break;
+                case APItem.DraftToken:
+                case APItem.TemporaryDraftToken:
+                    // Nothing to claim: the draft shop counts the copies.
+                    ArchipelagoClient.Progress.Items.RegisterConsumed(receipt);
+                    ApDraftShopScreen.RefreshIfOpen();
                     break;
                 case APItem.IntentSight:
                     // A permanent unlock with nothing to claim. The ledger keeps the copy count.

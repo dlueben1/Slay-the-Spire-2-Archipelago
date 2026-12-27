@@ -132,6 +132,9 @@ public sealed class ApRestSiteModel : HookedSingletonModel
         {
             restLevel = ArchipelagoClient.Progress.MaxRestLevel(characterOffset) ?? 0;
             smithLevel = ArchipelagoClient.Progress.MaxSmithLevel(characterOffset) ?? 0;
+            // The draft shop lends one Progressive Smith for the run.
+            if (player.GetRelic<ApDraftBorrowedAnvil>() != null)
+                smithLevel++;
             checkedLocations = ArchipelagoClient.Progress.CheckedCampfireLocationIds;
             reason = string.Empty;
             return true;

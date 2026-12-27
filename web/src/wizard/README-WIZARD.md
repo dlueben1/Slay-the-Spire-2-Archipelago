@@ -39,7 +39,7 @@ Shops begins with the Shop Slots toggle and the Shop Sanity details, which stay 
 
 Item Pool owns Bonus Items, the Filler Items table, and Traps, which all share the filler slots. Trap Chance defaults to the generated value; individual weights appear when the chance is above zero. A positive chance requires at least one enabled trap type.
 
-Boons owns the options that make runs easier without changing logic: the `boons` set and the share of shops that are Blitz merchants. `Boon.ts` maps each canonical name to its display name, effect, table group and whether it works in multiplayer; `ModifierTable.vue`, shared with Run Modifiers, edits only the ordered list of selected names, and `compiler/applyBoonOptions.ts` rejects names the generated schema no longer accepts. Unlike Challenges, Boons need no opt-in.
+Boons owns the options that make runs easier without changing logic: the `boons` set, the share of shops that are Blitz merchants, and the Draft Shop, whose two token weights appear in the Filler Items table only while it is on. `Boon.ts` maps each canonical name to its display name, effect, table group and whether it works in multiplayer; `ModifierTable.vue`, shared with Run Modifiers, edits only the ordered list of selected names, and `compiler/applyBoonOptions.ts` rejects names the generated schema no longer accepts. Unlike Challenges, Boons need no opt-in.
 
 Progression holds the shared Archipelago settings: progression balancing and accessibility. Progression balancing is an integral 0-99 value; the named Disabled, Normal, and Extreme buttons are presentation shortcuts for 0, 50, and 99 rather than separate compiler concepts.
 

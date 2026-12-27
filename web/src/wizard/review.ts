@@ -33,6 +33,7 @@ import type {
   StartingEquipmentAnswers,
   WizardAnswers,
 } from "./WizardAnswers";
+import { FILLER_ITEM_DEFINITIONS, getActiveFillerItems } from "./FillerItem";
 import {
   countSightItems,
   hasSecondSightCopy,
@@ -290,17 +291,23 @@ export function summarizeCharacterAnswers(
  * Summarizes the distribution selected in the Filler Items subsection.
  *
  * @param answers - Valid current filler-weight answers.
+ * @param draftShop - Whether the Draft Shop is on; its tokens are left out otherwise.
  * @returns A short sentence describing enabled items and their relative levels.
  * @remarks The summary intentionally describes relative odds rather than percentages.
  */
-export function summarizeFillerAnswers(answers: FillerAnswers): string {
+export function summarizeFillerAnswers(
+  answers: FillerAnswers,
+  draftShop: boolean,
+): string {
   // Count each semantic level without depending on generated option names or raw weights.
   let disabledCount = 0;
   let lowCount = 0;
   let mediumCount = 0;
   let highCount = 0;
 
-  for (const level of Object.values(answers.weights)) {
+  const items = getActiveFillerItems(FILLER_ITEM_DEFINITIONS, draftShop);
+  for (const { id } of items) {
+    const level = answers.weights[id];
     if (level === 0) {
       disabledCount += 1;
     } else if (level === 1) {
@@ -313,7 +320,7 @@ export function summarizeFillerAnswers(answers: FillerAnswers): string {
   }
 
   // Derive the enabled total so the first clause is easy to scan.
-  const totalCount = Object.keys(answers.weights).length;
+  const totalCount = items.length;
   const enabledCount = totalCount - disabledCount;
 
   // Explain the relative distribution without promising exact random percentages.
@@ -445,7 +452,7 @@ export function summarizeRunAnswers(answers: RunAnswers): string {
 }
 
 /**
- * Summarizes the selected Boons and Blitz merchants.
+ * Summarizes the selected Boons, Blitz merchants and the Draft Shop.
  *
  * @param answers - Current Boons answers.
  * @returns A sentence or two naming what makes runs easier, or that nothing does.
@@ -461,7 +468,11 @@ export function summarizeBoonAnswers(answers: BoonAnswers): string {
     ? ` ${answers.blitzMerchantChance}% of shops are Blitz merchants. They are very strong and logic ignores them; they need the game's beta branch.`
     : "";
 
-  return `${boons}${blitzMerchants}`;
+  const draftShop = answers.draftShop
+    ? " A Draft Shop opens at the start of every singleplayer run."
+    : "";
+
+  return `${boons}${blitzMerchants}${draftShop}`;
 }
 
 /**
@@ -815,11 +826,15 @@ export function summarizeShopsAnswers(answers: ShopsAnswers): string {
  * Summarizes the Item Pool step.
  *
  * @param answers - Valid Bonus Item, filler and trap answers.
+ * @param draftShop - Whether the Draft Shop is on.
  * @returns One paragraph following the step's order; Bonus Items are listed separately.
  */
-export function summarizeItemPoolAnswers(answers: ItemPoolAnswers): string {
+export function summarizeItemPoolAnswers(
+  answers: ItemPoolAnswers,
+  draftShop: boolean,
+): string {
   const bonusItems = summarizeBonusItemAnswers(answers.bonusItems);
-  const filler = summarizeFillerAnswers(answers.filler);
+  const filler = summarizeFillerAnswers(answers.filler, draftShop);
   const traps =
     answers.traps.chance === 0
       ? "Traps are disabled."
@@ -937,7 +952,10 @@ export function buildWizardReviewSections(
     { title: "Shops", summary: summarizeShopsAnswers(answers.shops) },
     {
       title: "Item Pool",
-      summary: summarizeItemPoolAnswers(answers.itemPool),
+      summary: summarizeItemPoolAnswers(
+        answers.itemPool,
+        answers.boons.draftShop,
+      ),
       items: buildBonusItemReviewRows(answers.itemPool.bonusItems),
     },
     { title: "Boons", summary: summarizeBoonAnswers(answers.boons) },

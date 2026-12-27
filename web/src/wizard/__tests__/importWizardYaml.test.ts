@@ -230,6 +230,7 @@ const ROUND_TRIP_CASES: [string, (answers: WizardAnswers) => void][] = [
         },
       };
       answers.boons.blitzMerchantChance = 40;
+      answers.boons.draftShop = true;
     },
   ],
   [

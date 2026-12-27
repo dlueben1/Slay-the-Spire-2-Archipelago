@@ -11,12 +11,7 @@
 import type { ModifierTableRow } from "./ModifierTableRow";
 
 export type BoonGroup =
-  | "travel"
-  | "relics"
-  | "campfires"
-  | "gold"
-  | "deck"
-  | "rewards";
+  "travel" | "relics" | "campfires" | "gold" | "deck" | "rewards";
 
 export interface Boon {
   optionName: string;
@@ -117,6 +112,14 @@ export const BOONS: readonly Boon[] = [
     name: "Ember Enchanting",
     effect:
       "Campfires can enchant a card with a random enchantment instead. This needs the same Progressive Smith as upgrading.",
+    worksInMultiplayer: false,
+    group: "campfires",
+  },
+  {
+    optionName: "RecklessSmithing",
+    name: "Reckless Smithing",
+    effect:
+      "Campfires let you upgrade 2 random cards instead of 1 of your choice. This needs the same Progressive Smith as upgrading.",
     worksInMultiplayer: false,
     group: "campfires",
   },

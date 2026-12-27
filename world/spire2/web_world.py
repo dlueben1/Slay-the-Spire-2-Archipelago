@@ -13,13 +13,14 @@ from .options import (
     ShopRelicEventWeight, ShopRelicAncientWeight,
     RandomShopPotions, ShopPotionCommonWeight, ShopPotionUncommonWeight, ShopPotionRareWeight,
     ShopPotionOtherClassWeight, ShopPotionEventWeight,
-    AncientRelicLocation, AncientRelicPool, RelicRewardsAvailableAnytime, RemoveOPRelics, EventsInAnyAct, ReleaseOnVictory,
+    AncientRelicLocation, AncientRelicPool, RelicRewardsAvailableAnytime, RemoveOPRelics, EventsInAnyAct, DraftShop, ReleaseOnVictory,
     CardReward, StrictCardRewards, HiddenIntents, HiddenHealth, HiddenPiles, HiddenMap, HiddenCards, HiddenRelics, SightBonuses, ProgressiveStarterCard, ProgressiveStarterRelic, BonusItems, SeededRun,
     OneGoldFillerWeight, FiveGoldFillerWeight,
     FreeAttackFillerWeight, FreePowerFillerWeight, FreeSkillFillerWeight,
     DexterityFillerWeight, StrengthFillerWeight, PlatingFillerWeight,
     FriendshipFillerWeight, PostCombatCardUpgradeFillerWeight, PostCombatCardRemovalFillerWeight,
     AdditionalCardRewardFillerWeight, BufferFillerWeight, VigorFillerWeight, ThornsFillerWeight, ArtifactFillerWeight,
+    DraftTokenFillerWeight, TemporaryDraftTokenFillerWeight,
     DreadMode, BlitzMerchantChance,
 )
 
@@ -55,6 +56,7 @@ class SlayTheSpire2Web(WebWorld):
             RelicRewardsAvailableAnytime,
             RemoveOPRelics,
             EventsInAnyAct,
+            DraftShop,
             ProgressiveStarterCard,
             ProgressiveStarterRelic,
             CardReward,
@@ -145,6 +147,8 @@ class SlayTheSpire2Web(WebWorld):
             VigorFillerWeight,
             ThornsFillerWeight,
             ArtifactFillerWeight,
+            DraftTokenFillerWeight,
+            TemporaryDraftTokenFillerWeight,
             #SingleColorlessCardFillerWeight,
         ]),
         OptionGroup("Boons", [

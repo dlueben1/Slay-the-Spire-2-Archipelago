@@ -481,6 +481,7 @@ namespace StS2AP
             LastDeathLinkReceivedAt = null;
             _rewardCountProgress = null;
             BuffUtility.ResetSlotState();
+            DraftTokens.ResetSlotState();
             NotificationUtility.ClearQueue();
             GameUtility.ResetSlotState();
             MultiplayerSupport.ForgetApSession();
@@ -1382,6 +1383,7 @@ namespace StS2AP
 
             // Load the set of already-consumed buff indices from DataStorage before item processing begins.
             _ = BuffUtility.LoadFromStorageAsync();
+            _ = DraftTokens.LoadFromStorageAsync();
 
             // Let the game know that we've connected
             PublishConnectionState();
@@ -1914,6 +1916,8 @@ namespace StS2AP
 
             // Older APWorlds omit this key; their slots keep events in their usual acts.
             ReadBool("events_in_any_act", value => settings.EventsInAnyAct = value);
+            // Older APWorlds omit this key; their slots have no draft shop.
+            ReadBool("draft_shop", value => settings.DraftShop = value);
 
             if (slotData.TryGetValue("bonus_items", out object? bonusItemsValue))
             {

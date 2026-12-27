@@ -41,6 +41,7 @@ class ItemType(Enum):
     TRAP = auto()
     CAW_CAW = auto()
     BUFF = auto()
+    DRAFT_TOKEN = auto()
     FILLER_CARD_REWARD = auto()
     OTHER = auto()
 
@@ -114,8 +115,14 @@ universal_items: Dict[str, ItemData] = {
     'Vigor': ItemData(511, ItemType.BUFF, ItemClassification.filler),
     'Thorns': ItemData(512, ItemType.BUFF, ItemClassification.filler),
     'Artifact': ItemData(513, ItemType.BUFF, ItemClassification.filler),
+    # Tokens for the draft shop, added only when that option is on. 520-529
+    'Draft Token': ItemData(520, ItemType.DRAFT_TOKEN, ItemClassification.useful),
+    'Temporary Draft Token': ItemData(521, ItemType.DRAFT_TOKEN, ItemClassification.filler),
     #'Single Colorless Card': ItemData(508, ItemType.FILLER_CARD_REWARD, ItemClassification.filler),
 }
+
+# A Draft Token counts in every run, so a slot gets only a few however many fillers it has.
+MAX_DRAFT_TOKENS = 5
 
 # `bonus_item_table` is keyed by the configuration selector, such as "WAX_RELIC". This is what the
 # YAML option uses. Bonus items take IDs 600-699; the client's ItemTable uses the same IDs.
@@ -310,6 +317,7 @@ def create_item_groups(items: dict[str, ItemData]) -> dict[str, typing.Set[str]]
         "Ascension Downs": set(),
         "Starter Upgrades": set(),
         "Buffs": set(),
+        "Draft Tokens": set(),
         "Traps": set(),
         "Bonus Items": set(),
         "Sights": set(),
@@ -353,6 +361,8 @@ def create_item_groups(items: dict[str, ItemData]) -> dict[str, typing.Set[str]]
             groups["Traps"].add(item_name)
         elif item_data.type == ItemType.BUFF:
             groups["Buffs"].add(item_name)
+        elif item_data.type == ItemType.DRAFT_TOKEN:
+            groups["Draft Tokens"].add(item_name)
         elif item_name in universal_bonus_items:
             groups["Bonus Items"].add(item_name)
         elif item_name in challenge_item_table:

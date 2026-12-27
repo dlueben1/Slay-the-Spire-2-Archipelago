@@ -12,15 +12,15 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "8ac1bfb69ddde4e46420bd826dbf5b96972435d6e119243145c24b8da2730236"
+      "sha256": "475e96a885e2e1f306cdb5b9f7dd5cc040dba9773fb0055e10b307d57513ca77"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
-      "sha256": "9c20b6686466516d3f541d3c798d956a39fa9654a09efaf72856dd3836a606b8"
+      "sha256": "d20b01f0df8bcedeb2dcf8174f4e3f834fd7b9aaf6900b36f76f6feb97a2e661"
     },
     "items": {
       "path": "world/spire2/items.py",
-      "sha256": "0f184dc9b04439ac128d11dff7ff8c0495d02e557a14236bdb515f7901e9346b"
+      "sha256": "e20a6144eb891659117d73c52545184546b5bd272b17b30d3141082d20645393"
     }
   },
   "characters": {
@@ -395,6 +395,18 @@
         ]
       },
       {
+        "name": "Draft Token",
+        "groups": [
+          "Draft Tokens"
+        ]
+      },
+      {
+        "name": "Temporary Draft Token",
+        "groups": [
+          "Draft Tokens"
+        ]
+      },
+      {
         "name": "Intent Sight",
         "groups": [
           "Sights"
@@ -529,6 +541,7 @@
       "Campfire Upgrades",
       "Card Rewards",
       "Character Unlocks",
+      "Draft Tokens",
       "Gold",
       "Potions",
       "Rare Card Rewards",
@@ -565,6 +578,7 @@
     "relic_rewards_available_anytime",
     "remove_op_relics",
     "events_in_any_act",
+    "draft_shop",
     "progressive_starter_card",
     "progressive_starter_relic",
     "shuffle_all_cards",
@@ -626,6 +640,8 @@
     "post_combat_card_upgrade_filler_weight",
     "post_combat_card_removal_filler_weight",
     "additional_card_reward_filler_weight",
+    "draft_token_filler_weight",
+    "temporary_draft_token_filler_weight",
     "trap_chance",
     "weak_trap_weight",
     "frail_trap_weight",
@@ -677,6 +693,7 @@
         "relic_rewards_available_anytime",
         "remove_op_relics",
         "events_in_any_act",
+        "draft_shop",
         "progressive_starter_card",
         "progressive_starter_relic",
         "shuffle_all_cards",
@@ -811,7 +828,9 @@
         "buffer_filler_weight",
         "vigor_filler_weight",
         "thorns_filler_weight",
-        "artifact_filler_weight"
+        "artifact_filler_weight",
+        "draft_token_filler_weight",
+        "temporary_draft_token_filler_weight"
       ],
       "start_collapsed": false,
       "source": "web_world"
@@ -1627,6 +1646,42 @@
       "kind": "toggle",
       "display_name": "Events in Any Act",
       "description": "Events can appear in any act instead of only their usual acts. Event fights and rewards\nare not adjusted for the act you meet them in. Singleplayer only: multiplayer runs keep the\nusual events.",
+      "default": false,
+      "raw_default": 0,
+      "visibility": {
+        "name": "all",
+        "value": 15,
+        "flags": [
+          "template",
+          "simple_ui",
+          "complex_ui",
+          "spoiler",
+          "all"
+        ]
+      },
+      "source": "game",
+      "choices": [
+        {
+          "name": "false",
+          "display_name": "False",
+          "value": 0
+        },
+        {
+          "name": "true",
+          "display_name": "True",
+          "value": 1
+        }
+      ],
+      "supports_weighting": true,
+      "group": "Game Options"
+    },
+    "draft_shop": {
+      "key": "draft_shop",
+      "class_name": "DraftShop",
+      "module": "worlds.spire2.options",
+      "kind": "toggle",
+      "display_name": "Draft Shop",
+      "description": "A merchant opens after Neow at the start of each run and sells small boons for draft tokens. The further\nyour last run got, the more tokens you have; Draft Token items give more. The best boons cost a curse or\na debuff that lasts all run. Singleplayer only.",
       "default": false,
       "raw_default": 0,
       "visibility": {
@@ -4143,6 +4198,98 @@
       "supports_weighting": true,
       "group": "Filler Items"
     },
+    "draft_token_filler_weight": {
+      "key": "draft_token_filler_weight",
+      "class_name": "DraftTokenFillerWeight",
+      "module": "worlds.spire2.options",
+      "kind": "choice",
+      "display_name": "Draft Token Filler Weight",
+      "description": "Weight for Draft Token items. Each gives 1 more token in every run's Draft Shop, up to 5 in the item pool.\nIgnored while Draft Shop is off.",
+      "default": "medium",
+      "raw_default": 3,
+      "visibility": {
+        "name": "all",
+        "value": 15,
+        "flags": [
+          "template",
+          "simple_ui",
+          "complex_ui",
+          "spoiler",
+          "all"
+        ]
+      },
+      "source": "game",
+      "choices": [
+        {
+          "name": "none",
+          "display_name": "None",
+          "value": 0
+        },
+        {
+          "name": "low",
+          "display_name": "Low",
+          "value": 1
+        },
+        {
+          "name": "medium",
+          "display_name": "Medium",
+          "value": 3
+        },
+        {
+          "name": "high",
+          "display_name": "High",
+          "value": 5
+        }
+      ],
+      "supports_weighting": true,
+      "group": "Filler Items"
+    },
+    "temporary_draft_token_filler_weight": {
+      "key": "temporary_draft_token_filler_weight",
+      "class_name": "TemporaryDraftTokenFillerWeight",
+      "module": "worlds.spire2.options",
+      "kind": "choice",
+      "display_name": "Temporary Draft Token Filler Weight",
+      "description": "Weight for Temporary Draft Token items. Each gives 1 token to spend once in the Draft Shop, kept until you do.\nIgnored while Draft Shop is off.",
+      "default": "medium",
+      "raw_default": 3,
+      "visibility": {
+        "name": "all",
+        "value": 15,
+        "flags": [
+          "template",
+          "simple_ui",
+          "complex_ui",
+          "spoiler",
+          "all"
+        ]
+      },
+      "source": "game",
+      "choices": [
+        {
+          "name": "none",
+          "display_name": "None",
+          "value": 0
+        },
+        {
+          "name": "low",
+          "display_name": "Low",
+          "value": 1
+        },
+        {
+          "name": "medium",
+          "display_name": "Medium",
+          "value": 3
+        },
+        {
+          "name": "high",
+          "display_name": "High",
+          "value": 5
+        }
+      ],
+      "supports_weighting": true,
+      "group": "Filler Items"
+    },
     "trap_chance": {
       "key": "trap_chance",
       "class_name": "TrapChance",
@@ -4589,7 +4736,7 @@
       "module": "worlds.spire2.options",
       "kind": "set",
       "display_name": "Boons",
-      "description": "Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.\nWayfinder, SecondWind, EmberEnchanting, SpringCleaning, CampfireBrewing and RelicChoice are\nsingleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.\n\n- 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.\n- 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.\n- 'EmberEnchanting': Campfires let you enchant a card with a random enchantment. This uses up\n  the campfire and needs the same Progressive Smith as upgrading.\n- 'CompoundInterest': At the start of Act 2 and of Act 3, gain 20% of the gold you hold, up to\n  100.\n- 'Gilded': Gain 30% more gold, including gold from Archipelago items.\n- 'SpringCleaning': After the Act 1 and Act 2 bosses, get one of these at random: remove a\n  card, transform a card, or upgrade 2 random cards.\n- 'LoyalCustomer': Each purchase makes the rest of that shop 15% cheaper, up to 45%.\n  Archipelago checks in the shop count and get the discount too.\n- 'CampfireBrewing': Once per campfire, brew a random potion. You can still rest or upgrade\n  afterwards.\n- 'EndlessUpgrades': Cards can be upgraded any number of times. Each upgrade adds the card's\n  upgrade bonus again; upgrades that only add or remove a keyword do nothing after the first.\n- 'InkBottle': Every time you play 10 cards, draw 1 card.\n- 'MedicalKit': Status cards can be played for 0 energy and Exhaust when played.\n- 'BlueCandle': Curses can be played for 0 energy; playing one costs 1 HP and Exhausts it.\n- 'PreservedInsect': Enemies in Elite fights have 25% less HP.\n- 'Torii': Unblocked attack damage of 5 or less is reduced to 1.\n- 'Turnip': You can't become Frail.\n- 'Amphorae': At the start of each act, fill all empty potion slots with random potions.\n- 'CursedKettle': The first time you draw a Curse each turn, draw 1 card.\n- 'RelicChoice': Relic rewards offer 2 relics to choose from, or 3 with the Relic Sight bonus.\n  The ones you leave go back into the relic pool.\n- 'Honed': Cards in Archipelago card rewards, Rare ones included, get a 25% higher chance to be\n  upgraded (12.5% with Scarcity).",
+      "description": "Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.\nWayfinder, SecondWind, EmberEnchanting, RecklessSmithing, SpringCleaning, CampfireBrewing and RelicChoice\nare singleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.\n\n- 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.\n- 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.\n- 'EmberEnchanting': Campfires let you enchant a card with a random enchantment. This uses up\n  the campfire and needs the same Progressive Smith as upgrading.\n- 'RecklessSmithing': Campfires let you upgrade 2 random cards instead of 1 of your choice. This\n  needs the same Progressive Smith as upgrading.\n- 'CompoundInterest': At the start of Act 2 and of Act 3, gain 20% of the gold you hold, up to\n  100.\n- 'Gilded': Gain 30% more gold, including gold from Archipelago items.\n- 'SpringCleaning': After the Act 1 and Act 2 bosses, get one of these at random: remove a\n  card, transform a card, or upgrade 2 random cards.\n- 'LoyalCustomer': Each purchase makes the rest of that shop 15% cheaper, up to 45%.\n  Archipelago checks in the shop count and get the discount too.\n- 'CampfireBrewing': Once per campfire, brew a random potion. You can still rest or upgrade\n  afterwards.\n- 'EndlessUpgrades': Cards can be upgraded any number of times. Each upgrade adds the card's\n  upgrade bonus again; upgrades that only add or remove a keyword do nothing after the first.\n- 'InkBottle': Every time you play 10 cards, draw 1 card.\n- 'MedicalKit': Status cards can be played for 0 energy and Exhaust when played.\n- 'BlueCandle': Curses can be played for 0 energy; playing one costs 1 HP and Exhausts it.\n- 'PreservedInsect': Enemies in Elite fights have 25% less HP.\n- 'Torii': Unblocked attack damage of 5 or less is reduced to 1.\n- 'Turnip': You can't become Frail.\n- 'Amphorae': At the start of each act, fill all empty potion slots with random potions.\n- 'CursedKettle': The first time you draw a Curse each turn, draw 1 card.\n- 'RelicChoice': Relic rewards offer 2 relics to choose from, or 3 with the Relic Sight bonus.\n  The ones you leave go back into the relic pool.\n- 'Honed': Cards in Archipelago card rewards, Rare ones included, get a 25% higher chance to be\n  upgraded (12.5% with Scarcity).",
       "default": [],
       "raw_default": [],
       "visibility": {
@@ -4618,6 +4765,7 @@
         "LoyalCustomer",
         "MedicalKit",
         "PreservedInsect",
+        "RecklessSmithing",
         "RelicChoice",
         "SecondWind",
         "SpringCleaning",
@@ -4636,7 +4784,7 @@
       "module": "worlds.spire2.options",
       "kind": "set",
       "display_name": "Run Modifiers",
-      "description": "Extra difficulty modifiers for every run, on top of Ascension. Logic does not account for them.\nMost leave Act 1 as it is and grow harder in Acts 2 and 3. Names are case-sensitive. In\nmultiplayer, the host's modifiers apply to the whole run.\n\n- 'RisingStrength': Elites and bosses start each combat with 1 Strength in Act 2 and 2 in Act 3.\n- 'EscalatingBuffs': Enemies start combat with one random buff in Act 2 and two different ones in\n  Act 3, from 1 Strength, 4 Plating, 2 Thorns, 1 Artifact, 3 Regen, 4 Curl Up, 4 Vigor and\n  1 Slippery.\n- 'ShrinkingRests': Resting heals 25% of max HP in Act 2 and 20% in Act 3, instead of 30%.\n- 'MountingCurses': Gain a random curse at the start of Act 2 and of Act 3.\n- 'MountingBanes': Gain an Ascender's Bane, which cannot be removed, at the start of Act 2 and\n  of Act 3.\n- 'CursedRun': Gain a random curse at the start of every act, including Act 1 (the base game's\n  Cursed Run). Stacks with 'MountingCurses'.\n- 'ExtraAscendersBane': Start each run with an extra Ascender's Bane. Stacks with\n  'MountingBanes'.\n- 'SlowStart': Draw 1 fewer card on the first turn of each combat, in every act.\n- 'FrailStart': Start each run with 10% less max HP.\n- 'DangerousUnknowns': ? rooms lean towards fights. Combat starts at 20% and rises 15% each\n  time a ? room is not a fight; elites start at 0% and rise 4%; chests start and rise at 1%.\n  Shops are unchanged. The chances reset each act, with no cap. Juzu Bracelet never appears.\n  The extra fights and elites reach combat and relic checks sooner than logic expects.\n\nEasiest to set up in the YAML Builder: https://sts2ap.terairk.dev/#/builder",
+      "description": "Extra difficulty modifiers for every run, on top of Ascension. Logic does not account for them.\nMost leave Act 1 as it is and grow harder in Acts 2 and 3. Names are case-sensitive. In\nmultiplayer, the host's modifiers apply to the whole run.\n\n- 'RisingStrength': Elites and bosses start each combat with 1 Strength in Act 2 and 2 in Act 3.\n- 'EscalatingBuffs': Enemies start combat with one random buff in Act 2 and two different ones in\n  Act 3, from 1 Strength, 4 Plating, 2 Thorns, 1 Artifact, 3 Regen, 4 Curl Up, 4 Vigor and\n  1 Slippery.\n- 'ShrinkingRests': Resting heals 25% of max HP in Act 2 and 20% in Act 3, instead of 30%.\n- 'MountingCurses': Gain a random curse at the start of Act 2 and of Act 3.\n- 'MountingBanes': Gain an Ascender's Bane, which cannot be removed, at the start of Act 2 and\n  of Act 3.\n- 'CursedRun': Gain a random curse at the start of every act, including Act 1 (the base game's\n  Cursed Run). Stacks with 'MountingCurses'.\n- 'ExtraAscendersBane': Start each run with an extra Ascender's Bane. Stacks with\n  'MountingBanes'.\n- 'SlowStart': Draw 1 fewer card on the first turn of each combat, in every act.\n- 'FrailStart': Start each run with 10% less max HP.\n- 'DangerousUnknowns': ? rooms lean towards fights. Combat starts at 20% and rises 15% each\n  time a ? room is not a fight; elites start at 0% and rise 4%; chests start and rise at 1%.\n  Shops are unchanged. The chances reset each act, with no cap. Juzu Bracelet never appears.\n  The extra fights and elites reach combat and relic checks sooner than logic expects.\n- 'LitteredDeck': Start each combat with 1 Dazed in your discard pile, 2 in Act 2 and 3 in Act 3.\n- 'Hunger': The first card you play each combat is Exhausted, and the first 2 in Act 3. Powers\n  do not count.\n- 'Grip': Lose 1 energy for every 6 cards you play in a turn; every 5 in Act 2, every 4 in Act 3.\n- 'Overexertion': Lose 1 HP for each card you play in a turn after the 6th.\n- 'Rattled': The first time an attack costs you HP each combat, you can't draw extra cards on\n  your next turn.\n- 'SlimPickings': Card rewards show 1 fewer card.\n- 'MessyShuffle': Shuffling your draw pile adds 1 Dazed to it, 2 in Act 3.\n- 'OffBalance': Start each combat with 1 Weak and 1 Frail, 2 of each in Act 3.\n- 'FullPrice': Cards from your deck cost at least 1 energy. X-cost cards are unaffected.\n- 'DelayedGratification': Extra cards you draw and energy you gain during your turn arrive on\n  your next turn instead.\n\nEasiest to set up in the YAML Builder: https://sts2ap.terairk.dev/#/builder",
       "default": [],
       "raw_default": [],
       "visibility": {
@@ -4654,13 +4802,23 @@
       "valid_keys": [
         "CursedRun",
         "DangerousUnknowns",
+        "DelayedGratification",
         "EscalatingBuffs",
         "ExtraAscendersBane",
         "FrailStart",
+        "FullPrice",
+        "Grip",
+        "Hunger",
+        "LitteredDeck",
+        "MessyShuffle",
         "MountingBanes",
         "MountingCurses",
+        "OffBalance",
+        "Overexertion",
+        "Rattled",
         "RisingStrength",
         "ShrinkingRests",
+        "SlimPickings",
         "SlowStart"
       ],
       "valid_keys_casefold": false,

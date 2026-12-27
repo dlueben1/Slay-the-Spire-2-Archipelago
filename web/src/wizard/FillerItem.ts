@@ -22,6 +22,8 @@ export interface FillerItemDefinition {
   id: FillerItemId;
   optionKey: string;
   imageSource: string;
+  /** Whether the item only exists while the Draft Shop is on. */
+  needsDraftShop?: true;
 }
 
 export interface FillerDisplayItem extends FillerItemDefinition {
@@ -117,7 +119,33 @@ export const FILLER_ITEM_DEFINITIONS: readonly FillerItemDefinition[] = [
     optionKey: "additional_card_reward_filler_weight",
     imageSource: "/icons/the_hunt_power.webp",
   },
+  {
+    id: "draftToken",
+    optionKey: "draft_token_filler_weight",
+    imageSource: "/icons/draft_token.webp",
+    needsDraftShop: true,
+  },
+  {
+    id: "temporaryDraftToken",
+    optionKey: "temporary_draft_token_filler_weight",
+    imageSource: "/icons/draft_token.webp",
+    needsDraftShop: true,
+  },
 ];
+
+/**
+ * Leaves out the filler items the current answers never add to the item pool.
+ *
+ * @param items - Filler definitions or display items.
+ * @param draftShop - Whether the Draft Shop is on.
+ * @returns The items whose weight matters, in the same order.
+ */
+export function getActiveFillerItems<Item extends FillerItemDefinition>(
+  items: readonly Item[],
+  draftShop: boolean,
+): Item[] {
+  return items.filter((item) => draftShop || !item.needsDraftShop);
+}
 
 /**
  * Converts a generated canonical weight name into the wizard's slider level.
