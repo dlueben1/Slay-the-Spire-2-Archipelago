@@ -194,6 +194,24 @@ class DraftShop(Toggle):
     display_name = "Draft Shop"
 
 
+class DraftTokens(Range):
+    """How many Draft Tokens are in the item pool, replacing filler. Each gives 1 more token in every run's
+    Draft Shop. Ignored while Draft Shop or Include Floor Checks is off."""
+    display_name = "Draft Tokens"
+    range_start = 0
+    range_end = 10
+    default = 3
+
+
+class TemporaryDraftTokens(Range):
+    """How many Temporary Draft Tokens are in the item pool, replacing filler. Each gives 1 token to spend once in
+    the Draft Shop, kept until you do. Ignored while Draft Shop or Include Floor Checks is off."""
+    display_name = "Temporary Draft Tokens"
+    range_start = 0
+    range_end = 20
+    default = 3
+
+
 class RemoveOPRelics(OptionSet):
     """Removes relics that are much stronger in Archipelago than in a normal run.
     Each category removes only the relics that the Archipelago mod lists for it, so the exact
@@ -1119,22 +1137,6 @@ class SingleColorlessCardFillerWeight(FillerWeight):
     default = FillerWeight.option_medium
 
 
-class DraftTokenFillerWeight(FillerWeight):
-    """Weight for Draft Token items. Each gives 1 more token in every run's Draft Shop, up to 5 in the item pool.
-    Ignored while Draft Shop is off."""
-
-    display_name = "Draft Token Filler Weight"
-    default = FillerWeight.option_medium
-
-
-class TemporaryDraftTokenFillerWeight(FillerWeight):
-    """Weight for Temporary Draft Token items. Each gives 1 token to spend once in the Draft Shop, kept until you do.
-    Ignored while Draft Shop is off."""
-
-    display_name = "Temporary Draft Token Filler Weight"
-    default = FillerWeight.option_medium
-
-
 # Filler Items Option Group
 filler_item_options = OptionGroup(
     "Filler Items",
@@ -1155,8 +1157,6 @@ filler_item_options = OptionGroup(
         PostCombatCardUpgradeFillerWeight,
         PostCombatCardRemovalFillerWeight,
         AdditionalCardRewardFillerWeight,
-        DraftTokenFillerWeight,
-        TemporaryDraftTokenFillerWeight,
         #SingleColorlessCardFillerWeight,
     ]
 )
@@ -1184,6 +1184,8 @@ class Spire2Options(PerGameCommonOptions):
     remove_op_relics: RemoveOPRelics
     events_in_any_act: EventsInAnyAct
     draft_shop: DraftShop
+    draft_tokens: DraftTokens
+    temporary_draft_tokens: TemporaryDraftTokens
     progressive_starter_card: ProgressiveStarterCard
     progressive_starter_relic: ProgressiveStarterRelic
     shuffle_all_cards: CardReward
@@ -1261,8 +1263,6 @@ class Spire2Options(PerGameCommonOptions):
     post_combat_card_upgrade_filler_weight: PostCombatCardUpgradeFillerWeight
     post_combat_card_removal_filler_weight: PostCombatCardRemovalFillerWeight
     additional_card_reward_filler_weight: AdditionalCardRewardFillerWeight
-    draft_token_filler_weight: DraftTokenFillerWeight
-    temporary_draft_token_filler_weight: TemporaryDraftTokenFillerWeight
     #single_colorless_card_filler_weight: SingleColorlessCardFillerWeight
     # Traps
     trap_chance: TrapChance

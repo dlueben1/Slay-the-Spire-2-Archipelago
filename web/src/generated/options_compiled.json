@@ -12,15 +12,15 @@
     },
     "options": {
       "path": "world/spire2/options.py",
-      "sha256": "475e96a885e2e1f306cdb5b9f7dd5cc040dba9773fb0055e10b307d57513ca77"
+      "sha256": "b2bc9912561f96a5e36e0087d8353ade8ed891db76e23820f73f809d93fc3eee"
     },
     "web_world": {
       "path": "world/spire2/web_world.py",
-      "sha256": "d20b01f0df8bcedeb2dcf8174f4e3f834fd7b9aaf6900b36f76f6feb97a2e661"
+      "sha256": "653d9213f0019a35f41babb856fc69459d23a04710d1ae07ae3575f498ebcb2f"
     },
     "items": {
       "path": "world/spire2/items.py",
-      "sha256": "e20a6144eb891659117d73c52545184546b5bd272b17b30d3141082d20645393"
+      "sha256": "77964e6282bca386c167247139bcaf59d67d95a8f2dc1786fff8c09de2bcebe5"
     }
   },
   "characters": {
@@ -579,6 +579,8 @@
     "remove_op_relics",
     "events_in_any_act",
     "draft_shop",
+    "draft_tokens",
+    "temporary_draft_tokens",
     "progressive_starter_card",
     "progressive_starter_relic",
     "shuffle_all_cards",
@@ -640,8 +642,6 @@
     "post_combat_card_upgrade_filler_weight",
     "post_combat_card_removal_filler_weight",
     "additional_card_reward_filler_weight",
-    "draft_token_filler_weight",
-    "temporary_draft_token_filler_weight",
     "trap_chance",
     "weak_trap_weight",
     "frail_trap_weight",
@@ -694,6 +694,8 @@
         "remove_op_relics",
         "events_in_any_act",
         "draft_shop",
+        "draft_tokens",
+        "temporary_draft_tokens",
         "progressive_starter_card",
         "progressive_starter_relic",
         "shuffle_all_cards",
@@ -828,9 +830,7 @@
         "buffer_filler_weight",
         "vigor_filler_weight",
         "thorns_filler_weight",
-        "artifact_filler_weight",
-        "draft_token_filler_weight",
-        "temporary_draft_token_filler_weight"
+        "artifact_filler_weight"
       ],
       "start_collapsed": false,
       "source": "web_world"
@@ -1708,6 +1708,58 @@
           "value": 1
         }
       ],
+      "supports_weighting": true,
+      "group": "Game Options"
+    },
+    "draft_tokens": {
+      "key": "draft_tokens",
+      "class_name": "DraftTokens",
+      "module": "worlds.spire2.options",
+      "kind": "range",
+      "display_name": "Draft Tokens",
+      "description": "How many Draft Tokens are in the item pool, replacing filler. Each gives 1 more token in every run's\nDraft Shop. Ignored while Draft Shop or Include Floor Checks is off.",
+      "default": 3,
+      "raw_default": 3,
+      "visibility": {
+        "name": "all",
+        "value": 15,
+        "flags": [
+          "template",
+          "simple_ui",
+          "complex_ui",
+          "spoiler",
+          "all"
+        ]
+      },
+      "source": "game",
+      "minimum": 0,
+      "maximum": 10,
+      "supports_weighting": true,
+      "group": "Game Options"
+    },
+    "temporary_draft_tokens": {
+      "key": "temporary_draft_tokens",
+      "class_name": "TemporaryDraftTokens",
+      "module": "worlds.spire2.options",
+      "kind": "range",
+      "display_name": "Temporary Draft Tokens",
+      "description": "How many Temporary Draft Tokens are in the item pool, replacing filler. Each gives 1 token to spend once in\nthe Draft Shop, kept until you do. Ignored while Draft Shop or Include Floor Checks is off.",
+      "default": 3,
+      "raw_default": 3,
+      "visibility": {
+        "name": "all",
+        "value": 15,
+        "flags": [
+          "template",
+          "simple_ui",
+          "complex_ui",
+          "spoiler",
+          "all"
+        ]
+      },
+      "source": "game",
+      "minimum": 0,
+      "maximum": 20,
       "supports_weighting": true,
       "group": "Game Options"
     },
@@ -4161,98 +4213,6 @@
       "description": "Weight for Additional Card Reward filler items. At the start of the next player combat turn, applies a buff that adds a card reward after combat.",
       "default": "low",
       "raw_default": 1,
-      "visibility": {
-        "name": "all",
-        "value": 15,
-        "flags": [
-          "template",
-          "simple_ui",
-          "complex_ui",
-          "spoiler",
-          "all"
-        ]
-      },
-      "source": "game",
-      "choices": [
-        {
-          "name": "none",
-          "display_name": "None",
-          "value": 0
-        },
-        {
-          "name": "low",
-          "display_name": "Low",
-          "value": 1
-        },
-        {
-          "name": "medium",
-          "display_name": "Medium",
-          "value": 3
-        },
-        {
-          "name": "high",
-          "display_name": "High",
-          "value": 5
-        }
-      ],
-      "supports_weighting": true,
-      "group": "Filler Items"
-    },
-    "draft_token_filler_weight": {
-      "key": "draft_token_filler_weight",
-      "class_name": "DraftTokenFillerWeight",
-      "module": "worlds.spire2.options",
-      "kind": "choice",
-      "display_name": "Draft Token Filler Weight",
-      "description": "Weight for Draft Token items. Each gives 1 more token in every run's Draft Shop, up to 5 in the item pool.\nIgnored while Draft Shop is off.",
-      "default": "medium",
-      "raw_default": 3,
-      "visibility": {
-        "name": "all",
-        "value": 15,
-        "flags": [
-          "template",
-          "simple_ui",
-          "complex_ui",
-          "spoiler",
-          "all"
-        ]
-      },
-      "source": "game",
-      "choices": [
-        {
-          "name": "none",
-          "display_name": "None",
-          "value": 0
-        },
-        {
-          "name": "low",
-          "display_name": "Low",
-          "value": 1
-        },
-        {
-          "name": "medium",
-          "display_name": "Medium",
-          "value": 3
-        },
-        {
-          "name": "high",
-          "display_name": "High",
-          "value": 5
-        }
-      ],
-      "supports_weighting": true,
-      "group": "Filler Items"
-    },
-    "temporary_draft_token_filler_weight": {
-      "key": "temporary_draft_token_filler_weight",
-      "class_name": "TemporaryDraftTokenFillerWeight",
-      "module": "worlds.spire2.options",
-      "kind": "choice",
-      "display_name": "Temporary Draft Token Filler Weight",
-      "description": "Weight for Temporary Draft Token items. Each gives 1 token to spend once in the Draft Shop, kept until you do.\nIgnored while Draft Shop is off.",
-      "default": "medium",
-      "raw_default": 3,
       "visibility": {
         "name": "all",
         "value": 15,

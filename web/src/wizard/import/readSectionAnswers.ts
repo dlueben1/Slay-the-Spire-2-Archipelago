@@ -493,7 +493,7 @@ export function readItemPoolAnswers(
  *
  * @param options - Resolved option values.
  * @param warn - Receives a warning for Boon names the builder does not know.
- * @returns Selected Boons, the Blitz merchant percentage and the Draft Shop switch.
+ * @returns Selected Boons, the Blitz merchant percentage and the Draft Shop settings.
  */
 export function readBoonAnswers(
   options: CompiledOptions,
@@ -512,6 +512,10 @@ export function readBoonAnswers(
       BOON_OPTION_KEYS.blitzMerchantChance
     ] as number,
     draftShop: options[BOON_OPTION_KEYS.draftShop] as boolean,
+    draftTokens: options[BOON_OPTION_KEYS.draftTokens] as number,
+    temporaryDraftTokens: options[
+      BOON_OPTION_KEYS.temporaryDraftTokens
+    ] as number,
   };
 }
 

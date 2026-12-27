@@ -38,6 +38,8 @@ export const BOON_OPTION_KEYS = {
   boons: "boons",
   blitzMerchantChance: "blitz_merchant_chance",
   draftShop: "draft_shop",
+  draftTokens: "draft_tokens",
+  temporaryDraftTokens: "temporary_draft_tokens",
 } as const;
 
 /** Generated `remove_op_relics` category names keyed by their Run Settings answer field. */

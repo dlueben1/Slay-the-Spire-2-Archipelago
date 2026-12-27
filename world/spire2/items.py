@@ -121,9 +121,6 @@ universal_items: Dict[str, ItemData] = {
     #'Single Colorless Card': ItemData(508, ItemType.FILLER_CARD_REWARD, ItemClassification.filler),
 }
 
-# A Draft Token counts in every run, so a slot gets only a few however many fillers it has.
-MAX_DRAFT_TOKENS = 5
-
 # `bonus_item_table` is keyed by the configuration selector, such as "WAX_RELIC". This is what the
 # YAML option uses. Bonus items take IDs 600-699; the client's ItemTable uses the same IDs.
 bonus_item_table: Dict[str, BonusItemData] = {

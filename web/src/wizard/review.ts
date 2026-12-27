@@ -33,7 +33,6 @@ import type {
   StartingEquipmentAnswers,
   WizardAnswers,
 } from "./WizardAnswers";
-import { FILLER_ITEM_DEFINITIONS, getActiveFillerItems } from "./FillerItem";
 import {
   countSightItems,
   hasSecondSightCopy,
@@ -291,23 +290,17 @@ export function summarizeCharacterAnswers(
  * Summarizes the distribution selected in the Filler Items subsection.
  *
  * @param answers - Valid current filler-weight answers.
- * @param draftShop - Whether the Draft Shop is on; its tokens are left out otherwise.
  * @returns A short sentence describing enabled items and their relative levels.
  * @remarks The summary intentionally describes relative odds rather than percentages.
  */
-export function summarizeFillerAnswers(
-  answers: FillerAnswers,
-  draftShop: boolean,
-): string {
+export function summarizeFillerAnswers(answers: FillerAnswers): string {
   // Count each semantic level without depending on generated option names or raw weights.
   let disabledCount = 0;
   let lowCount = 0;
   let mediumCount = 0;
   let highCount = 0;
 
-  const items = getActiveFillerItems(FILLER_ITEM_DEFINITIONS, draftShop);
-  for (const { id } of items) {
-    const level = answers.weights[id];
+  for (const level of Object.values(answers.weights)) {
     if (level === 0) {
       disabledCount += 1;
     } else if (level === 1) {
@@ -320,7 +313,7 @@ export function summarizeFillerAnswers(
   }
 
   // Derive the enabled total so the first clause is easy to scan.
-  const totalCount = items.length;
+  const totalCount = Object.keys(answers.weights).length;
   const enabledCount = totalCount - disabledCount;
 
   // Explain the relative distribution without promising exact random percentages.
@@ -469,7 +462,7 @@ export function summarizeBoonAnswers(answers: BoonAnswers): string {
     : "";
 
   const draftShop = answers.draftShop
-    ? " A Draft Shop opens at the start of every singleplayer run."
+    ? ` A Draft Shop opens at the start of every singleplayer run, with ${answers.draftTokens} Draft and ${answers.temporaryDraftTokens} Temporary Draft Tokens in the item pool.`
     : "";
 
   return `${boons}${blitzMerchants}${draftShop}`;
@@ -826,15 +819,11 @@ export function summarizeShopsAnswers(answers: ShopsAnswers): string {
  * Summarizes the Item Pool step.
  *
  * @param answers - Valid Bonus Item, filler and trap answers.
- * @param draftShop - Whether the Draft Shop is on.
  * @returns One paragraph following the step's order; Bonus Items are listed separately.
  */
-export function summarizeItemPoolAnswers(
-  answers: ItemPoolAnswers,
-  draftShop: boolean,
-): string {
+export function summarizeItemPoolAnswers(answers: ItemPoolAnswers): string {
   const bonusItems = summarizeBonusItemAnswers(answers.bonusItems);
-  const filler = summarizeFillerAnswers(answers.filler, draftShop);
+  const filler = summarizeFillerAnswers(answers.filler);
   const traps =
     answers.traps.chance === 0
       ? "Traps are disabled."
@@ -952,10 +941,7 @@ export function buildWizardReviewSections(
     { title: "Shops", summary: summarizeShopsAnswers(answers.shops) },
     {
       title: "Item Pool",
-      summary: summarizeItemPoolAnswers(
-        answers.itemPool,
-        answers.boons.draftShop,
-      ),
+      summary: summarizeItemPoolAnswers(answers.itemPool),
       items: buildBonusItemReviewRows(answers.itemPool.bonusItems),
     },
     { title: "Boons", summary: summarizeBoonAnswers(answers.boons) },

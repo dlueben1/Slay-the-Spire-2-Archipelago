@@ -4,7 +4,7 @@ import { getFillerBudget } from "../../../wizard/fillerBudget";
 import { useWizardAnswers } from "./wizardAnswersContext";
 
 /**
- * Shows how many floor-check filler slots Bonus Items and Sight items may still use.
+ * Shows how many floor-check filler slots Bonus Items, Sight items and draft tokens may still use.
  * Reads the root answers, so it stays current wherever it is placed.
  */
 const answers = useWizardAnswers();
@@ -31,8 +31,9 @@ const isOver = computed(() => budget.value.remaining < 0);
       </template>
     </p>
     <p class="filler-budget__help">
-      Each Bonus Item and Sight item replaces one filler item from Floor Checks.
-      Ascension Downs and progressive starting equipment use slots too.
+      Each Bonus Item, Sight item and draft token replaces one filler item from
+      Floor Checks. Ascension Downs and progressive starting equipment use slots
+      too.
       <template v-if="budget.isWorstCase">
         With random characters, this counts the pick with the fewest slots.
       </template>

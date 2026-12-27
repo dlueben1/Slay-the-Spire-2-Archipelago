@@ -1,8 +1,8 @@
 /**
- * @file Counts the filler slots Bonus Items and Sight items can use.
+ * @file Counts the filler slots Bonus Items, Sight items and draft tokens can use.
  *
- * Generation fails when Bonus Items plus challenge Sight items outnumber the filler
- * slots left over from Floor Checks. This module repeats the Python world's count from
+ * Generation fails when Bonus Items, challenge Sight items and draft tokens outnumber the
+ * filler slots left over from Floor Checks. This module repeats the Python world's count from
  * answers, so the builder can show what is left and refuse a YAML that cannot
  * generate. Keep it in step with `create_items` in `world/spire2/world.py`.
  */
@@ -27,7 +27,7 @@ const DOUBLE_BOSS_LEVEL = 10;
 export interface FillerBudget {
   /** Filler slots across the characters that generation will use. */
   available: number;
-  /** Slots that Bonus Items and Sight items take. */
+  /** Slots that Bonus Items, Sight items and draft tokens take. */
   used: number;
   /** `available - used`; negative means generation would fail. */
   remaining: number;
@@ -123,12 +123,20 @@ function getSlotsByCharacter(answers: WizardAnswers): Map<string, number> {
   return slots;
 }
 
-/** Slots Bonus Items and Sight items take. Sight items only count while challenges are on. */
+/**
+ * Slots Bonus Items, Sight items and draft tokens take. Sight items only count while
+ * challenges are on. Generation leaves tokens out without the Draft Shop or Floor Checks.
+ */
 function getUsedSlots(answers: WizardAnswers): number {
   const sightItems = answers.challenges.enabled
     ? countSightItems(answers.challenges)
     : 0;
-  return answers.itemPool.bonusItems.length + sightItems;
+  const { draftShop, draftTokens, temporaryDraftTokens } = answers.boons;
+  const tokens =
+    draftShop && answers.checks.types.includeFloorChecks
+      ? draftTokens + temporaryDraftTokens
+      : 0;
+  return answers.itemPool.bonusItems.length + sightItems + tokens;
 }
 
 /**
@@ -195,7 +203,7 @@ export function getFillerBudget(answers: WizardAnswers): FillerBudget {
 }
 
 /**
- * Throws a player-readable error when Bonus Items and Sight items do not fit.
+ * Throws a player-readable error when Bonus Items, Sight items and draft tokens do not fit.
  *
  * @param answers - Complete wizard answers.
  * @throws When generation would fail for lack of filler slots.
@@ -212,7 +220,7 @@ export function validateFillerBudget(answers: WizardAnswers): void {
   }
 
   throw new Error(
-    `Bonus Items and Sight items need ${budget.used} filler slots, but only ` +
+    `Bonus Items, Sight items and draft tokens need ${budget.used} filler slots, but only ` +
       `${budget.available} are free${budget.isWorstCase ? " for every possible character pick" : ""}. ` +
       `Remove ${-budget.remaining}, or free slots by turning off Ascension Downs or progressive starting equipment.`,
   );

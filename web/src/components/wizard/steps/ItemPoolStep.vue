@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import {
-  getActiveFillerItems,
-  type FillerDisplayItem,
-} from "../../../wizard/FillerItem";
+import type { FillerDisplayItem } from "../../../wizard/FillerItem";
 import type {
   BonusItemAnswer,
   FillerAnswers,
@@ -45,11 +42,6 @@ const answers = useWizardAnswers();
 /** Currently visible question IDs; trap weights follow the trap chance. */
 const visibleQuestionIds = computed(
   () => new Set(getVisibleQuestionIds(itemPoolSetupStep, answers)),
-);
-
-/** Filler rows whose weights matter; draft tokens need the Draft Shop. */
-const activeFillerItems = computed(() =>
-  getActiveFillerItems(props.fillerItems, answers.boons.draftShop),
 );
 
 /** Resolves one declared question for the template without non-null assertions. */
@@ -119,7 +111,7 @@ function setTrapAnswers(traps: TrapAnswers): void {
 
       <FillerStep
         :model-value="modelValue.filler"
-        :items="activeFillerItems"
+        :items="fillerItems"
         :question="question('filler-weights')"
         @update:model-value="setFillerAnswers"
       />

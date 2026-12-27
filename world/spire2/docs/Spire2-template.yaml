@@ -196,6 +196,12 @@ Slay the Spire II:
   # run got, the more you have; Draft Token items give more. The best boons cost a curse or a debuff. Singleplayer only
   draft_shop: false
 
+  # Draft Tokens in the item pool, replacing filler: 1 more token in every run's Draft Shop each. 0-10
+  draft_tokens: 3
+
+  # Temporary Draft Tokens in the item pool, replacing filler: 1 token to spend once each. 0-20
+  temporary_draft_tokens: 3
+
   # Start without your special starter card (Bash, Neutralize, ...); two items restore and then
   # upgrade it. Requires include_floor_checks. Can make the early game much harder but late game easier
   progressive_starter_card: false
@@ -376,8 +382,6 @@ Slay the Spire II:
   vigor_filler_weight: "high"                       # Vigor
   thorns_filler_weight: "high"                      # Thorns
   artifact_filler_weight: "medium"                    # Artifact
-  draft_token_filler_weight: "medium"               # +1 draft token in every run, at most 5. Needs draft_shop
-  temporary_draft_token_filler_weight: "medium"     # +1 draft token to spend once. Needs draft_shop
 
   ###########################
   # Item & Location Options #
