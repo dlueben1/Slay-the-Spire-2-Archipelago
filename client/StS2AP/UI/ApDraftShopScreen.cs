@@ -531,13 +531,13 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         area.Position = count.Position + new Vector2((count.Size.X - area.Size.X) / 2f, 0f);
         area.MouseEntered += () =>
         {
-            DraftRunProgress last = DraftTokens.LastRun ?? new DraftRunProgress(0, 0, 0);
+            DraftRunRecord last = DraftTokens.LastRun ?? new DraftRunRecord();
             LocString description = ShopString(last.Tokens > 0 ? "help.lastRun" : "help.noRun");
             foreach ((string name, int value) in new[]
                 {
                     ("Earned", last.Tokens), ("Floor", last.Floor), ("Elites", last.Elites), ("Bosses", last.Bosses),
-                    ("FloorsPerToken", DraftRunProgress.FloorsPerToken), ("ElitesPerToken", DraftRunProgress.ElitesPerToken),
-                    ("MaxTokens", DraftRunProgress.MaxTokens),
+                    ("FloorsPerToken", DraftRunRecord.FloorsPerToken), ("ElitesPerToken", DraftRunRecord.ElitesPerToken),
+                    ("MaxTokens", DraftRunRecord.MaxTokens),
                 })
                 description.Add(name, value);
             NHoverTipSet.CreateAndShow(area, [new HoverTip(ShopString("help.title"), description)])

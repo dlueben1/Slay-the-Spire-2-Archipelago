@@ -1306,6 +1306,7 @@ namespace StS2AP
             // team, and slot represented by this session.
             PendingCheckUtility.BindAuthenticatedSession(session, ServerAddress, Seed);
             ApLocalStorage.NoteSlotPlayed(Seed, apTeamId, apSlotId, PlayerName, ServerAddress);
+            DraftTokens.Load(Seed, apTeamId, apSlotId);
 
             // Restore checked locations from server so "Claimed" state survives restarts
             CheckedLocations = session.Locations.AllLocationsChecked.ToHashSet();
@@ -1383,7 +1384,6 @@ namespace StS2AP
 
             // Load the set of already-consumed buff indices from DataStorage before item processing begins.
             _ = BuffUtility.LoadFromStorageAsync();
-            _ = DraftTokens.LoadFromStorageAsync();
 
             // Let the game know that we've connected
             PublishConnectionState();

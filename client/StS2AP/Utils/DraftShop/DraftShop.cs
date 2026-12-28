@@ -21,6 +21,9 @@ internal static class DraftShop
 {
     public const int ExtraStrongTokens = 5;
 
+    // What the top boon costs a player whose settings already have every debuff it could cost.
+    private const int TopTokens = 8;
+
     // The first rug takes this many of the small and of the medium offers; the rest are on the second.
     public const int FirstRugOffers = 2;
 
@@ -94,7 +97,7 @@ internal static class DraftShop
 
     /// <summary>
     /// Brings the slot's record of spent temporary tokens in line with this run: after leaving the
-    /// shop, after reloading to before a purchase, or after spending while disconnected.
+    /// shop, or after reloading to before a purchase.
     /// </summary>
     public static void SettleTemporaryTokens()
     {
@@ -139,15 +142,12 @@ internal static class DraftShop
             [.. PickDebuffs(DraftDebuffTier.Curse), .. mild.Skip(1).Take(1), .. medium.Skip(1).Take(1)];
         state.TopPrices =
             [.. medium.Skip(2).Take(TopMediumPrices), .. PickDebuffs(DraftDebuffTier.Harsh).Take(1)];
-        // With every one of those debuffs already on from the settings, there is nothing to pay with.
-        if (state.TopPrices.Count == 0)
-            state.Stock.RemoveAll(slot => slot.Shelf == DraftShelf.Top);
 
         LogUtility.Info(
             $"Draft shop stock (roll {state.Roll}): "
                 + string.Join(", ", state.Stock.Select(slot => slot.Param == null ? slot.Offer : $"{slot.Offer} ({slot.Param})"))
                 + $"; strong boons cost one of {string.Join(", ", state.StrongPrices)}"
-                + $"; the top boon costs one of {string.Join(", ", state.TopPrices)}");
+                + $"; the top boon costs {(state.TopPrices.Count == 0 ? $"{TopTokens} tokens" : "one of " + string.Join(", ", state.TopPrices))}");
 
         List<DraftStockSlot> PickOffers(DraftShelf shelf, int count)
         {
@@ -207,13 +207,13 @@ internal static class DraftShop
     };
 
     /// <summary>
-    /// What a slot costs in tokens right now, or null when it costs a debuff instead. A strong boon
-    /// also costs tokens when there is no debuff left to ask for.
+    /// What a slot costs in tokens right now, or null when it costs a debuff instead. Strong and top
+    /// boons cost tokens when there is no debuff left to ask for.
     /// </summary>
     public static int? TokenPrice(Player player, DraftStockSlot slot) => slot.Shelf switch
     {
         DraftShelf.Strong => DebuffPrices(player, slot).Count > 0 ? null : ExtraStrongTokens,
-        DraftShelf.Top => null,
+        DraftShelf.Top => DebuffPrices(player, slot).Count > 0 ? null : TopTokens,
         DraftShelf.Debuff => 0,
         _ => DraftOffers.Find(slot.Offer)?.Tokens ?? 0,
     };

@@ -30,16 +30,18 @@ public sealed class ApDraftProgressModel : HookedSingletonModel
     }
 
     /// <param name="roomIsDone">Whether the fight in the current room, if any, is already won.</param>
-    internal static void RecordCurrentRun(bool roomIsDone)
+    private static void RecordCurrentRun(bool roomIsDone)
     {
         if (ArchipelagoClient.Settings is not { DraftShop: true } || DraftShop.CurrentPlayer is not { } player)
             return;
         IRunState run = player.RunState;
         List<MapPointHistoryEntry> floors = run.MapPointHistory.SelectMany(act => act).ToList();
         List<MapPointHistoryEntry> beaten = roomIsDone ? floors : floors.SkipLast(1).ToList();
-        DraftTokens.RecordProgress(new DraftRunProgress(
+        DraftTokens.RecordProgress(
             floors.Count,
             beaten.Count(floor => floor.HasRoomOfType(RoomType.Elite)),
-            beaten.Count(floor => floor.HasRoomOfType(RoomType.Boss))));
+            beaten.Count(floor => floor.HasRoomOfType(RoomType.Boss)));
+        // A run continued on another computer brings what it spent along in its save.
+        DraftShop.SettleTemporaryTokens();
     }
 }

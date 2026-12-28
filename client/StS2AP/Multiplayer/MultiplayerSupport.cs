@@ -51,6 +51,7 @@ public static class MultiplayerSupport
         MultiplayerFeature.DeathLink,
         MultiplayerFeature.SaveAndReconnect,
         MultiplayerFeature.ChallengeSight,
+        MultiplayerFeature.DraftTokens,
     };
 
     internal static bool IsSynchronizedCombatActive =>
@@ -302,6 +303,8 @@ public static class MultiplayerSupport
         if (universalItem is APItem.IntentSight or APItem.HealthSight or APItem.PileSight or APItem.MapSight
             or APItem.CardSight or APItem.RelicSight)
             return MultiplayerFeature.ChallengeSight;
+        if (universalItem is APItem.DraftToken or APItem.TemporaryDraftToken)
+            return MultiplayerFeature.DraftTokens;
 
         // In multiplayer, bonus items arrive as gold unless the experimental Bonus Items
         // feature is enabled (see BonusRewardUtility.ConvertToGold).

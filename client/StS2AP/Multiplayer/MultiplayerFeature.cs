@@ -31,4 +31,7 @@ public enum MultiplayerFeature
 
     // Display-only: each client shows what its own slot's Sight receipts reveal.
     ChallengeSight,
+
+    // Draft tokens have no effect in multiplayer. They are only counted, for the next singleplayer run.
+    DraftTokens,
 }

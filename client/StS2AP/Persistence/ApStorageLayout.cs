@@ -24,6 +24,7 @@ namespace StS2AP.Persistence;
 ///   cp/&lt;character&gt;/                    singleplayer checkpoint bank
 ///   mp/&lt;campaign&gt;/                     multiplayer campaign bank
 ///   graphs/&lt;start time&gt;.json          end-of-run graph logs
+///   draft.json                         what each run earned and spent in draft tokens
 /// </code>
 /// </remarks>
 internal static class ApStorageLayout
@@ -77,6 +78,8 @@ internal static class ApStorageLayout
         campaignId.Length > HashLength ? campaignId[..HashLength].ToLowerInvariant() : campaignId.ToLowerInvariant();
 
     internal static string RunGraphsFolder(string slotFolder) => $"{slotFolder}/graphs";
+
+    internal static string DraftRuns(string slotFolder) => $"{slotFolder}/draft.json";
 
     /// <summary>A stored save's file name, from the SHA-256 of its contents. The full hash is kept in metadata.</summary>
     internal static string SaveFileName(string sha256) => $"run-{sha256[..HashLength].ToLowerInvariant()}.save";
