@@ -39,8 +39,8 @@ public static class DeathLinkMultiplayer
         CombatActionDescriptor = ApManagedActions.Json<DeathLinkActionMessage>(
             CombatActionKey, ExecuteDamageAction, GameActionType.CombatPlayPhaseOnly, () => new(), "DeathLink");
     private static bool _initialized;
+    // Non-null exactly while ProcessPendingInbound is subscribed to the scene tree's ProcessFrame.
     private static SceneTree? _sceneTree;
-    private static bool _processFrameHooked;
     private static Guid? _inboundActionInFlight;
     private static Guid? _lastBlockedInboundEvent;
     private static string? _lastInboundBlockReason;
@@ -107,7 +107,12 @@ public static class DeathLinkMultiplayer
             return;
         }
 
-        if (ShouldSuppressOutgoing(player.NetId, out string reason))
+        bool suppressed;
+        string reason;
+        lock (StateLock)
+            suppressed = EventLedger.ShouldSuppressOutgoing(
+                player.NetId, DateTime.UtcNow, out reason);
+        if (suppressed)
         {
             LogUtility.Info(
                 $"Suppressing outgoing DeathLink for player {player.NetId}: {reason}."
@@ -221,6 +226,8 @@ public static class DeathLinkMultiplayer
             return;
         }
 
+        int damage = Mathf.RoundToInt(
+            slotOwner.Creature.MaxHp * (settings.DeathLinkDamagePercent / 100.0f));
         var message = new DeathLinkActionMessage
         {
             RunId = pending.RunId,
@@ -229,7 +236,14 @@ public static class DeathLinkMultiplayer
             DamagePercent = settings.DeathLinkDamagePercent,
             Source = pending.Source,
             Cause = pending.Cause,
-            Targets = BuildTargetPlans(slotOwner, settings.DeathLinkDamagePercent),
+            Targets = new List<DeathLinkActionMessage.TargetPlan>
+            {
+                new()
+                {
+                    NetId = slotOwner.NetId,
+                    Damage = slotOwner.Creature.IsDead ? 0 : damage,
+                },
+            },
         };
 
         lock (StateLock)
@@ -367,22 +381,6 @@ public static class DeathLinkMultiplayer
             + $"currentAction={currentAction}, queueEmpty="
             + RunManager.Instance.ActionQueueSet.IsEmpty;
     }
-
-    private static List<DeathLinkActionMessage.TargetPlan> BuildTargetPlans(
-        Player slotOwner,
-        int damagePercent)
-    {
-        int damage = Mathf.RoundToInt(slotOwner.Creature.MaxHp * (damagePercent / 100.0f));
-        return new List<DeathLinkActionMessage.TargetPlan>
-        {
-            new()
-            {
-                NetId = slotOwner.NetId,
-                Damage = slotOwner.Creature.IsDead ? 0 : damage,
-            },
-        };
-    }
-
 
     private static async Task ExecuteDamageAction(
         RitsuLibManagedNetActionContext<DeathLinkActionMessage> context)
@@ -600,9 +598,7 @@ public static class DeathLinkMultiplayer
         shared = null!;
         owner = null!;
         settings = null!;
-        if (!MultiplayerSupport.IsRealMultiplayerRun
-            || !MultiplayerSupport.IsLocalOwnApSlot
-            || !MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.DeathLink)
+        if (!MultiplayerSupport.IsLocalOwnApSlotFeatureEnabled(MultiplayerFeature.DeathLink)
             || GameUtility.CurrentPlayer is not Player localOwner
             || !MultiplayerLocationChecks.IsLocalProgressOwner(localOwner)
             || localOwner.RunState is not RunState current
@@ -668,14 +664,6 @@ public static class DeathLinkMultiplayer
         }
     }
 
-    private static bool ShouldSuppressOutgoing(ulong playerNetId, out string reason)
-    {
-        lock (StateLock)
-        {
-            return EventLedger.ShouldSuppressOutgoing(playerNetId, DateTime.UtcNow, out reason);
-        }
-    }
-
     private static void CompleteInboundAdmission(Guid eventId)
     {
         bool hasPending;
@@ -694,22 +682,21 @@ public static class DeathLinkMultiplayer
 
     private static bool EnsureProcessFrameHook()
     {
-        if (_processFrameHooked)
+        if (_sceneTree != null)
             return true;
         if (Engine.GetMainLoop() is not SceneTree sceneTree)
             return false;
 
+        sceneTree.ProcessFrame += ProcessPendingInbound;
         _sceneTree = sceneTree;
-        _sceneTree.ProcessFrame += ProcessPendingInbound;
-        _processFrameHooked = true;
         return true;
     }
 
     private static void UnhookProcessFrame()
     {
-        if (_processFrameHooked && _sceneTree != null)
-            _sceneTree.ProcessFrame -= ProcessPendingInbound;
+        if (_sceneTree == null)
+            return;
+        _sceneTree.ProcessFrame -= ProcessPendingInbound;
         _sceneTree = null;
-        _processFrameHooked = false;
     }
 }

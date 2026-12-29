@@ -312,7 +312,7 @@ public static class RelicReceiptMultiplayer
         _decisionsChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
         changed.TrySetResult();
         if (reply.Chest != null && PendingChests.TryGetValue(
-            $"{reply.RunId}:{reply.Chest.RoomKey}", out var chestPending)) chestPending.TrySetResult();
+            WaitKey(reply.RunId, reply.Chest.RoomKey), out var chestPending)) chestPending.TrySetResult();
         if (PendingMenus.TryGetValue(reply.RequestId, out var menuPending)) menuPending.TrySetResult(reply);
     }
 
