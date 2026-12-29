@@ -51,9 +51,7 @@ public static class ProgressiveStarterMultiplayer
     /// </summary>
     public static void BeginRun(RunState runState, Player localPlayer)
     {
-        if (!MultiplayerSupport.IsRealMultiplayerRun
-            || !MultiplayerSupport.IsLocalOwnApSlot
-            || !MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.ProgressiveStarters)
+        if (!MultiplayerSupport.IsLocalOwnApSlotFeatureEnabled(MultiplayerFeature.ProgressiveStarters)
             || !TryGetActionIdentity(runState, localPlayer, out Guid runId, out int apSlotId))
         {
             return;
@@ -98,9 +96,7 @@ public static class ProgressiveStarterMultiplayer
         StarterKind kind,
         int receivedCount)
     {
-        if (!MultiplayerSupport.IsRealMultiplayerRun
-            || !MultiplayerSupport.IsLocalOwnApSlot
-            || !MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.ProgressiveStarters)
+        if (!MultiplayerSupport.IsLocalOwnApSlotFeatureEnabled(MultiplayerFeature.ProgressiveStarters)
             || receivedCount is < 1 or > 2
             || GameUtility.CurrentPlayer is not Player localPlayer
             || localPlayer.RunState is not RunState runState
@@ -235,13 +231,11 @@ public static class ProgressiveStarterMultiplayer
 
     private static ApProgressiveStarterKindState CaptureCardSpecification(Player player)
     {
-        RunState? captureRunState = null;
-        HashSet<CardModel>? preexistingRunCards = null;
-        captureRunState = player.RunState as RunState
+        RunState captureRunState = player.RunState as RunState
             ?? throw new InvalidOperationException(
                 $"Player {player.NetId} is not attached to a concrete RunState."
             );
-        preexistingRunCards = new HashSet<CardModel>(
+        var preexistingRunCards = new HashSet<CardModel>(
             GetAllRunCards(captureRunState),
             ReferenceEqualityComparer.Instance
         );
@@ -341,14 +335,7 @@ public static class ProgressiveStarterMultiplayer
                 $"Requested managed Progressive Starter {description} {message.ActionId} "
                     + $"with {message.Targets.Count} target(s) at an idle noncombat boundary."
             ),
-            reason =>
-            {
-                LogUtility.Error(reason);
-                MultiplayerSupport.InvalidateRunClaims(reason);
-                NotificationUtility.ShowRawText(
-                    "Could not synchronize a Progressive Starter item."
-                );
-            },
+            reason => Fail(reason),
             canRequest: NonCombatActionAdmission.CreateGate($"Progressive Starter {description}")
         );
     }
@@ -360,10 +347,12 @@ public static class ProgressiveStarterMultiplayer
         && ApRunData.TryGetSharedState(runState, out ApRunSharedState shared)
         && shared.RunId == message.RunId;
 
-    private static void FailCapture(string description, Exception ex)
+    private static void FailCapture(string description, Exception ex) =>
+        Fail($"could not author Progressive Starter {description}: {ex.Message}", ex);
+
+    private static void Fail(string reason, Exception? ex = null)
     {
-        string reason = $"could not author Progressive Starter {description}: {ex.Message}";
-        LogUtility.Error($"{reason}\n{ex}");
+        LogUtility.Error(ex == null ? reason : $"{reason}\n{ex}");
         MultiplayerSupport.InvalidateRunClaims(reason);
         NotificationUtility.ShowRawText("Could not synchronize a Progressive Starter item.");
     }

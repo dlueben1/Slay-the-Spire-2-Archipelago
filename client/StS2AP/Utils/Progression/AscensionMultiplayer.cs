@@ -245,9 +245,7 @@ public static class AscensionMultiplayer
 
     public static void ReceiveLiveReceipt(IndexedItemInfo receipt)
     {
-        if (!MultiplayerSupport.IsRealMultiplayerRun
-            || !MultiplayerSupport.IsLocalOwnApSlot
-            || !MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.AscensionEffects)
+        if (!MultiplayerSupport.IsLocalOwnApSlotFeatureEnabled(MultiplayerFeature.AscensionEffects)
             || RunManager.Instance.NetService.Type != NetGameType.Host
             || GameUtility.CurrentPlayer is not Player localPlayer
             || localPlayer.NetId != RunManager.Instance.NetService.NetId
@@ -433,7 +431,6 @@ public static class AscensionMultiplayer
         try
         {
             AscensionLevel level = (AscensionLevel)message.AscensionLevel;
-            // update the canonical state and record the receipt
             if (!ApRunData.TryApplyAscensionDown(
                     runState,
                     message.ReceivedItemIndex,
@@ -462,8 +459,7 @@ public static class AscensionMultiplayer
                 return;
             }
 
-            // the state is synced and it wasn't already handled and the ascension wasn't already removed
-            // so apply its effects to everyone, every player does this individually
+            // Every replica runs this action, so each one applies the effect to all players locally.
             await ApplyRetrospectiveEffect(runState, level);
             LogUtility.Success(
                 $"Managed Ascension Down applied {level} from receipt "

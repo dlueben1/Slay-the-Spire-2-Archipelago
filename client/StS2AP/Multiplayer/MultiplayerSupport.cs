@@ -240,6 +240,13 @@ public static class MultiplayerSupport
     }
 
     /// <summary>
+    /// Unlike <see cref="IsFeatureEnabled"/>, this is false outside a real multiplayer run, so
+    /// singleplayer never takes an own-slot multiplayer path.
+    /// </summary>
+    public static bool IsLocalOwnApSlotFeatureEnabled(MultiplayerFeature feature) =>
+        IsRealMultiplayerRun && IsLocalOwnApSlot && IsFeatureEnabled(feature);
+
+    /// <summary>
     /// Shop inventories are local presentation state. Directly connected AP players apply
     /// their AP source's slot unlocks only to the locally displayed inventory; Vanilla Guests
     /// and remote inventory replicas remain native.
