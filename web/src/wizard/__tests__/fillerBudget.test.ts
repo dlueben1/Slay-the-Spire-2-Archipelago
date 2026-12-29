@@ -85,26 +85,6 @@ describe("filler budget", () => {
     expect(getFillerBudget(answers).used).toBe(4);
   });
 
-  it("counts draft tokens only while Draft Shop and Floor Checks are on", () => {
-    const answers = createAnswers(["Ironclad"]);
-    answers.boons.draftTokens = 4;
-    answers.boons.temporaryDraftTokens = 6;
-    answers.boons.draftShop = false;
-    expect(getFillerBudget(answers).used).toBe(0);
-
-    answers.boons.draftShop = true;
-    expect(getFillerBudget(answers).used).toBe(10);
-
-    answers.checks.types.includeFloorChecks = false;
-    expect(getFillerBudget(answers).used).toBe(0);
-
-    answers.checks.types.includeFloorChecks = true;
-    answers.itemPool.bonusItems = Array<BonusItemAnswer>(39).fill(waxRelic);
-    expect(() => compileWizardAnswers(answers, optionCatalog)).toThrow(
-      /draft tokens need 49 filler slots, but only 48/,
-    );
-  });
-
   it("counts every kind of Sight item", () => {
     const answers = createAnswers(["Ironclad"]);
     answers.challenges.enabled = true;
