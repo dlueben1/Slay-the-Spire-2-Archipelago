@@ -11,8 +11,10 @@ that character:
 - **Items:** `Ironclad Relic` is a relic for Ironclad's runs. It does nothing for Silent.
 - **Locations:** `Silent Combat Gold 20` is a check you can only earn while playing Silent.
 
-Modded characters use their predefined name, such as `Watcher Relic`. Modded
-characters without one use `Custom Character 1`, `Custom Character 2` and so on.
+[Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md)
+use their display name here, such as `Watcher Relic`, even though your YAML needs their
+internal ID (`WATCHER-WATCHER`). Other modded characters use `Custom Character 1`,
+`Custom Character 2` and so on, in YAML order.
 Buffs, traps, Bonus Items and Sight items have no character name and work for every
 character.
 
@@ -46,7 +48,7 @@ Things to know:
   covers every character's items, so it's usually better to hint one character's item
   by name. Groups: Gold, Campfire Upgrades, Shop Slots, Character Unlocks, Potions,
   Card Rewards, Rare Card Rewards, Relics, Ancients, Ascension Downs, Starter Upgrades,
-  Buffs, Traps, Bonus Items.
+  Buffs, Traps, Bonus Items, Sights.
 - The mod hints some checks for you. Entering a shop hints the items on its
   Archipelago page, and entering a campfire hints its campfire checks, at no cost.
 
@@ -58,9 +60,12 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 |---|---|---|
 | `Card Reward 1`–`20` | Your Nth card reward from a non-boss combat in the run. With **Shuffle All Cards** off, only every other card reward is a check, so there are 10: `Card Reward N` is your (2N−1)th card reward. | Always |
 | `Rare Card Reward 1`, `2` | The rare card reward from the Act 1 and Act 2 bosses. | Always |
-| `Relic 1`–`10` | Your Nth relic from an elite or treasure chest in the run. Opening a chest sends its check straight away. Empty chests don't count. | Always |
+| `Chest Relic 1`, `2`, `3` | The relic from your Nth treasure chest in the run. Opening the chest sends its check straight away. Empty chests don't count. | Always |
+| `Elite Relic 1`–`7` | The relic reward from your Nth elite in the run. | Always |
 | `Ancient Act 1`, `2`, `3` | Reaching the Ancient at the start of that act. Act 1 is Neow. | Act 1 with **Neow Sanity**; Acts 2 and 3 always |
 | `Combat Gold 1`–`20` | The gold reward from your Nth non-boss combat of the run, hallway fights and elites alike. Gold an enemy stole and you got back doesn't count. | **Gold Sanity** |
+| `Elite Gold 1`–`7` | A bonus check from your Nth elite in the run, on top of the Combat Gold check for its gold. | **Gold Sanity** |
+| `Chest Gold 1`, `2`, `3` | Opening your Nth treasure chest in the run, the same chest as `Chest Relic N`. The chest gives this check instead of its gold; later chests keep their gold, and a Spoils Map still pays. | **Gold Sanity** |
 | `Boss Gold 1`, `2` | The gold from the Act 1 and Act 2 bosses. | **Gold Sanity** |
 | `Potion Drop 1`–`9` | Your Nth potion dropped as a combat reward in the run. | **Potion Sanity** |
 | `Act 1 Campfire 1`, `2` (and Acts 2, 3) | An extra option at a campfire. Picking it uses that campfire visit, like resting or smithing. Every campfire offers the unchecked ones for its act and earlier acts, so you can still do Act 1's in Act 3. | **Campfire Sanity** |
@@ -68,15 +73,29 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 | `Reached Floor 1`–`49` | Reaching that floor. Floor 17 is the Act 1 boss, 33 is the Act 2 boss, and 48 is the Act 3 boss (49 is the second boss with Double Boss). Reaching a floor also sends every floor below it. | **Include Floor Checks** |
 | `Press Start` | Starting your first run with that character. | Characters that start locked |
 
+### What changed in APWorld 1.5.0
+
+- **Relic checks are split in two.** `Relic 1`–`10` used to count elites and treasure
+  chests together. Now `Chest Relic 1`–`3` only count chests and `Elite Relic 1`–`7`
+  only count elites, so the name tells you where to go.
+- **Treasure chest gold is now a check.** With **Gold Sanity**, your first three chests in
+  a run each send a `Chest Gold` check instead of giving their gold. There is a matching
+  `Chest Gold` item worth 47 gold.
+- **Elites have a bonus check.** With **Gold Sanity**, your first seven elites in a run
+  each send an `Elite Gold` check as well.
+
+Games generated with an older APWorld keep the old checks: hint `Relic 1`–`10` there, and
+chests give their gold as normal.
+
 ### Going for a late check
 
-Late numbers such as `Combat Gold 20`, `Card Reward 20` or `Relic 10` need a long run
+Late numbers such as `Combat Gold 20`, `Card Reward 20` or `Elite Relic 7` need a long run
 with lots of fights:
 
 - **Combat Gold and Card Rewards:** pick map paths with many combat rooms and elites.
   `?` rooms sometimes turn into fights. Bosses don't count towards these.
-- **Relics:** fight elites and open treasure chests. Black Star's extra elite relic counts
-  as its own check.
+- **Relics and Elite Gold:** fight elites and open treasure chests. Black Star's extra elite
+  relic is a normal relic, not a check.
 - **Potion Drops:** these come from combat rewards, so more fights mean more chances.
 
 If your YAML has **Release On Victory** (on by default), winning with a character sends
@@ -102,6 +121,7 @@ You claim these from the Archipelago reward menu during each run.
 | `One Gold`, `Five Gold` | 1 or 5 gold. Filler. |
 | `Combat Gold` | 15 gold. |
 | `Elite Gold` | 40 gold. |
+| `Chest Gold` | 47 gold. |
 | `Boss Gold` | 100 gold. |
 
 ### Unlocks
@@ -125,8 +145,8 @@ These have no character name.
 |---|---|
 | Buffs (`Strength`, `Vigor`, `Free Attack`, `Post-Combat Card Upgrade`, ...) | One-time help. Buffs wait in a queue and one applies per combat, to whichever character you're playing. |
 | Traps (`Weak Trap`, `Vakuu Trap`, `Dazed Trap`, ...) | One-time trouble for a combat, such as Weak for a turn or Dazed in your draw pile. |
-| `Bonus Wax Relic` | A Bonus Item: a wax relic you can claim from the reward menu in every run, on any character. |
-| `Intent Sight`, `Health Sight`, `Pile Sight`, `Map Sight`, `Card Sight` | Only with the matching Hidden challenge option. Any one copy shows intents, health, your piles, the full map or your cards again for every character. |
+| Bonus Items (`Bonus Wax Relic`, `Bonus Relic`, `Bonus Enchantment`, `Bonus Enchanted Cards`, `Bonus Max HP`, `Bonus Cards`) | An extra reward you can claim from the reward menu once in every run, on any character. |
+| `Intent Sight`, `Health Sight`, `Pile Sight`, `Map Sight`, `Card Sight`, `Relic Sight` | Only with the matching Hidden challenge option. Any one copy shows intents, health, your piles, the full map, your cards or your relics again for every character. A second copy adds its Sight Bonus, if your YAML has it on. |
 
 ## What to hint when you're stuck
 
@@ -136,8 +156,8 @@ Hint whatever is stopping you, for the character you're playing:
 - **Can't rest or smith in an act:** `Progressive Rest` or `Progressive Smith`.
 - **Runs are too weak:** `Relic`, `Card Reward` or `Rare Card Reward`. With Ancients
   locked, `Progressive Ancient` helps a lot.
-- **Shop is bare:** the shop slot items and, with Gold Sanity, `Elite Gold` or `Boss Gold`
-  to afford what's there.
+- **Shop is bare:** the shop slot items and, with Gold Sanity, `Elite Gold`, `Chest Gold`
+  or `Boss Gold` to afford what's there.
 - **Missing your starter card or relic:** `Progressive Starter Card` or `Progressive Starter Relic`.
 
 To decide whether a check is worth chasing, `!hint_location` it first. If it holds

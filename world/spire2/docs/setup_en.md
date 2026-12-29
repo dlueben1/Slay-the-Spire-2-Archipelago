@@ -20,7 +20,7 @@ code substantially.
 ## 1. Install the mod
 
 1. Subscribe to [RitsuLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3747602295)
-   (version 0.6.16 or newer) and [Slay the Spire II Archipelago](https://steamcommunity.com/sharedfiles/filedetails/?id=3748826296)
+   (version 0.6.18 or newer) and [Slay the Spire II Archipelago](https://steamcommunity.com/sharedfiles/filedetails/?id=3748826296)
    on Steam Workshop. The [Slay the Spire 2 Archipelago Minimal Install](https://steamcommunity.com/sharedfiles/filedetails/?id=3839147144)
    collection has both, plus Mod Launch Manager (below): select **Subscribe to all**
    to get all three at once.
@@ -37,11 +37,11 @@ and keep mod profiles to switch between different sets of mods.
 A YAML is the file that holds your settings for the game. The easiest way to make
 one is the YAML Builder at <https://sts2ap.terairk.dev/#/builder>. It walks through
 every option and downloads a finished YAML, and it can import a YAML you already have
-to edit it. The mod's **Mod Website & YAML Builder** main-menu button opens the same
-builder.
+to edit it.
 
-**Modded characters (optional):** see [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md)
-for those with ready-made names and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md)
+**Modded characters (optional):** enter each one by its full internal ID, such as
+`WATCHER-WATCHER`. Display names such as `Watcher` are not accepted. See [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md)
+for the IDs of popular characters and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/modded_characters_en.md)
 for any other.
 
 Other ways to make a YAML:
@@ -85,17 +85,17 @@ You don't need the Launcher to play, but we recommend it for two optional tools.
 **Universal Tracker** shows what's in logic; search up the `universal-tracker`
 channel on the main Archipelago Discord. The **Text Client** lets you see and send hints.
 
-The [hinting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/hinting_en.md)
+The [hinting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/hinting_en.md)
 explains what each item and location means, how to earn each check, and how to hint.
 
 ## Multiplayer
 
-The mod supports the game's co-op. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/multiplayer_setup_en.md)
+The mod supports the game's co-op. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/multiplayer_setup_en.md)
 for what everyone needs, hosting and joining.
 
 ## Troubleshooting
 
-See the [troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/troubleshooting_en.md) for things to check and
+See the [troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/troubleshooting_en.md) for things to check and
 fixes for common problems.
 
 ## Manual installation
@@ -117,7 +117,7 @@ To install:
    - `Archipelago.zip` from the [Archipelago mod releases](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/releases),
      for the release you want to play.
    - `STS2-RitsuLib.<version>.variant-pack.zip` from the [RitsuLib releases](https://github.com/BAKAOLC/STS2-RitsuLib/releases)
-     (version 0.6.16 or newer; the latest is best). Take the **variant-pack**: it
+     (version 0.6.18 or newer; the latest is best). Take the **variant-pack**: it
      works on both the main and beta branches. The other ZIPs on that page are each
      for a single game version, and the `.nupkg` files are for mod developers.
 2. In Steam, right-click Slay the Spire 2 and select **Manage** > **Browse local
@@ -150,8 +150,8 @@ Slay the Spire 2/
     │   ├── ...
     │   ├── data/
     │   └── lib/
-    ├── STS2-RitsuLib.0.6.16.variant-pack.zip        (optional to keep)
-    └── STS2-RitsuLib.0.6.16.variant-pack/
+    ├── STS2-RitsuLib.0.6.18.variant-pack.zip        (optional to keep)
+    └── STS2-RitsuLib.0.6.18.variant-pack/
         ├── STS2-RitsuLib.dll
         ├── mod_manifest.json
         ├── ...

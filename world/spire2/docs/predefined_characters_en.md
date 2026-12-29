@@ -1,6 +1,6 @@
 # Predefined modded characters
 
-These modded characters have their own Archipelago IDs and appear under their display names in items and hints. In your YAML, enter either the display name or the full internal ID: in `modded_characters`, as an `advanced_characters` key, or as `unlocked_character`. Both are matched case-insensitively.
+These modded characters have their own Archipelago IDs and appear under their display names in items and hints. In your YAML, enter the full internal ID, in any letter case: in `modded_characters`, as an `advanced_characters` key, or as `unlocked_character`. Display names are not accepted, because another mod's ID can look like one: `WATCHER` is a different Watcher mod from `WATCHER-WATCHER`.
 
 A generated roster can include all of them. They do not count towards the limit of 20 characters without a predefined name.
 
@@ -32,4 +32,4 @@ A generated roster can include all of them. They do not count towards the limit 
 
 Alchemist, Runesmith, Witch, Tailor and Engineer use the IDs from those mods' beta-branch Workshop editions; their main-branch editions are separate Workshop items. The Fae Sorceress's Workshop page was not publicly listed when this list was written.
 
-The matching mod must still be installed when you play. Any other modded character works too, using its internal ID; see [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md).
+The matching mod must still be installed when you play. Any other modded character works too, using its internal ID; see [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/modded_characters_en.md).

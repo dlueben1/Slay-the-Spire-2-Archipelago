@@ -2,7 +2,7 @@
 
 Slay the Spire II Archipelago works with the game's built-in co-op. This guide
 covers what changes when you play together. Install the mod and prepare your
-YAML with the [setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/setup_en.md) first.
+YAML with the [setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/setup_en.md) first.
 
 > [!IMPORTANT]
 > Play multiplayer on the game's **beta branch**. Beta 0.113.0 changed the game's
@@ -149,4 +149,4 @@ hosts again, copy a new link.
 
 ## Troubleshooting
 
-See the [multiplayer section of the troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/troubleshooting_en.md#multiplayer).
+See the [multiplayer section of the troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/troubleshooting_en.md#multiplayer).
