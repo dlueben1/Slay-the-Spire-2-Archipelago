@@ -16,26 +16,21 @@ using MegaCrit.Sts2.Core.Saves;
 namespace StS2AP.Patches;
 
 /// <summary>
-/// Breadcrumbs for merchant transitions that can leave the black room-transition overlay up.
-/// They wrap the traced tasks to log stage timings and stalls, and rethrow any failure.
+/// Breadcrumbs for merchant transitions that can leave the black room-transition overlay up:
+/// stage timings, stalls and failures. These patches only observe, and every failure is
+/// rethrown. The one fallback, dropping a broken AP page, is in <see cref="Patches_ShopPages"/>.
 /// </summary>
 public static class Patches_MerchantTransitionDiagnostics
 {
     private static readonly TimeSpan StallWarningDelay = TimeSpan.FromSeconds(10);
-    private static long _nextTravelId;
-    private static long _activeTravelId;
-    private static string _activePointType = "none";
-    private static int _traceActive;
+    private static long _travelId;
+    private static string _pointType = "none";
+    // Limits the sync, save and fade traces, which every room goes through, to merchants.
+    private static bool _tracing;
 
-    private sealed record TravelObservation(
-        string PointType,
-        Stopwatch Timer,
-        bool TraceEnabled);
+    private static string ActiveTravel => $"travel={_travelId} point={_pointType}";
 
-    private static string ActiveTravel =>
-        $"travel={Volatile.Read(ref _activeTravelId)} point={_activePointType}";
-
-    private static bool TraceActive => Volatile.Read(ref _traceActive) != 0;
+    private static string Context => $"{ActiveTravel} {NetworkContext()}";
 
     private static string NetworkContext()
     {
@@ -57,43 +52,60 @@ public static class Patches_MerchantTransitionDiagnostics
         }
     }
 
-    private static bool? IsLocalPlayer(Player player)
+    private static string DescribePlayer(Player player)
     {
+        bool? isLocal = null;
         try
         {
-            return LocalContext.IsMe(player);
+            isLocal = LocalContext.IsMe(player);
         }
         catch
         {
-            return null;
+            // Logged as blank; a breadcrumb must not be what fails.
         }
+        return $"player={player.NetId} local={isLocal}";
     }
+
+    private static string DescribePage(MerchantInventory inventory)
+    {
+        string kind;
+        try
+        {
+            kind = inventory.AllEntries.Any(Patches_ShopSanity.IsApSlot) ? "ap" : "vanilla";
+        }
+        catch (Exception ex)
+        {
+            kind = $"unknown({ex.GetType().Name})";
+        }
+        return $"page={kind} owner={inventory.Player.NetId}";
+    }
+
+    private static Stopwatch LogStart(string stage)
+    {
+        LogUtility.Info($"MerchantTransition: starting stage={stage} {Context}");
+        return Stopwatch.StartNew();
+    }
+
+    private static void LogFailure(string stage, Exception exception) =>
+        LogUtility.Error($"MerchantTransition: FAILED stage={stage} {Context} {exception}");
 
     private static async Task ObserveTask(Task task, string stage, Stopwatch timer)
     {
-        Task first = await Task.WhenAny(task, Task.Delay(StallWarningDelay));
-        if (!ReferenceEquals(first, task))
+        if (await Task.WhenAny(task, Task.Delay(StallWarningDelay)) != task)
         {
             LogUtility.Warn(
-                $"MerchantTransition: STALLED stage={stage} elapsed={timer.ElapsedMilliseconds}ms "
-                    + $"{ActiveTravel} {NetworkContext()}"
-            );
+                $"MerchantTransition: STALLED stage={stage} elapsed={timer.ElapsedMilliseconds}ms {Context}");
         }
 
         try
         {
             await task;
             LogUtility.Info(
-                $"MerchantTransition: completed stage={stage} elapsed={timer.ElapsedMilliseconds}ms "
-                    + $"{ActiveTravel} {NetworkContext()}"
-            );
+                $"MerchantTransition: completed stage={stage} elapsed={timer.ElapsedMilliseconds}ms {Context}");
         }
         catch (Exception ex)
         {
-            LogUtility.Error(
-                $"MerchantTransition: FAILED stage={stage} elapsed={timer.ElapsedMilliseconds}ms "
-                    + $"{ActiveTravel} {NetworkContext()} {ex}"
-            );
+            LogFailure($"{stage} elapsed={timer.ElapsedMilliseconds}ms", ex);
             throw;
         }
     }
@@ -102,34 +114,27 @@ public static class Patches_MerchantTransitionDiagnostics
     private static class TraceMapPointTravel
     {
         [HarmonyPrefix]
-        private static void Prefix(
-            int actFloor,
-            MapPointType pointType,
-            bool saveGame,
-            out TravelObservation __state)
+        private static void Prefix(int actFloor, MapPointType pointType, bool saveGame, out Stopwatch? __state)
         {
-            long id = Interlocked.Increment(ref _nextTravelId);
-            Volatile.Write(ref _activeTravelId, id);
-            _activePointType = pointType.ToString();
-            bool traceEnabled = pointType == MapPointType.Shop;
-            Volatile.Write(ref _traceActive, traceEnabled ? 1 : 0);
-            __state = new TravelObservation(_activePointType, Stopwatch.StartNew(), traceEnabled);
-            if (!traceEnabled)
+            _travelId++;
+            _pointType = pointType.ToString();
+            _tracing = pointType == MapPointType.Shop;
+            __state = null;
+            if (!_tracing)
                 return;
 
             LogUtility.Info(
-                $"MerchantTransition: starting stage=map-travel travel={id} point={pointType} "
+                $"MerchantTransition: starting stage=map-travel {ActiveTravel} "
                     + $"targetFloor={actFloor} save={saveGame} {NetworkContext()}"
             );
+            __state = Stopwatch.StartNew();
         }
 
         [HarmonyPostfix]
-        private static void Postfix(ref Task __result, TravelObservation __state)
+        private static void Postfix(ref Task __result, Stopwatch? __state)
         {
-            if (!__state.TraceEnabled)
-                return;
-
-            __result = ObserveTask(__result, $"map-travel/{__state.PointType}", __state.Timer);
+            if (__state != null)
+                __result = ObserveTask(__result, "map-travel/Shop", __state);
         }
     }
 
@@ -139,25 +144,15 @@ public static class Patches_MerchantTransitionDiagnostics
         [HarmonyPrefix]
         private static void Prefix()
         {
-            if (!TraceActive)
-                return;
-
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=multiplayer-sync {ActiveTravel} "
-                    + NetworkContext()
-            );
+            if (_tracing)
+                LogStart("multiplayer-sync");
         }
 
         [HarmonyFinalizer]
         private static Exception? Finalizer(Exception? __exception)
         {
-            if (TraceActive && __exception != null)
-            {
-                LogUtility.Error(
-                    $"MerchantTransition: FAILED stage=multiplayer-sync-start {ActiveTravel} "
-                        + $"{NetworkContext()} {__exception}"
-                );
-            }
+            if (_tracing && __exception != null)
+                LogFailure("multiplayer-sync-start", __exception);
             return __exception;
         }
     }
@@ -168,26 +163,19 @@ public static class Patches_MerchantTransitionDiagnostics
         [HarmonyPrefix]
         private static void Prefix(out Stopwatch? __state)
         {
-            if (!TraceActive)
-            {
-                __state = null;
+            __state = null;
+            if (!_tracing)
                 return;
-            }
 
+            LogUtility.Info($"MerchantTransition: waiting stage=multiplayer-sync {Context}");
             __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: waiting stage=multiplayer-sync {ActiveTravel} "
-                    + NetworkContext()
-            );
         }
 
         [HarmonyPostfix]
         private static void Postfix(ref Task __result, Stopwatch? __state)
         {
-            if (__state == null)
-                return;
-
-            __result = ObserveTask(__result, "multiplayer-sync", __state);
+            if (__state != null)
+                __result = ObserveTask(__result, "multiplayer-sync", __state);
         }
     }
 
@@ -195,14 +183,8 @@ public static class Patches_MerchantTransitionDiagnostics
     private static class TraceMerchantInventoryCreation
     {
         [HarmonyPrefix]
-        private static void Prefix(Player player, out Stopwatch __state)
-        {
-            __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=inventory-create player={player.NetId} "
-                    + $"local={IsLocalPlayer(player)} {ActiveTravel} {NetworkContext()}"
-            );
-        }
+        private static void Prefix(Player player, out Stopwatch __state) =>
+            __state = LogStart($"inventory-create {DescribePlayer(player)}");
 
         [HarmonyPostfix]
         [HarmonyPriority(Priority.Last)]
@@ -212,8 +194,8 @@ public static class Patches_MerchantTransitionDiagnostics
             Stopwatch __state)
         {
             LogUtility.Info(
-                $"MerchantTransition: completed stage=inventory-create player={player.NetId} "
-                    + $"local={IsLocalPlayer(player)} elapsed={__state.ElapsedMilliseconds}ms "
+                $"MerchantTransition: completed stage=inventory-create {DescribePlayer(player)} "
+                    + $"elapsed={__state.ElapsedMilliseconds}ms "
                     + $"cards={__result.CharacterCardEntries.Count}+{__result.ColorlessCardEntries.Count} "
                     + $"relics={__result.RelicEntries.Count} potions={__result.PotionEntries.Count} "
                     + $"stocked={__result.AllEntries.Count(entry => entry.IsStocked)} {ActiveTravel}"
@@ -229,11 +211,9 @@ public static class Patches_MerchantTransitionDiagnostics
         {
             if (__exception != null)
             {
-                LogUtility.Error(
-                    $"MerchantTransition: FAILED stage=inventory-create player={player.NetId} "
-                        + $"local={IsLocalPlayer(player)} elapsed={__state.ElapsedMilliseconds}ms "
-                        + $"{ActiveTravel} {NetworkContext()} {__exception}"
-                );
+                LogFailure(
+                    $"inventory-create {DescribePlayer(player)} elapsed={__state.ElapsedMilliseconds}ms",
+                    __exception);
             }
             return __exception;
         }
@@ -243,28 +223,14 @@ public static class Patches_MerchantTransitionDiagnostics
     private static class TraceRunSave
     {
         [HarmonyPrefix]
-        private static void Prefix(out Stopwatch? __state)
-        {
-            if (!TraceActive)
-            {
-                __state = null;
-                return;
-            }
-
-            __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=run-save {ActiveTravel} "
-                    + NetworkContext()
-            );
-        }
+        private static void Prefix(out Stopwatch? __state) =>
+            __state = _tracing ? LogStart("run-save") : null;
 
         [HarmonyPostfix]
         private static void Postfix(ref Task __result, Stopwatch? __state)
         {
-            if (__state == null)
-                return;
-
-            __result = ObserveTask(__result, "run-save", __state);
+            if (__state != null)
+                __result = ObserveTask(__result, "run-save", __state);
         }
     }
 
@@ -275,74 +241,43 @@ public static class Patches_MerchantTransitionDiagnostics
         private static void Prefix(out Stopwatch __state)
         {
             // Also enables the remaining breadcrumbs when an Unknown map point rolls a shop.
-            Volatile.Write(ref _traceActive, 1);
-            __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=merchant-room-enter {ActiveTravel} "
-                    + NetworkContext()
-            );
+            _tracing = true;
+            __state = LogStart("merchant-room-enter");
         }
 
         [HarmonyPostfix]
-        private static void Postfix(ref Task __result, Stopwatch __state)
-        {
+        private static void Postfix(ref Task __result, Stopwatch __state) =>
             __result = ObserveTask(__result, "merchant-room-enter", __state);
-        }
     }
 
     [HarmonyPatch(typeof(PreloadManager), nameof(PreloadManager.LoadRoomMerchantAssets))]
     private static class TraceMerchantAssetPreload
     {
         [HarmonyPrefix]
-        private static void Prefix(out Stopwatch __state)
-        {
-            __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=merchant-assets {ActiveTravel} "
-                    + NetworkContext()
-            );
-        }
+        private static void Prefix(out Stopwatch __state) => __state = LogStart("merchant-assets");
 
         [HarmonyPostfix]
-        private static void Postfix(ref Task __result, Stopwatch __state)
-        {
+        private static void Postfix(ref Task __result, Stopwatch __state) =>
             __result = ObserveTask(__result, "merchant-assets", __state);
-        }
     }
 
     [HarmonyPatch(typeof(NMerchantRoom), nameof(NMerchantRoom._Ready))]
     private static class TraceMerchantRoomNodeReady
     {
         [HarmonyPrefix]
-        private static void Prefix()
-        {
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=merchant-node-ready {ActiveTravel} "
-                    + NetworkContext()
-            );
-        }
+        private static void Prefix() => LogStart("merchant-node-ready");
 
         [HarmonyPostfix]
         [HarmonyPriority(Priority.Last)]
-        private static void Postfix()
-        {
-            LogUtility.Info(
-                $"MerchantTransition: completed stage=merchant-node-ready {ActiveTravel} "
-                    + NetworkContext()
-            );
-        }
+        private static void Postfix() =>
+            LogUtility.Info($"MerchantTransition: completed stage=merchant-node-ready {Context}");
 
         [HarmonyFinalizer]
         [HarmonyPriority(Priority.Last)]
         private static Exception? Finalizer(Exception? __exception)
         {
             if (__exception != null)
-            {
-                LogUtility.Error(
-                    $"MerchantTransition: FAILED stage=merchant-node-ready {ActiveTravel} "
-                        + $"{NetworkContext()} {__exception}"
-                );
-            }
+                LogFailure("merchant-node-ready", __exception);
             return __exception;
         }
     }
@@ -351,24 +286,17 @@ public static class Patches_MerchantTransitionDiagnostics
     private static class TraceMerchantInventoryNodeInitialization
     {
         [HarmonyPrefix]
-        private static void Prefix(MerchantInventory inventory, out Stopwatch __state)
-        {
-            __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=inventory-node-initialize "
-                    + $"page={PageKind(inventory)} owner={inventory.Player.NetId} "
-                    + $"stocked={inventory.AllEntries.Count(entry => entry.IsStocked)} "
-                    + $"{ActiveTravel} {NetworkContext()}"
-            );
-        }
+        private static void Prefix(MerchantInventory inventory, out Stopwatch __state) =>
+            __state = LogStart(
+                $"inventory-node-initialize {DescribePage(inventory)} "
+                    + $"stocked={inventory.AllEntries.Count(entry => entry.IsStocked)}");
 
         [HarmonyPostfix]
         [HarmonyPriority(Priority.Last)]
         private static void Postfix(MerchantInventory inventory, Stopwatch __state)
         {
             LogUtility.Info(
-                $"MerchantTransition: completed stage=inventory-node-initialize "
-                    + $"page={PageKind(inventory)} owner={inventory.Player.NetId} "
+                $"MerchantTransition: completed stage=inventory-node-initialize {DescribePage(inventory)} "
                     + $"elapsed={__state.ElapsedMilliseconds}ms {ActiveTravel}"
             );
         }
@@ -382,26 +310,11 @@ public static class Patches_MerchantTransitionDiagnostics
         {
             if (__exception != null)
             {
-                LogUtility.Error(
-                    $"MerchantTransition: FAILED stage=inventory-node-initialize "
-                        + $"page={PageKind(inventory)} owner={inventory.Player.NetId} "
-                        + $"elapsed={__state.ElapsedMilliseconds}ms {ActiveTravel} "
-                        + $"{NetworkContext()} {__exception}"
-                );
+                LogFailure(
+                    $"inventory-node-initialize {DescribePage(inventory)} elapsed={__state.ElapsedMilliseconds}ms",
+                    __exception);
             }
             return __exception;
-        }
-
-        private static string PageKind(MerchantInventory inventory)
-        {
-            try
-            {
-                return inventory.AllEntries.Any(Patches_ShopSanity.IsApSlot) ? "ap" : "vanilla";
-            }
-            catch (Exception ex)
-            {
-                return $"unknown({ex.GetType().Name})";
-            }
         }
     }
 
@@ -409,28 +322,14 @@ public static class Patches_MerchantTransitionDiagnostics
     private static class TraceRoomFadeIn
     {
         [HarmonyPrefix]
-        private static void Prefix(out Stopwatch? __state)
-        {
-            if (!TraceActive)
-            {
-                __state = null;
-                return;
-            }
-
-            __state = Stopwatch.StartNew();
-            LogUtility.Info(
-                $"MerchantTransition: starting stage=room-fade-in {ActiveTravel} "
-                    + NetworkContext()
-            );
-        }
+        private static void Prefix(out Stopwatch? __state) =>
+            __state = _tracing ? LogStart("room-fade-in") : null;
 
         [HarmonyPostfix]
         private static void Postfix(ref Task __result, Stopwatch? __state)
         {
-            if (__state == null)
-                return;
-
-            __result = ObserveTask(__result, "room-fade-in", __state);
+            if (__state != null)
+                __result = ObserveTask(__result, "room-fade-in", __state);
         }
     }
 }

@@ -20,7 +20,6 @@ using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using StS2AP.Patches;
 using StS2AP.Utils;
-using PageButtons = StS2AP.Patches.Patches_ShopPages.SpawnApPage;
 
 namespace StS2AP.UI;
 
@@ -30,7 +29,7 @@ namespace StS2AP.UI;
 /// the shop's (<see cref="ApDraftShopSlot"/>). It sits inside an overlay screen, so the card and
 /// relic choices an offer opens appear above it, and it comes back when they close.
 /// More wares wait on a second rug beside the first, reached with the page buttons that Shop Sanity
-/// uses (<see cref="Patches_ShopPages"/>).
+/// uses (<see cref="ShopPageButtons"/>).
 /// </summary>
 public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
 {
@@ -196,26 +195,26 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
             rug.AddChild(CreateTokenHelp(count));
         }
 
-        _nextPageButton = PageButtons.BuildNavButton(
-            _merchant, "More >", Patches_ShopPages.NextPageHotkeys, () => ShowPage(1));
-        _previousPageButton = PageButtons.BuildNavButton(
-            _merchant, "< Back", Patches_ShopPages.PreviousPageHotkeys, () => ShowPage(0));
+        _nextPageButton = ShopPageButtons.BuildNavButton(
+            _merchant, "More >", ShopPageButtons.NextPageHotkeys, () => ShowPage(1));
+        _previousPageButton = ShopPageButtons.BuildNavButton(
+            _merchant, "< Back", ShopPageButtons.PreviousPageHotkeys, () => ShowPage(0));
         foreach (Control button in new[] { _nextPageButton, _previousPageButton })
         {
             // Not red like the arrow that leaves the shop.
             if (button is NBackButton arrow)
-                PageButtons.TintShopNavBackground(arrow);
+                ShopPageButtons.TintShopNavBackground(arrow);
             AddChild(button);
             button.Visible = false;
         }
         if (_nextPageButton is NBackButton next)
-            PageButtons.FlipButtonArtwork(next);
+            ShopPageButtons.FlipButtonArtwork(next);
         TaskHelper.RunSafely(PlacePageButtons());
     }
 
     private async Task PlacePageButtons()
     {
-        await PageButtons.PositionEdgeButtonsDeferred(_merchant, this, _nextPageButton, _previousPageButton);
+        await ShopPageButtons.PositionEdgeButtonsDeferred(_merchant, this, _nextPageButton, _previousPageButton);
         if (!IsInstanceValid(this) || !IsInsideTree())
             return;
         _pageButtonsPlaced = true;
@@ -251,9 +250,9 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         static void SyncPageButton(Control button, bool show)
         {
             if (show)
-                Patches_ShopPages.EnableNavButton(button);
+                ShopPageButtons.EnableNavButton(button);
             else
-                Patches_ShopPages.DisableAndHideNavButton(button);
+                ShopPageButtons.DisableAndHideNavButton(button);
         }
     }
 
