@@ -43,8 +43,7 @@ namespace StS2AP.Models
         {
         }
 
-        /// <summary>Short label ("Prog.", "Useful", "Filler", "Trap") baked into this leaf's description.</summary>
-        protected abstract string ClassificationLabel { get; }
+        protected abstract ApItemClassification Classification { get; }
         public override CardPoolModel Pool => ModelDb.CardPool<CurseCardPool>();
 
         /// <summary>Just a location-check vessel(deltarune reference(sorry I had to lol))</summary>
@@ -60,7 +59,7 @@ namespace StS2AP.Models
         {
             description.Add("item_name", ApItemName);
             description.Add("player_name", ApPlayerName);
-            description.Add("classification", ClassificationLabel);
+            description.Add("classification", Classification.ShortLabel());
         }
 
         /// <summary>Stamps this mutable clone with the shop slot's Archipelago item data</summary>
@@ -97,28 +96,28 @@ namespace StS2AP.Models
     public sealed class ApItemCardProgression : ApItemCardModelBase
     {
         public ApItemCardProgression() : base(CardRarity.Rare) { }
-        protected override string ClassificationLabel => "Prog.";
+        protected override ApItemClassification Classification => ApItemClassification.Progression;
         public override string PortraitPath
             => "res://.godot/imported/progression.png-1a868e33a86b46c0acaf1ccb2628a834.ctex";
     }
     public sealed class ApItemCardUseful : ApItemCardModelBase
     {
         public ApItemCardUseful() : base(CardRarity.Uncommon) { }
-        protected override string ClassificationLabel => "Useful";
+        protected override ApItemClassification Classification => ApItemClassification.Useful;
         public override string PortraitPath
             => "res://.godot/imported/useful.png-416e19b0a04e757192c7a97b3d0e44df.ctex";
     }
     public sealed class ApItemCardFiller : ApItemCardModelBase
     {
         public ApItemCardFiller() : base(CardRarity.Common) { }
-        protected override string ClassificationLabel => "Filler";
+        protected override ApItemClassification Classification => ApItemClassification.Filler;
         public override string PortraitPath
             => "res://.godot/imported/filler.png-77630ffc1a28b10b9bd254812bf18d16.ctex";
     }
     public sealed class ApItemCardTrap : ApItemCardModelBase
     {
         public ApItemCardTrap() : base(CardRarity.Curse) { }
-        protected override string ClassificationLabel => "Trap";
+        protected override ApItemClassification Classification => ApItemClassification.Trap;
         public override string PortraitPath
             => "res://.godot/imported/trap.png-8773981e5356b07fbd009b3300e98ad6.ctex";
     }

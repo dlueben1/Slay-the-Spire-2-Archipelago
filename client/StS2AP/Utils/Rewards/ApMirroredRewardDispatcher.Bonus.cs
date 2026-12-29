@@ -40,27 +40,24 @@ public static partial class ApMirroredRewardDispatcher
                 return new ApBonusEnchantReward(enchantment, payload.Amount, owner, origin);
             }
             case BonusItemDefinition.EnchantedCardsCategory:
-                return BonusCardReward(payload, owner, origin, "Choose an enchanted card");
+                return BuildBonusCardReward(payload, owner, origin, "Choose an enchanted card");
             case BonusItemDefinition.CardsCategory:
-                return BonusCardReward(payload, owner, origin,
+                return BuildBonusCardReward(payload, owner, origin,
                     string.IsNullOrEmpty(payload.Label) ? "Choose a card" : $"Choose a card: {payload.Label}");
             case BonusRewardPayload.UnavailableCategory:
                 return new ApUnavailableBonusReward(payload.Reason ?? "", owner, origin);
             default:
-                return new ApUnavailableReward(origin.ItemName,
+                return new ApUnavailableReward(
                     $"This version of the mod does not know the bonus '{payload.Category}'.", owner, origin);
         }
     }
 
-    private static ApBonusCardReward BonusCardReward(
+    private static ApBonusCardReward BuildBonusCardReward(
         BonusRewardPayload payload, Player owner, RewardOrigin origin, string description)
     {
         if (!BonusCardRewards.TryGetValue((owner.NetId, origin.ReceivedItemIndex), out ApBonusCardReward? reward))
         {
-            List<CardModel> cards = (payload.Cards ?? [])
-                .Select(json => owner.RunState.LoadCard(Deserialize<SerializableCard>(json), owner))
-                .ToList();
-            reward = new ApBonusCardReward(cards, owner, origin, description);
+            reward = new ApBonusCardReward(LoadCards(payload.Cards ?? [], owner), owner, origin, description);
             BonusCardRewards[(owner.NetId, origin.ReceivedItemIndex)] = reward;
         }
         return reward;
@@ -71,18 +68,13 @@ public static partial class ApMirroredRewardDispatcher
     /// Clicking it shows the reason again and takes the row away for this run, so it does not sit
     /// in the menu forever.
     /// </summary>
-    private sealed class ApUnavailableBonusReward : Reward, IApNativeReward
+    private sealed class ApUnavailableBonusReward : ApCustomRow
     {
         private const string TooltipTitleKey = "AP_UNAVAILABLE_BONUS_TIP_TITLE";
 
-        private readonly int _itemIndex;
         private readonly string _reason;
-        private readonly LocString _description;
 
-        protected override RewardType RewardType => RewardType.None;
         public override int RewardsSetIndex => 99;
-        public override LocString Description => _description;
-        public override bool IsPopulated => true;
 
         protected override IEnumerable<IHoverTip> ExtraHoverTips
         {
@@ -93,17 +85,15 @@ public static partial class ApMirroredRewardDispatcher
             }
         }
 
-        public ApUnavailableBonusReward(string reason, Player player, RewardOrigin origin) : base(player)
+        public ApUnavailableBonusReward(string reason, Player player, RewardOrigin origin)
+            : base(player, $"[red]{origin.ItemName} can't be given[/red]", origin)
         {
-            _itemIndex = origin.ReceivedItemIndex;
             _reason = string.IsNullOrWhiteSpace(reason) ? "This bonus cannot be given." : reason;
-            _description = CreateApDescription($"[red]{origin.ItemName} can't be given[/red]", origin);
         }
 
-        public bool CanClaim(out string reason) =>
+        public override bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Bonus, out reason);
 
-        public override void Populate() { }
         public override Control CreateIcon() => new();
 
         protected override Task<bool> OnSelect()
@@ -112,35 +102,19 @@ public static partial class ApMirroredRewardDispatcher
             {
                 NotificationUtility.ShowRawText($"{_reason} It was removed from the Archipelago menu for this run.",
                     timeout: 6.0);
-                CommitDiscreteReward(_itemIndex, ApMirroredRewardKind.Bonus, recordClaim: false);
+                CommitDiscreteReward(ItemIndex, ApMirroredRewardKind.Bonus, recordClaim: false);
             }
             return Task.FromResult(true);
         }
-
-        public override void OnSkipped() { }
-        public override void MarkContentAsSeen() { }
     }
 
     /// <summary>Gain max HP (and as much current HP), like the game's max HP relics.</summary>
-    private sealed class ApBonusMaxHpReward : Reward, IApNativeReward
+    private sealed class ApBonusMaxHpReward(int amount, Player player, RewardOrigin origin)
+        : ApCustomRow(player, $"Gain {amount} Max HP", origin)
     {
-        private readonly int _itemIndex;
-        private readonly int _amount;
-        private readonly LocString _description;
-
-        protected override RewardType RewardType => RewardType.None;
         public override int RewardsSetIndex => 3;
-        public override LocString Description => _description;
-        public override bool IsPopulated => true;
 
-        public ApBonusMaxHpReward(int amount, Player player, RewardOrigin origin) : base(player)
-        {
-            _itemIndex = origin.ReceivedItemIndex;
-            _amount = amount;
-            _description = CreateApDescription($"Gain {amount} Max HP", origin);
-        }
-
-        public bool CanClaim(out string reason) =>
+        public override bool CanClaim(out string reason) =>
             MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Bonus, out reason);
 
         // Strawberry's art: the game's own picture for "more max HP".
@@ -153,32 +127,22 @@ public static partial class ApMirroredRewardDispatcher
             AnchorBottom = 1,
         };
 
-        public override void Populate() { }
-
         protected override async Task<bool> OnSelect()
         {
-            await CreatureCmd.GainMaxHp(Player.Creature, _amount);
+            await CreatureCmd.GainMaxHp(Player.Creature, amount);
             if (LocalContext.IsMe(Player))
-                CommitDiscreteReward(_itemIndex, ApMirroredRewardKind.Bonus);
+                CommitDiscreteReward(ItemIndex, ApMirroredRewardKind.Bonus);
             return true;
         }
-
-        public override void OnSkipped() { }
-        public override void MarkContentAsSeen() { }
     }
 
     /// <summary>Choose a card in the deck to enchant, on the game's own enchant screen.</summary>
-    private sealed class ApBonusEnchantReward : Reward, IApNativeReward
+    private sealed class ApBonusEnchantReward : ApCustomRow
     {
-        private readonly int _itemIndex;
         private readonly BonusEnchantment _enchantment;
         private readonly int _amount;
-        private readonly LocString _description;
 
-        protected override RewardType RewardType => RewardType.None;
         public override int RewardsSetIndex => 6;
-        public override LocString Description => _description;
-        public override bool IsPopulated => true;
 
         protected override IEnumerable<IHoverTip> ExtraHoverTips
         {
@@ -192,16 +156,19 @@ public static partial class ApMirroredRewardDispatcher
         }
 
         public ApBonusEnchantReward(BonusEnchantment enchantment, int amount, Player player, RewardOrigin origin)
-            : base(player)
+            : base(player, Title(enchantment, amount), origin)
         {
-            _itemIndex = origin.ReceivedItemIndex;
             _enchantment = enchantment;
             _amount = amount;
-            string title = enchantment.Canonical().Title.GetFormattedText();
-            _description = CreateApDescription(amount > 1 ? $"Enchant a card: {title} {amount}" : $"Enchant a card: {title}", origin);
         }
 
-        public bool CanClaim(out string reason)
+        private static string Title(BonusEnchantment enchantment, int amount)
+        {
+            string name = enchantment.Canonical().Title.GetFormattedText();
+            return amount > 1 ? $"Enchant a card: {name} {amount}" : $"Enchant a card: {name}";
+        }
+
+        public override bool CanClaim(out string reason)
         {
             if (!MultiplayerSupport.CanClaimReceivedReward(ApMirroredRewardKind.Bonus, out reason))
                 return false;
@@ -211,7 +178,6 @@ public static partial class ApMirroredRewardDispatcher
             return false;
         }
 
-
         public override Control CreateIcon() => new TextureRect
         {
             Texture = _enchantment.Canonical().Icon,
@@ -220,8 +186,6 @@ public static partial class ApMirroredRewardDispatcher
             AnchorRight = 1,
             AnchorBottom = 1,
         };
-
-        public override void Populate() { }
 
         protected override async Task<bool> OnSelect()
         {
@@ -239,12 +203,9 @@ public static partial class ApMirroredRewardDispatcher
             CardCmd.Enchant(canonical.ToMutable(), card, _amount);
             CardCmd.Preview(card);
             if (LocalContext.IsMe(Player))
-                CommitDiscreteReward(_itemIndex, ApMirroredRewardKind.Bonus);
+                CommitDiscreteReward(ItemIndex, ApMirroredRewardKind.Bonus);
             return true;
         }
-
-        public override void OnSkipped() { }
-        public override void MarkContentAsSeen() { }
     }
 
     /// <summary>A card reward whose cards were rolled (and for Enchanted Cards, enchanted) when the bonus was assigned.</summary>

@@ -9,8 +9,7 @@ namespace StS2AP.Utils;
 // EXPLAIN: this entire file to me and why is the path for gold so different than singleplayer
 
 /// <summary>
-/// Routes AP-owned causes to their concrete game effects. The first supported route is
-/// aggregate gold, which deliberately uses a cumulative raw cursor instead of discrete
+/// Aggregate AP gold, which deliberately uses a cumulative raw cursor instead of discrete
 /// receipt IDs and delegates replication to MegaCrit's RewardSynchronizer.
 /// </summary>
 public static class ApGrantDispatcher

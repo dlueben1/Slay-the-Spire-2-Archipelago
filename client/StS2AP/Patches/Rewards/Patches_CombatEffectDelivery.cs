@@ -23,6 +23,6 @@ internal static class Patches_CombatEffectDelivery
         if (player != null && participants.Contains(player.Creature))
             // A lifecycle event cannot await power commands. Joining the native task keeps
             // Confused/No Draw and other effects ahead of the opening draw and autoplay.
-            await BuffUtility.ProcessQueuedBuffsAsync(player);
+            await BuffUtility.ProcessQueuedEffectsAsync(player);
     }
 }

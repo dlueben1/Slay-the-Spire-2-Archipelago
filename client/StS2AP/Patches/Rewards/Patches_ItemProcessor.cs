@@ -88,7 +88,7 @@ namespace StS2AP.Patches
             public static void Prefix()
             {
                 ProcessItemInQueue();
-                BuffUtility.ProcessMultiplayerBuffs();
+                BuffUtility.ProcessMultiplayerEffects();
             }
         }
 
