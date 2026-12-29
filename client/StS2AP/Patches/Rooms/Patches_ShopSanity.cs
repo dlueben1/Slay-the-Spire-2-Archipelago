@@ -52,6 +52,7 @@ namespace StS2AP.Patches
             AccessTools.Method(typeof(object), "MemberwiseClone");
 
         private static readonly ConditionalWeakTable<MerchantInventory, MerchantInventory> ApInventories = new();
+        private static readonly ConditionalWeakTable<MerchantEntry, ShopCheckTarget> ApCheckTargets = new();
 
         /// <summary>
         /// Creates free server hints for the AP checks that are actually stocked on this visit's
@@ -85,7 +86,6 @@ namespace StS2AP.Patches
                 LogUtility.Error($"ShopSanity: failed to automatically hint stocked shop checks; continuing without hints. {ex}");
             }
         }
-        private static readonly ConditionalWeakTable<MerchantEntry, ShopCheckTarget> ApCheckTargets = new();
 
         #region Unclaimed-Location Queue
         /// <summary>
@@ -163,12 +163,6 @@ namespace StS2AP.Patches
                     + $"({target.LocationName}), showing as generic Filler."
             );
             return (target.LocationName, "???", ApItemClassification.Filler);
-        }
-
-        /// <summary>Records a shop slot's location as checked this session</summary>
-        private static void MarkShopSlotChecked(ShopCheckTarget target)
-        {
-            ArchipelagoClient.Progress.ShopSlotsChecked[target.LocationName] = true;
         }
 
         /// <summary>How many of a category's slots are currently unlocked for real shop population</summary>
@@ -606,10 +600,7 @@ namespace StS2AP.Patches
                     return true; // Not an AP slot run vanilla purchase logic untouched.
                 }
 
-                if (!ApCheckTargets.TryGetValue(
-                        __instance,
-                        out ShopCheckTarget? target)
-                    || target == null)
+                if (!ApCheckTargets.TryGetValue(__instance, out ShopCheckTarget? target))
                 {
                     LogUtility.Error(
                         $"ShopSanity: AP entry for location {locationId} has no bound check "
@@ -660,7 +651,7 @@ namespace StS2AP.Patches
 
                 LogUtility.Info($"ShopSanity: sending check for location {target.LocationId}");
                 if (SendShopCheck(player, target))
-                    MarkShopSlotChecked(target);
+                    ArchipelagoClient.Progress.ShopSlotsChecked[target.LocationName] = true;
                 else
                     LogUtility.Error($"ShopSanity: could not record purchased location {target.LocationId}");
 
