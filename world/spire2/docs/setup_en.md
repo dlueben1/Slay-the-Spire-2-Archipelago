@@ -40,8 +40,8 @@ every option and downloads a finished YAML, and it can import a YAML you already
 to edit it.
 
 **Modded characters (optional):** enter each one by its full internal ID, such as
-`WATCHER-WATCHER`. Display names such as `Watcher` are not accepted. See [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md)
-for the IDs of popular characters and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md)
+`WATCHER-WATCHER`. Display names such as `Watcher` are not accepted. See [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md)
+for the IDs of popular characters and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/modded_characters_en.md)
 for any other.
 
 Other ways to make a YAML:
@@ -85,17 +85,17 @@ You don't need the Launcher to play, but we recommend it for two optional tools.
 **Universal Tracker** shows what's in logic; search up the `universal-tracker`
 channel on the main Archipelago Discord. The **Text Client** lets you see and send hints.
 
-The [hinting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/hinting_en.md)
+The [hinting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/hinting_en.md)
 explains what each item and location means, how to earn each check, and how to hint.
 
 ## Multiplayer
 
-The mod supports the game's co-op. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/multiplayer_setup_en.md)
+The mod supports the game's co-op. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/multiplayer_setup_en.md)
 for what everyone needs, hosting and joining.
 
 ## Troubleshooting
 
-See the [troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/troubleshooting_en.md) for things to check and
+See the [troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/troubleshooting_en.md) for things to check and
 fixes for common problems.
 
 ## Manual installation

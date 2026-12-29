@@ -32,7 +32,7 @@ Slay the Spire II:
   # but display names such as Watcher are not accepted.
   # Any number of predefined characters; at most 20 characters without a predefined name.
   # The mod must be installed; installed IDs are listed in-game under Archipelago Settings.
-  # Predefined characters, their internal IDs and their mods: https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md
+  # Predefined characters, their internal IDs and their mods: https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md
   modded_characters: []
 
   # Randomly pick this many characters from the lists above. 0-49; 0 uses all of them.

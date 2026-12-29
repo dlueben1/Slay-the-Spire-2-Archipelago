@@ -77,7 +77,7 @@ a game that has already been generated. Update the mod if it is out of date, or
 choose to connect anyway and watch for problems (usually there isn't any problems) 
 
 **A warning about a missing character mod:** see
-[If a character mod is missing or broken](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md#if-a-character-mod-is-missing-or-broken).
+[If a character mod is missing or broken](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/modded_characters_en.md#if-a-character-mod-is-missing-or-broken).
 The Fool only exists on the game's beta branch, so a slot with The Fool needs it too.
 
 **`This game version does not have: ...`:** the slot uses Dread Mode or Blitz
@@ -94,13 +94,13 @@ under the game's **Properties** > **Game Versions & Betas** to play with them.
 - **The game crashes with a modded character:** that mod may not be compatible.
   Try a test game without the other mods, or leave that character out.
 - **You don't know where to go next:** Universal Tracker shows what's in logic. See
-  [Connect and play](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/setup_en.md#4-connect-and-play).
+  [Connect and play](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/setup_en.md#4-connect-and-play).
 
 ## Multiplayer
 
 - **Mod mismatch or version mismatch when joining:** compare game branches and
   installed mods, including mod versions. See
-  [Everyone needs the same mods](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/multiplayer_setup_en.md#everyone-needs-the-same-mods).
+  [Everyone needs the same mods](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/multiplayer_setup_en.md#everyone-needs-the-same-mods).
 - **Error 1106 when joining a lobby:** make sure all players are on the same branch
   of the game and the same game version.
 - **Host is blocked:** connect to an AP slot before selecting **Host**.

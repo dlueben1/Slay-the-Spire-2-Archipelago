@@ -11,7 +11,7 @@ that character:
 - **Items:** `Ironclad Relic` is a relic for Ironclad's runs. It does nothing for Silent.
 - **Locations:** `Silent Combat Gold 20` is a check you can only earn while playing Silent.
 
-[Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md)
+[Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md)
 use their display name here, such as `Watcher Relic`, even though your YAML needs their
 internal ID (`WATCHER-WATCHER`). Other modded characters use `Custom Character 1`,
 `Custom Character 2` and so on, in YAML order.

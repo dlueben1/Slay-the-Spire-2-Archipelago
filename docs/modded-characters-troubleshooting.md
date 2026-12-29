@@ -67,8 +67,8 @@ Checkpoints saved with a different set of mods may not load. Start a new run; yo
 
 ## Multiplayer shows a mod mismatch
 
-Everyone in the lobby needs every character mod that anyone uses, at the same version, even players who will not pick that character. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/multiplayer_setup_en.md#everyone-needs-the-same-mods).
+Everyone in the lobby needs every character mod that anyone uses, at the same version, even players who will not pick that character. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/multiplayer_setup_en.md#everyone-needs-the-same-mods).
 
 ## Still stuck?
 
-The [troubleshooting guide on GitHub](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/troubleshooting_en.md) covers problems that are not about modded characters and explains how to ask for help.
+The [troubleshooting guide on GitHub](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/troubleshooting_en.md) covers problems that are not about modded characters and explains how to ask for help.
