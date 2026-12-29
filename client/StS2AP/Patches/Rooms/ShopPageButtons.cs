@@ -22,16 +22,8 @@ namespace StS2AP.Patches
         private static Texture2D? _apNavIconTexture;
         private static Shader? _hsvShader;
 
-        /// <summary>
-        /// Prevents NBackButton's OnWindowChange from resetting show/hide positions back to bottom-left
-        /// </summary>
-        [HarmonyPatch(typeof(NBackButton), nameof(NBackButton.OnWindowChange))]
-        public static class SuppressBackButtonWindowChange
-        {
-            [HarmonyPrefix]
-            public static bool Prefix(NBackButton __instance) =>
-                PageSwitchHotkeys(__instance) == null;
-        }
+        // back_button.tscn's baked rect, for a button that hasn't had a layout pass yet.
+        private static readonly Vector2 BackButtonSize = new(200f, 110f);
 
         // The page buttons are copies of the back button, whose Esc hotkey would close the
         // shop (and once soft-locked it). They use the game's tab keys instead, as Settings
@@ -39,10 +31,16 @@ namespace StS2AP.Patches
         internal static readonly string[] NextPageHotkeys = [MegaInput.viewExhaustPileAndTabRight];
         internal static readonly string[] PreviousPageHotkeys = [MegaInput.viewDeckAndTabLeft];
 
+        // Holds only our copies, so the patches below leave the game's back buttons alone.
         private static readonly ConditionalWeakTable<NBackButton, string[]> PageButtonHotkeys = new();
 
-        private static string[]? PageSwitchHotkeys(NBackButton button) =>
-            PageButtonHotkeys.TryGetValue(button, out string[]? hotkeys) ? hotkeys : null;
+        /// <summary>A window resize would move a page button back to the bottom-left corner.</summary>
+        [HarmonyPatch(typeof(NBackButton), nameof(NBackButton.OnWindowChange))]
+        public static class SuppressBackButtonWindowChange
+        {
+            [HarmonyPrefix]
+            public static bool Prefix(NBackButton __instance) => !PageButtonHotkeys.TryGetValue(__instance, out _);
+        }
 
         [HarmonyPatch(typeof(NBackButton), nameof(NBackButton.Hotkeys), MethodType.Getter)]
         public static class UsePageSwitchHotkeys
@@ -50,7 +48,7 @@ namespace StS2AP.Patches
             [HarmonyPostfix]
             public static void Postfix(NBackButton __instance, ref string[] __result)
             {
-                if (PageSwitchHotkeys(__instance) is string[] hotkeys)
+                if (PageButtonHotkeys.TryGetValue(__instance, out string[]? hotkeys))
                 {
                     __result = hotkeys;
                 }
@@ -67,7 +65,7 @@ namespace StS2AP.Patches
             [HarmonyPostfix]
             public static void Postfix(NBackButton __instance, ref string __result)
             {
-                if (PageSwitchHotkeys(__instance) is string[] hotkeys)
+                if (PageButtonHotkeys.TryGetValue(__instance, out string[]? hotkeys))
                 {
                     __result = hotkeys[0];
                 }
@@ -82,35 +80,19 @@ namespace StS2AP.Patches
         {
             await vanillaPage.ToSignal(vanillaPage.GetTree(), SceneTree.SignalName.ProcessFrame);
 
-            if (toApButton != null && GodotObject.IsInstanceValid(toApButton))
-            {
-                PositionEdgeButton(toApButton, commonParent, onRight: true);
-            }
-            if (toVanillaButton != null && GodotObject.IsInstanceValid(toVanillaButton))
-            {
-                PositionEdgeButton(toVanillaButton, commonParent, onRight: false);
-            }
+            PositionEdgeButton(toApButton, commonParent, onRight: true);
+            PositionEdgeButton(toVanillaButton, commonParent, onRight: false);
         }
 
         /// <summary>
-        /// A page button made from the back button under <paramref name="searchRoot"/>. It answers
-        /// to <paramref name="hotkeys"/> instead of Esc.
+        /// A page button made from <paramref name="source"/>'s back button. It answers to
+        /// <paramref name="hotkeys"/> instead of Esc.
         /// </summary>
         internal static Control BuildNavButton(
-            Node searchRoot, string fallbackText, string[] hotkeys, System.Action onPressed)
+            NMerchantInventory source, string fallbackText, string[] hotkeys, System.Action onPressed)
         {
-            // %BackButton is a required child of the merchant inventory scene (_Ready fetches it
-            // with GetNode), so the template is always present; only its scene file can fail.
-            NBackButton template = FindDescendant<NBackButton>(searchRoot)!;
-            if (string.IsNullOrEmpty(template.SceneFilePath))
-            {
-                LogUtility.Error("ShopPages: existing NBackButton has no SceneFilePath, falling back to a plain button.");
-            }
-            else if (ResourceLoader.Load<PackedScene>(template.SceneFilePath) is not { } scene)
-            {
-                LogUtility.Error($"ShopPages: failed to load back button scene at {template.SceneFilePath}, falling back to a plain button.");
-            }
-            else
+            string scenePath = source._backButton.SceneFilePath;
+            if (!string.IsNullOrEmpty(scenePath) && ResourceLoader.Load<PackedScene>(scenePath) is { } scene)
             {
                 NBackButton realButton = scene.Instantiate<NBackButton>();
                 PageButtonHotkeys.Add(realButton, hotkeys);
@@ -120,6 +102,8 @@ namespace StS2AP.Patches
                 return realButton;
             }
 
+            LogUtility.Error(
+                $"ShopPages: couldn't copy the back button from scene '{scenePath}', falling back to a plain button.");
             Button fallback = new Button
             {
                 Text = fallbackText,
@@ -130,25 +114,13 @@ namespace StS2AP.Patches
             return fallback;
         }
 
-        internal static T? FindDescendant<T>(Node root) where T : class
+        private static void PositionEdgeButton(Control? button, Node commonParent, bool onRight)
         {
-            foreach (Node child in root.GetChildren())
+            if (button == null || !GodotObject.IsInstanceValid(button))
             {
-                if (child is T match)
-                {
-                    return match;
-                }
-                T? found = FindDescendant<T>(child);
-                if (found != null)
-                {
-                    return found;
-                }
+                return;
             }
-            return null;
-        }
 
-        private static void PositionEdgeButton(Control button, Node commonParent, bool onRight)
-        {
             // Measure commonParent directly rather than the window, since the merchant
             // panel isn't guaranteed to span the full window.
             Vector2 windowSize = commonParent is Control commonControl && commonControl.Size.X > 0f && commonControl.Size.Y > 0f
@@ -158,8 +130,7 @@ namespace StS2AP.Patches
             Vector2 size = button.Size;
             if (size.X <= 0f || size.Y <= 0f)
             {
-                // Matches back_button.tscn's baked rect, not a rough guess.
-                size = new Vector2(200f, 110f);
+                size = BackButtonSize;
             }
 
             const float edgeMargin = 30f;
@@ -167,7 +138,7 @@ namespace StS2AP.Patches
             float yPos = (windowSize.Y / 2f) - (size.Y / 2f);
 
             Vector2 targetShowPos = new Vector2(xPos, yPos);
-            Vector2 hideOffset = onRight ? new Vector2(250f, 0f) : new Vector2(-250f, 0f);
+            Vector2 hideOffset = new Vector2(onRight ? 250f : -250f, 0f);
 
             if (button is NBackButton backButton)
             {
@@ -178,10 +149,7 @@ namespace StS2AP.Patches
 
                 // _Ready() already started a hide tween toward the old _hidePos; kill
                 // it now that we own positioning, or it'll fight the line below.
-                if (backButton._moveTween is Tween staleTween)
-                {
-                    staleTween.Kill();
-                }
+                backButton._moveTween?.Kill();
 
                 backButton.GlobalPosition = targetShowPos + hideOffset;
             }
@@ -212,7 +180,7 @@ namespace StS2AP.Patches
 
             // The keyboard/controller hotkey icon lives inside the mirrored artwork, which
             // would show its key label backwards. Mirror it back around its own centre.
-            if (FindDescendant<NHotkeyIcon>(button) is NHotkeyIcon hotkeyIcon && IsMirroredWithin(hotkeyIcon, button))
+            if (button.GetNodeOrNull<NHotkeyIcon>("%HotkeyIcon") is { } hotkeyIcon && IsMirroredWithin(hotkeyIcon, button))
             {
                 hotkeyIcon.PivotOffset = hotkeyIcon.Size / 2f;
                 hotkeyIcon.Resized += () => hotkeyIcon.PivotOffset = hotkeyIcon.Size / 2f;
@@ -257,9 +225,7 @@ namespace StS2AP.Patches
             Vector2 buttonSize = button.Size;
             if (buttonSize.X <= 0f || buttonSize.Y <= 0f)
             {
-                // Matches back_button.tscn's baked rect while the scene is still
-                // waiting for its first layout pass.
-                buttonSize = new Vector2(200f, 110f);
+                buttonSize = BackButtonSize;
             }
 
             float iconSize = Mathf.Min(44f, buttonSize.Y * 0.4f);
