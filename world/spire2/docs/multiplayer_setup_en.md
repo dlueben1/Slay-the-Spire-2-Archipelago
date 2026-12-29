@@ -168,6 +168,11 @@ Modifiers, enemy HP and damage scaling, Dread Mode and Blitz Merchant Chance. Th
 players' versions of these are ignored for that run. Settings about your own checks and
 rewards, such as your sanities, Ancient options and Death Link, come from your own slot.
 
+### Why does the run mostly follow the host's settings?
+
+To avoid desyncs and state divergences. Every player's game has to build exactly the same
+run, so there has to be a single source of truth, and that is the host.
+
 ### If we win, whose character gets the win?
 
 Everyone's, not just the host's. Each player connected to a slot gets the win for the
@@ -194,6 +199,18 @@ your own teammates: if two of you have it on and one dies, the other one is hit.
 Check your **Death Link Damage Percent**. It is 0 by default, which deals no damage, and
 Death Fragments are disabled in multiplayer. Set it above 0 to take damage; 100 kills you.
 Outside combat, a Death Link waits until your next fight.
+
+### Should we lock characters?
+
+If you each have your own slot, we recommend starting with every character unlocked: set
+`lock_characters: "unlocked"` in each YAML. You can then always pair the same characters,
+for example player A's Silent with player B's Ironclad, and keep continuing that campaign.
+
+With locked characters, you won't receive your unlocks at the same time. You end up
+hopping between pairings and starting many more runs instead of continuing the last one.
+
+Pairing works best when each of you has the same number of characters, so nobody is left
+with one that has no partner.
 
 ### How many characters should we goal with?
 
