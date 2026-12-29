@@ -25,9 +25,12 @@ using PageButtons = StS2AP.Patches.Patches_ShopPages.SpawnApPage;
 namespace StS2AP.UI;
 
 /// <summary>
-/// The draft shop's screen (see <see cref="DraftShop"/>). Reuses the game's merchant scene inside an
-/// overlay screen so card/relic selection overlays stack cleanly on top of it, with a second rug
-/// navigated via <see cref="Patches_ShopPages"/>'s page buttons.
+/// The draft shop's screen (see <see cref="DraftShop"/>). It is the game's own merchant screen, with
+/// its rug, hand, speech bubble and back arrow, emptied of the merchant's wares and laid out with
+/// the shop's (<see cref="ApDraftShopSlot"/>). It sits inside an overlay screen, so the card and
+/// relic choices an offer opens appear above it, and it comes back when they close.
+/// More wares wait on a second rug beside the first, reached with the page buttons that Shop Sanity
+/// uses (<see cref="Patches_ShopPages"/>).
 /// </summary>
 public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
 {
@@ -74,7 +77,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
     private float _firstRugX;
     private int _page;
     private bool _pageButtonsPlaced;
-    private ApDraftShopSlot? _lastHighlighted;
+    private ApDraftShopSlot? _lastPointedAt;
     private bool _busy;
 
     public NetScreenType ScreenType => NetScreenType.Rewards;
@@ -83,11 +86,11 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
     public bool UseSharedBackstop => false;
 
     public Control? DefaultFocusedControl =>
-        _lastHighlighted is { Visible: true } last ? last : _pages[_page].FirstOrDefault(slot => slot.Visible);
+        _lastPointedAt is { Visible: true } last ? last : _pages[_page].FirstOrDefault(slot => slot.Visible);
 
     /// <summary>
-    /// Opens the shop and completes when it closes: true when the player left normally, false if
-    /// torn down with the run.
+    /// Opens the shop and finishes when it closes: true when the player left it, false when it
+    /// closed with the run.
     /// </summary>
     internal static Task<bool> Open(Player player)
     {
@@ -96,7 +99,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         if (NOverlayStack.Instance is not { } overlays)
             return Task.FromResult(true);
         var screen = new ApDraftShopScreen { Name = "ApDraftShopScreen", _player = player };
-        // Set before entering the tree, otherwise Control retains an empty rect.
+        // Set before the screen joins the tree, where it would keep its empty size instead.
         screen.SetAnchorsPreset(LayoutPreset.FullRect);
         screen.MouseFilter = MouseFilterEnum.Ignore;
         screen._merchant = ResourceLoader.Load<PackedScene>(MerchantScenePath)
@@ -107,6 +110,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         {
             if (s_open == screen)
                 s_open = null;
+            // Has no effect after the player left; otherwise the run is closing under the shop.
             screen._closed.TrySetResult(false);
         };
         s_open = screen;
@@ -114,6 +118,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         return screen._closed.Task;
     }
 
+    /// <summary>Lays the shop out again if it is open, after its stock or tokens changed.</summary>
     internal static void RefreshIfOpen()
     {
         if (s_open != null && IsInstanceValid(s_open) && !s_open._busy)
@@ -122,16 +127,13 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
 
     public void AfterOverlayOpened()
     {
-        // NMerchantInventory disables itself whenever it is not ActiveScreenContext's top screen;
-        // unhook it so this overlay manages its active state instead.
+        // The merchant screen switches itself off while it is not the game's current screen, and
+        // here that is this overlay. The overlay switches it on and off instead.
         ActiveScreenContext.Instance.Updated -= _merchant.OnActiveScreenUpdated;
-        IEnumerable<LocString> talkLines = LocManager.Instance
-            .GetTable("gameplay_ui")
-            .GetLocStringsWithPrefix("AP_DRAFT_SHOP.talk.");
-        _merchant.Initialize(new MerchantInventory(_player), MerchantDialogueSet.CreateFromLocStrings(talkLines));
+        _merchant.Initialize(new MerchantInventory(_player), MerchantDialogueSet.CreateFromLocStrings(TalkLines()));
         AddSecondRug();
         LayOutWares();
-        // Keep braces so the lambda is Action rather than Func<Task>; Godot logs an error on Task returns.
+        // In braces so that it returns nothing: Godot logs an error for a handler that returns a task.
         _merchant.Connect(
             NMerchantInventory.SignalName.InventoryClosed, Callable.From(() => { TaskHelper.RunSafely(Leave()); }));
         _merchant.Open();
@@ -151,14 +153,15 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
     public void AfterOverlayHidden()
     {
         Visible = false;
-        // Nav buttons still respond to hotkeys while invisible unless explicitly disabled.
+        // The arrows answer to their keys even when they cannot be seen.
         _merchant._backButton.Disable();
         SyncPageButtons();
     }
 
     /// <summary>
-    /// Strips the merchant's default shelves before entering the tree, keeping one price tag as a
-    /// template so <see cref="NMerchantInventory"/> initializes with empty shelves.
+    /// Takes the merchant's own shelves off the rug, keeping one price tag as the model for ours. It
+    /// has to happen before the screen joins the tree: the screen then finds no shelves, as in the
+    /// game's special shops that leave some out, and never sets up wares it would miss later.
     /// </summary>
     private void ClearMerchantWares()
     {
@@ -168,12 +171,16 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         relicSlot.RemoveChild(_priceTemplate);
         TreeExiting += _priceTemplate.QueueFree;
 
-        // Free synchronously: detached children outside the tree remain resolvable by unique name.
+        // Freed at once: a shelf that is only taken off the rug outside the tree can still be looked
+        // up by its unique name, so the screen would find it after all.
         foreach (Node shelf in rug.GetChildren())
             shelf.Free();
     }
 
-    // Parented under the first rug so both roll out, slide and roll up together.
+    /// <summary>
+    /// Lays a second, empty rug to the right of the first, one screen away. It hangs from the first,
+    /// so both roll out, slide and roll up together.
+    /// </summary>
     private void AddSecondRug()
     {
         Control firstRug = _merchant._slotsContainer;
@@ -183,42 +190,10 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         _secondRug.Position = new Vector2(_merchant.Size.X, 0f);
         foreach (Control rug in new[] { firstRug, _secondRug })
         {
-            var count = new MegaRichTextLabel
-            {
-                BbcodeEnabled = true,
-                AutoSizeEnabled = false,
-                Position = new Vector2(151f, 876f),
-                Size = new Vector2(1400f, 44f),
-                MouseFilter = MouseFilterEnum.Ignore,
-            };
-            OverlayUi.ApplyKreon(count, "normal_font", "Draft shop");
-            count.AddThemeFontSizeOverride("normal_font_size", 32);
-            count.AddThemeColorOverride("default_color", StsColors.cream);
-            count.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.5f));
-            count.AddThemeConstantOverride("outline_size", 12);
+            MegaRichTextLabel count = CreateTokenCount();
             _tokenCounts.Add(count);
             rug.AddChild(count);
-
-            // Narrow hover target over the centered text rather than the full 1400px label width.
-            var helpArea = new Control { Size = new Vector2(420f, count.Size.Y), MouseFilter = MouseFilterEnum.Stop };
-            helpArea.Position = count.Position + new Vector2((count.Size.X - helpArea.Size.X) / 2f, 0f);
-            helpArea.MouseEntered += () =>
-            {
-                DraftRunRecord last = DraftTokens.LastTokenEarningRun ?? new DraftRunRecord();
-                LocString description = ShopString(last.EarnedTokens > 0 ? "help.lastRun" : "help.noRun");
-                foreach ((string name, int value) in new[]
-                    {
-                        ("Earned", last.EarnedTokens), ("Floor", last.Floor), ("Elites", last.Elites), ("Bosses", last.Bosses),
-                        ("FloorsPerToken", DraftRunRecord.FloorsPerToken), ("ElitesPerToken", DraftRunRecord.ElitesPerToken),
-                        ("MaxTokens", DraftRunRecord.MaxTokens),
-                    })
-                    description.Add(name, value);
-                NHoverTipSet.CreateAndShow(helpArea, [new HoverTip(ShopString("help.title"), description)])
-                    ?.SetAlignment(helpArea, HoverTipAlignment.Right);
-            };
-            helpArea.MouseExited += () => NHoverTipSet.Remove(helpArea);
-            helpArea.TreeExiting += () => NHoverTipSet.Remove(helpArea);
-            rug.AddChild(helpArea);
+            rug.AddChild(CreateTokenHelp(count));
         }
 
         _nextPageButton = PageButtons.BuildNavButton(
@@ -227,6 +202,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
             _merchant, "< Back", Patches_ShopPages.PreviousPageHotkeys, () => ShowPage(0));
         foreach (Control button in new[] { _nextPageButton, _previousPageButton })
         {
+            // Not red like the arrow that leaves the shop.
             if (button is NBackButton arrow)
                 PageButtons.TintShopNavBackground(arrow);
             AddChild(button);
@@ -234,17 +210,16 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         }
         if (_nextPageButton is NBackButton next)
             PageButtons.FlipButtonArtwork(next);
+        TaskHelper.RunSafely(PlacePageButtons());
+    }
 
-        TaskHelper.RunSafely(PlaceButtonsAfterFrame());
-
-        async Task PlaceButtonsAfterFrame()
-        {
-            await PageButtons.PositionEdgeButtonsDeferred(_merchant, this, _nextPageButton, _previousPageButton);
-            if (!IsInstanceValid(this) || !IsInsideTree())
-                return;
-            _pageButtonsPlaced = true;
-            SyncPageButtons();
-        }
+    private async Task PlacePageButtons()
+    {
+        await PageButtons.PositionEdgeButtonsDeferred(_merchant, this, _nextPageButton, _previousPageButton);
+        if (!IsInstanceValid(this) || !IsInsideTree())
+            return;
+        _pageButtonsPlaced = true;
+        SyncPageButtons();
     }
 
     private void ShowPage(int page)
@@ -252,7 +227,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         if (page == _page || _busy || !_merchant.IsOpen)
             return;
         _page = page;
-        _lastHighlighted = null;
+        _lastPointedAt = null;
         _merchant.MerchantHand.StopPointing(0f);
         _slideTween?.Kill();
         _slideTween = CreateTween();
@@ -263,21 +238,23 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         DefaultFocusedControl?.TryGrabFocus();
     }
 
+    /// <summary>Shows the button to the other rug, or neither while the shop is covered or closing.</summary>
     private void SyncPageButtons()
     {
-        // Buttons park off-screen during initial layout and slide in only once enabled afterwards.
+        // Placing a button parks it off screen, and it only slides in when it is turned on after that.
         if (!_pageButtonsPlaced)
             return;
         bool usable = Visible && _merchant.IsOpen && _pages[1].Count > 0;
-        if (usable && _page == 0)
-            Patches_ShopPages.EnableNavButton(_nextPageButton);
-        else
-            Patches_ShopPages.DisableAndHideNavButton(_nextPageButton);
+        SyncPageButton(_nextPageButton, usable && _page == 0);
+        SyncPageButton(_previousPageButton, usable && _page == 1);
 
-        if (usable && _page == 1)
-            Patches_ShopPages.EnableNavButton(_previousPageButton);
-        else
-            Patches_ShopPages.DisableAndHideNavButton(_previousPageButton);
+        static void SyncPageButton(Control button, bool show)
+        {
+            if (show)
+                Patches_ShopPages.EnableNavButton(button);
+            else
+                Patches_ShopPages.DisableAndHideNavButton(button);
+        }
     }
 
     private void LayOutWares()
@@ -288,7 +265,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
                 slot.QueueFree();
             page.Clear();
         }
-        _lastHighlighted = null;
+        _lastPointedAt = null;
 
         List<DraftStockSlot> stock = DraftShop.StateFor(_player).Stock;
         List<DraftStockSlot> small = On(DraftShelf.Small), medium = On(DraftShelf.Medium);
@@ -307,21 +284,23 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
 
     private void LayOutRow(int page, IEnumerable<DraftStockSlot> stock, float[] xs, float y, float scale = 1f)
     {
+        // The test command can stock more than the rug has room for.
         foreach ((DraftStockSlot ware, float x) in stock.Zip(xs))
         {
-            DraftOfferText display = DescribeSlot(ware);
+            DraftOfferText text = TextFor(ware);
+            // A bigger picture is raised a little to stay clear of its price.
             float raise = 60f * (scale - 1f);
             bool isRelic = ware.Shelf == DraftShelf.Debuff || DraftOffers.Find(ware.Offer) is { HasRelicArt: true };
             var slot = new ApDraftShopSlot(
-                ware, display.Icon, display.IconTint ?? Colors.White, new Vector2(x, y - raise),
+                ware, text.Icon, text.IconTint ?? Colors.White, new Vector2(x, y - raise),
                 (isRelic ? RelicSize : IconSize) * scale, PriceDrop + raise, _priceTemplate);
             slot.Chosen += chosen => TaskHelper.RunSafely(Choose(chosen));
-            slot.Highlighted += target =>
+            slot.PointedAt += target =>
             {
-                _lastHighlighted = target;
+                _lastPointedAt = target;
                 _merchant.MerchantHand.PointAtTarget(target, new Vector2(-30f, target.Size.Y * 0.4f));
             };
-            slot.Unhighlighted += _ => _merchant.MerchantHand.StopPointing(2f);
+            slot.PointedAway += _ => _merchant.MerchantHand.StopPointing(2f);
             _pages[page].Add(slot);
             (page == 0 ? _merchant._slotsContainer : _secondRug).AddChild(slot);
         }
@@ -344,9 +323,9 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
                 slot.HideSold();
                 continue;
             }
-            DraftOfferText display = DescribeSlot(slot.Stock);
-            var tips = new List<IHoverTip> { new HoverTip(display.Title, display.Description) };
-            tips.AddRange(display.ExtraTips ?? []);
+            DraftOfferText text = TextFor(slot.Stock);
+            var tips = new List<IHoverTip> { new HoverTip(text.Title, text.Description) };
+            tips.AddRange(text.ExtraTips ?? []);
 
             if (slot.Stock.Shelf == DraftShelf.Debuff)
             {
@@ -372,6 +351,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
             LinkFocus(page);
     }
 
+    /// <summary>Joins each row's ends for keyboard and controller, and each slot to the nearest in the other row.</summary>
     private static void LinkFocus(List<ApDraftShopSlot> page)
     {
         List<List<ApDraftShopSlot>> rows = page
@@ -436,20 +416,26 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         {
             _busy = false;
             if (IsInstanceValid(this) && IsInsideTree())
-            {
-                RefreshPrices();
-                DefaultFocusedControl?.TryGrabFocus();
-                if (bought)
-                {
-                    SfxCmd.Play("event:/sfx/npcs/merchant/merchant_thank_yous");
-                    // Reuse FailureForbidden's dialogue slot for debuff-paid purchases.
-                    _merchant._merchantDialogue.ShowForPurchaseAttempt(
-                        tookDebuff ? PurchaseStatus.FailureForbidden : PurchaseStatus.Success);
-                }
-            }
+                AfterPurchase(bought, tookDebuff);
         }
     }
 
+    private void AfterPurchase(bool bought, bool tookDebuff)
+    {
+        RefreshPrices();
+        DefaultFocusedControl?.TryGrabFocus();
+        if (!bought)
+            return;
+        SfxCmd.Play("event:/sfx/npcs/merchant/merchant_thank_yous");
+        // The merchant screen's line for a refused item stands in for "you took a debuff".
+        _merchant._merchantDialogue.ShowForPurchaseAttempt(
+            tookDebuff ? PurchaseStatus.FailureForbidden : PurchaseStatus.Success);
+    }
+
+    /// <summary>
+    /// The game's own relic choice, with each debuff's name and the tokens it pays under it. Null when
+    /// the player skips it.
+    /// </summary>
     private async Task<ApDraftDebuff?> ChooseDebuff(IReadOnlyList<ApDraftDebuff> debuffs, DraftShelf shelf)
     {
         List<RelicModel> relics = debuffs.Select(debuff =>
@@ -463,31 +449,34 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         selection._banner.label.SetTextAutoSize(ShopString("chooseDebuff").GetFormattedText());
         foreach (NRelicBasicHolder holder in selection._relicRow.GetChildren().OfType<NRelicBasicHolder>())
         {
-            ApDraftDebuff? debuff = debuffs.FirstOrDefault(candidate => candidate.Id == holder._model.Id);
-            int bonusTokens = debuff == null ? 0 : DraftShop.PriceBonus(shelf, debuff);
-
-            // Holders render at 2x scale, so label dimensions and font size are halved here.
-            var label = (MegaLabel)_priceTemplate.GetChild(1).Duplicate();
-            label.AutoSizeEnabled = false;
-            label.Text = holder._model.Title.GetFormattedText();
-            if (bonusTokens > 0)
-            {
-                LocString bonus = ShopString("priceBonus");
-                bonus.Add("Tokens", bonusTokens);
-                label.Text += "\n" + bonus.GetFormattedText();
-            }
-            label.AddThemeFontSizeOverride("font_size", 14);
-            label.AddThemeConstantOverride("outline_size", 6);
-            label.HorizontalAlignment = HorizontalAlignment.Center;
-            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            label.Size = new Vector2(92f, 60f);
-            label.VerticalAlignment = VerticalAlignment.Top;
-            label.Position = new Vector2((holder.Size.X - label.Size.X) / 2f, holder.Size.Y + 2f);
-            label.MouseFilter = MouseFilterEnum.Ignore;
-            holder.AddChild(label);
+            ApDraftDebuff? debuff = debuffs.FirstOrDefault(debuff => debuff.Id == holder._model.Id);
+            holder.AddChild(NameUnder(holder, debuff == null ? 0 : DraftShop.PriceBonus(shelf, debuff)));
         }
         RelicModel? chosen = (await selection.RelicsSelected()).FirstOrDefault();
         return debuffs.FirstOrDefault(debuff => debuff.Id == chosen?.Id);
+    }
+
+    // The holders are drawn at twice their size, so everything here is half of what shows.
+    private MegaLabel NameUnder(NRelicBasicHolder holder, int bonusTokens)
+    {
+        var name = (MegaLabel)_priceTemplate.GetChild(1).Duplicate();
+        name.AutoSizeEnabled = false;
+        name.Text = holder._model.Title.GetFormattedText();
+        if (bonusTokens > 0)
+        {
+            LocString bonus = ShopString("priceBonus");
+            bonus.Add("Tokens", bonusTokens);
+            name.Text += "\n" + bonus.GetFormattedText();
+        }
+        name.AddThemeFontSizeOverride("font_size", 14);
+        name.AddThemeConstantOverride("outline_size", 6);
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        name.Size = new Vector2(92f, 60f);
+        name.VerticalAlignment = VerticalAlignment.Top;
+        name.Position = new Vector2((holder.Size.X - name.Size.X) / 2f, holder.Size.Y + 2f);
+        name.MouseFilter = MouseFilterEnum.Ignore;
+        return name;
     }
 
     /// <summary>Closes the shop once the rug has rolled up.</summary>
@@ -499,7 +488,7 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         await Cmd.Wait(CloseSeconds);
         if (!IsInstanceValid(this) || !IsInsideTree())
             return;
-        // Restore the screen-shake target that NMerchantInventory claimed when opening.
+        // The merchant screen made itself what shakes; give that back to the room behind it.
         if (NEventRoom.Instance?._eventContainer is { } room)
             NGame.Instance?.SetScreenShakeTarget(room);
         else
@@ -508,12 +497,56 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         _closed.TrySetResult(true);
     }
 
-    private DraftOfferText DescribeSlot(DraftStockSlot slot) =>
+    private DraftOfferText TextFor(DraftStockSlot slot) =>
         slot.Shelf == DraftShelf.Debuff
             ? DraftOffers.DescribeRelic(
                 DraftOffers.FindDebuff(slot.Offer) ?? throw new InvalidOperationException($"Unknown debuff '{slot.Offer}'."), _player)
             : (DraftOffers.Find(slot.Offer) ?? throw new InvalidOperationException($"Unknown draft offer '{slot.Offer}'."))
                 .Describe(DraftShop.PurchaseFor(_player, slot));
+
+    /// <summary>The line at the bottom of the rug, styled like the Blitz merchant's.</summary>
+    private static MegaRichTextLabel CreateTokenCount()
+    {
+        var label = new MegaRichTextLabel
+        {
+            BbcodeEnabled = true,
+            AutoSizeEnabled = false,
+            Position = new Vector2(151f, 876f),
+            Size = new Vector2(1400f, 44f),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        OverlayUi.ApplyKreon(label, "normal_font", "Draft shop");
+        label.AddThemeFontSizeOverride("normal_font_size", 32);
+        label.AddThemeColorOverride("default_color", StsColors.cream);
+        label.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.5f));
+        label.AddThemeConstantOverride("outline_size", 12);
+        return label;
+    }
+
+    /// <summary>Explains where tokens come from when the mouse is over the token count.</summary>
+    private static Control CreateTokenHelp(Control count)
+    {
+        // The count is centered in a much wider label, so only its middle answers.
+        var area = new Control { Size = new Vector2(420f, count.Size.Y), MouseFilter = MouseFilterEnum.Stop };
+        area.Position = count.Position + new Vector2((count.Size.X - area.Size.X) / 2f, 0f);
+        area.MouseEntered += () =>
+        {
+            DraftRunRecord last = DraftTokens.LastTokenEarningRun ?? new DraftRunRecord();
+            LocString description = ShopString(last.EarnedTokens > 0 ? "help.lastRun" : "help.noRun");
+            foreach ((string name, int value) in new[]
+                {
+                    ("Earned", last.EarnedTokens), ("Floor", last.Floor), ("Elites", last.Elites), ("Bosses", last.Bosses),
+                    ("FloorsPerToken", DraftRunRecord.FloorsPerToken), ("ElitesPerToken", DraftRunRecord.ElitesPerToken),
+                    ("MaxTokens", DraftRunRecord.MaxTokens),
+                })
+                description.Add(name, value);
+            NHoverTipSet.CreateAndShow(area, [new HoverTip(ShopString("help.title"), description)])
+                ?.SetAlignment(area, HoverTipAlignment.Right);
+        };
+        area.MouseExited += () => NHoverTipSet.Remove(area);
+        area.TreeExiting += () => NHoverTipSet.Remove(area);
+        return area;
+    }
 
     private static IHoverTip PriceTip(string key, params (string Name, int Value)[] numbers)
     {
@@ -525,6 +558,10 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
         }
         return new HoverTip(title, description);
     }
+
+    // The merchant's lines, grouped by the middle word of their key as the game does.
+    private static IEnumerable<LocString> TalkLines() =>
+        LocManager.Instance.GetTable("gameplay_ui").GetLocStringsWithPrefix("AP_DRAFT_SHOP.talk.");
 
     private static LocString ShopString(string key) => new("gameplay_ui", $"AP_DRAFT_SHOP.{key}");
 }

@@ -8,11 +8,9 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.RelicPools;
-using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.ValueProps;
-using StS2AP.Utils;
 using STS2RitsuLib.Interop.AutoRegistration;
 
 namespace StS2AP.Models;
@@ -42,10 +40,7 @@ public sealed class ApDraftMountingCurses : ApDraftDebuff
     public override Task AfterActEntered() =>
         Owner.RunState.CurrentActIndex == 0
             ? Task.CompletedTask
-            : DraftShop.AddRandomCurseToDeck(
-                Owner,
-                new Rng(Owner.RunState.Rng.Seed, $"ap_draft_mounting_curses_{Owner.RunState.CurrentActIndex}"),
-                this);
+            : GainRandomCurse($"ap_draft_mounting_curses_{Owner.RunState.CurrentActIndex}");
 }
 
 [RegisterRelic(typeof(SharedRelicPool))]
@@ -55,70 +50,30 @@ public sealed class ApDraftRisingStrength : ApDraftDebuff
     public override DraftDebuffTier Tier => DraftDebuffTier.Medium;
     public override Type RunModifierType => typeof(ApRisingStrength);
 
-    // Starting enemies join before the creature-added hook runs (see ApRisingStrength).
+    // Enemies placed by the encounter join without the creature-added hook (see ApRisingStrength).
     public override async Task AfterRoomEntered(AbstractRoom room)
     {
-        int strength = ByAct(0, 1, 2);
-        if (room is not CombatRoom combat || room.RoomType is not (RoomType.Elite or RoomType.Boss) || strength == 0)
+        if (room is not CombatRoom combat || !IsEliteOrBoss(room.RoomType) || Strength == 0)
             return;
         Flash();
         foreach (Creature enemy in combat.CombatState.Enemies.ToList())
-            await PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), enemy, strength, null, null);
+            await AddStrength(enemy);
     }
 
-    public override Task AfterCreatureAddedToCombat(Creature creature)
-    {
-        int strength = ByAct(0, 1, 2);
-        return creature.Side != CombatSide.Player
-            && strength > 0
-            && creature.CombatState?.Encounter is { RoomType: RoomType.Elite or RoomType.Boss }
-                ? PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), creature, strength, null, null)
+    public override Task AfterCreatureAddedToCombat(Creature creature) =>
+        creature.Side != CombatSide.Player
+            && Strength > 0
+            && creature.CombatState?.Encounter is { } encounter
+            && IsEliteOrBoss(encounter.RoomType)
+                ? AddStrength(creature)
                 : Task.CompletedTask;
-    }
-}
 
-public abstract class ApDraftTurnCounterDebuff : ApDraftDebuff
-{
-    private int _countThisTurn;
+    private int Strength => ByAct(0, 1, 2);
 
-    protected int CountThisTurn
-    {
-        get => _countThisTurn;
-        set
-        {
-            AssertMutable();
-            _countThisTurn = value;
-            InvokeDisplayAmountChanged();
-        }
-    }
+    private Task AddStrength(Creature enemy) =>
+        PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), enemy, Strength, null, null);
 
-    public override bool ShowCounter => !IsCanonical && CombatManager.Instance.IsInProgress;
-
-    public override int DisplayAmount => CountThisTurn;
-
-    // Auto-plays and intermediate hits of multi-play cards do not increment the counter.
-    protected bool CountsAsPlayed(CardPlay cardPlay) =>
-        CombatManager.Instance.IsInProgress
-        && !cardPlay.IsAutoPlay
-        && cardPlay.IsLastInSeries
-        && cardPlay.Card.Owner == Owner;
-
-    public override Task BeforeSideTurnStart(
-        PlayerChoiceContext choiceContext,
-        CombatSide side,
-        IReadOnlyList<Creature> participants,
-        ICombatState combatState)
-    {
-        if (participants.Contains(Owner.Creature))
-            CountThisTurn = 0;
-        return Task.CompletedTask;
-    }
-
-    public override Task AfterCombatEnd(CombatRoom room)
-    {
-        CountThisTurn = 0;
-        return Task.CompletedTask;
-    }
+    private static bool IsEliteOrBoss(RoomType roomType) => roomType is RoomType.Elite or RoomType.Boss;
 }
 
 [RegisterRelic(typeof(SharedRelicPool))]
@@ -200,7 +155,7 @@ public sealed class ApDraftRattled : ApDraftDebuff
         return Task.CompletedTask;
     }
 
-    // NoDrawPower expires at end of turn, so wait until the affected turn has started to apply it.
+    // No Draw ends with the turn, so it is applied once the turn it is meant for has begun.
     public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
     {
         if (player != Owner || !_appliesNextTurn)
@@ -225,8 +180,9 @@ public sealed class ApDraftSlimPickings : ApDraftDebuff
     protected override string ArtName => "bug_buddy";
     public override DraftDebuffTier Tier => DraftDebuffTier.Medium;
 
-    // Rewards rebuilt from specific cards (such as save reloads or events) re-run this hook with
-    // NoCardModelModifications; skip those so a reward never loses two cards.
+    // A reward built around specific cards, such as one restored from a save or offered by an
+    // event, runs this hook again when it is shown. It carries NoCardModelModifications, which
+    // tells the two apart, so no reward loses two cards.
     public override bool TryModifyCardRewardOptions(
         Player player, List<CardCreationResult> cardRewardOptions, CardCreationOptions creationOptions)
     {

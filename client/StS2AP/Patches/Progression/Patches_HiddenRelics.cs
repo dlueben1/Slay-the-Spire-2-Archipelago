@@ -27,7 +27,7 @@ public static class Patches_HiddenRelics
         public static void Postfix(NRelicInventoryHolder __instance)
         {
             RelicModel relic = __instance._relic.Model;
-            if (__instance._amountLabel.Visible && RelicSight.Hides(relic) && !Patches_UnknownRelics.IsExemptFromHiding(relic))
+            if (__instance._amountLabel.Visible && RelicSight.Hides(relic) && !Patches_UnknownRelics.StaysKnown(relic))
                 __instance._amountLabel.SetTextAutoSize(HiddenText);
         }
     }

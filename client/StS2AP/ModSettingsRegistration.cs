@@ -583,7 +583,6 @@ public static class ModSettingsRegistration
         foreach (ApRunModifiers.RunModifierEntry modifier in ApRunModifiers.All)
         {
             string entryId = $"run_modifier_{modifier.OptionName}";
-            string optionName = modifier.OptionName;
             section
                 .AddToggle(
                     entryId,
@@ -596,15 +595,13 @@ public static class ModSettingsRegistration
                             IReadOnlyCollection<string> active = state.Override
                                 ? state.Modifiers
                                 : ArchipelagoClient.Settings?.RunModifiers ?? state.Modifiers;
-                            return active.Contains(optionName);
+                            return active.Contains(modifier.OptionName);
                         },
                         (state, enabled) =>
                         {
-                            var updated = state.Modifiers
-                                .Where(name => !string.Equals(name, optionName, StringComparison.Ordinal))
-                                .ToList();
+                            var updated = state.Modifiers.Where(name => name != modifier.OptionName).ToList();
                             if (enabled)
-                                updated.Add(optionName);
+                                updated.Add(modifier.OptionName);
                             return (state.Override, updated);
                         }),
                     ModSettingsText.Literal(modifier.Description))

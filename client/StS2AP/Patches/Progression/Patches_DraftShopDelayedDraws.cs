@@ -27,7 +27,7 @@ internal static class Patches_DraftShopDelayedDraws
         if (fromHandDraw
             || count <= 0m
             || player.GetRelic<ApDraftDelayedGratification>() is not { } debuff
-            || !debuff.IsInOwnerPlayPhase(player)
+            || !debuff.Delays(player)
             || player.Creature.HasPower<NoDrawPower>())
         {
             return true;

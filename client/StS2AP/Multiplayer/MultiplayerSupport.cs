@@ -879,7 +879,7 @@ public static class MultiplayerSupport
 
         ClientSettings local = ArchipelagoClient.LocalSettings.Value;
         ArchipelagoSettings snapshot = source.Clone();
-        // The host's own Ancient, relic, card and Death Link choices replace the slot's.
+        // The host's own Ancient, relic, card, Run Modifier and Death Link choices replace the slot's.
         snapshot.AncientRelicLocation = AncientSettingsUtility.ForNewRun.Location;
         snapshot.AncientRelicPool = AncientSettingsUtility.ForNewRun.Pool;
         if (local.OverrideRelicRewardsAvailableAnytime)

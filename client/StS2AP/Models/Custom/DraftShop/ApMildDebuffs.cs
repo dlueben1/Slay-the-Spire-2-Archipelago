@@ -1,26 +1,25 @@
-using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.RelicPools;
-using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using StS2AP.Utils;
 using STS2RitsuLib.Interop.AutoRegistration;
 
 namespace StS2AP.Models;
 
+/// <summary>One random curse when taken, which is what the Blitz merchant asks for its best offers.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftCursedDeal : ApDraftDebuff
 {
     protected override string ArtName => "cursed_pearl";
     public override DraftDebuffTier Tier => DraftDebuffTier.Curse;
 
-    public override Task AfterObtained() =>
-        DraftShop.AddRandomCurseToDeck(Owner, new Rng(Owner.RunState.Rng.Seed, "ap_draft_cursed_deal"), this);
+    public override Task AfterObtained() => GainRandomCurse("ap_draft_cursed_deal");
 }
 
 [RegisterRelic(typeof(SharedRelicPool))]
@@ -83,23 +82,24 @@ public sealed class ApDraftHunger : ApDraftDebuff
 
     private int CardsLeft => Math.Max(0, ByAct(1, 1, 2) - CardsEaten);
 
-    public override bool ShowCounter => !IsCanonical && CombatManager.Instance.IsInProgress && CardsLeft > 0;
+    public override bool ShowCounter => IsCounting && CardsLeft > 0;
 
     public override int DisplayAmount => IsCanonical ? 0 : CardsLeft;
 
-    // The game settles destination before card effects run; leave transient cards (PileType.None) alone.
+    // The game settles where a card goes before it takes effect. A card with nowhere to go, such as
+    // a duplicate that vanishes after play, is left alone.
     public override CardLocation ModifyCardPlayResultLocation(
         CardModel card, bool isAutoPlay, ResourceInfo resources, CardLocation cardLocation)
     {
-        if (card.Owner == Owner && card.Type != CardType.Power && CardsLeft > 0 && cardLocation.pileType != PileType.None)
+        if (Eats(card) && CardsLeft > 0 && cardLocation.pileType != PileType.None)
             cardLocation.pileType = PileType.Exhaust;
         return cardLocation;
     }
 
-    // Increment before the card resolves so nested plays triggered by it are not also exhausted.
+    // Counted before the card takes effect, so a card it plays in turn does not get eaten as well.
     public override Task BeforeCardPlayed(CardPlay cardPlay)
     {
-        if (cardPlay.IsFirstInSeries && cardPlay.Card.Owner == Owner && cardPlay.Card.Type != CardType.Power && CardsLeft > 0)
+        if (cardPlay.IsFirstInSeries && Eats(cardPlay.Card) && CardsLeft > 0)
         {
             Flash();
             CardsEaten++;
@@ -112,4 +112,6 @@ public sealed class ApDraftHunger : ApDraftDebuff
         CardsEaten = 0;
         return Task.CompletedTask;
     }
+
+    private bool Eats(CardModel card) => card.Owner == Owner && card.Type != CardType.Power;
 }

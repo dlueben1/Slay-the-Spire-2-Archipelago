@@ -1,23 +1,27 @@
-using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.RelicPools;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Rooms;
 using STS2RitsuLib.Interop.AutoRegistration;
 
 namespace StS2AP.Models;
 
+/// <summary>
+/// Cards from the player's deck cost at least 1 Energy. X-cost cards and cards created during
+/// combat keep their cost.
+/// </summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftFullPrice : ApDraftDebuff
 {
     protected override string ArtName => "runic_cube";
     public override DraftDebuffTier Tier => DraftDebuffTier.Harsh;
 
-    // Late so it overrides ordinary discounts. Relics run in obtain order, so the shop grants this
-    // debuff before any relic boon that makes a card free.
+    // Late, so it has the last word over ordinary discounts. Relics act in the order they were
+    // obtained, so the shop hands this over before a boon that makes a card free.
     public override bool TryModifyEnergyCostInCombatLate(CardModel card, decimal originalCost, out decimal modifiedCost)
     {
         modifiedCost = originalCost;
@@ -29,8 +33,10 @@ public sealed class ApDraftFullPrice : ApDraftDebuff
 }
 
 /// <summary>
-/// Extra draws are intercepted in <c>Patches_DraftShopDelayedDraws</c> because the game's draw hook
-/// does not expose the draw count.
+/// Cards drawn and Energy gained by playing cards arrive at the start of the next turn instead.
+/// The turn's own hand and Energy are unaffected. The draws are caught in
+/// <c>Patches_DraftShopDelayedDraws</c>, because the game's draw hook does not say how many cards
+/// are being drawn.
 /// </summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftDelayedGratification : ApDraftDebuff
@@ -40,13 +46,14 @@ public sealed class ApDraftDelayedGratification : ApDraftDebuff
     protected override string ArtName => "paels_blob";
     public override DraftDebuffTier Tier => DraftDebuffTier.Harsh;
 
-    // Restrict to the Play phase so start-of-turn effects (including delayed payouts) resolve normally.
-    public bool IsInOwnerPlayPhase(Player player) =>
+    // Only the part of the turn where the player acts. Effects at the start of a turn, including
+    // the delayed ones arriving, come through as normal.
+    public bool Delays(Player player) =>
         player == Owner && player.PlayerCombatState?.Phase == PlayerTurnPhase.Play;
 
     public override decimal ModifyEnergyGain(Player player, decimal amount)
     {
-        if (!IsInOwnerPlayPhase(player) || amount <= 0m)
+        if (!Delays(player) || amount <= 0m)
             return amount;
         AssertMutable();
         _energyToDelay += amount;

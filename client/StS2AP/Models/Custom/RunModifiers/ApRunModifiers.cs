@@ -13,6 +13,11 @@ namespace StS2AP.Models;
 /// </summary>
 public static class ApRunModifiers
 {
+    /// <summary>
+    /// One Run Modifier: a run modifier, or one of the draft shop's debuff relics. A relic acts on
+    /// its owner only, so every player gets one.
+    /// </summary>
+    /// <param name="OptionName">The name in the APWorld's RunModifiers option and in slot data.</param>
     public sealed record RunModifierEntry(
         string OptionName,
         string Title,
@@ -85,7 +90,7 @@ public static class ApRunModifiers
             Modifier: ModelDb.Modifier<ApDangerousUnknowns>),
     ];
 
-    private static readonly IReadOnlyDictionary<string, RunModifierEntry> ModifiersByOptionName =
+    private static readonly IReadOnlyDictionary<string, RunModifierEntry> RunModifiersByOptionName =
         All.ToDictionary(entry => entry.OptionName, StringComparer.Ordinal);
 
     /// <summary>
@@ -154,7 +159,7 @@ public static class ApRunModifiers
         var added = new List<ModifierModel>();
         foreach (string optionName in settings.RunModifiers)
         {
-            if (!ModifiersByOptionName.TryGetValue(optionName, out RunModifierEntry? entry))
+            if (!RunModifiersByOptionName.TryGetValue(optionName, out RunModifierEntry? entry))
                 LogUtility.Warn($"Ignoring unknown run modifier '{optionName}' from slot data.");
             else if (entry.Relic != null)
                 GiveToEveryPlayer(runState, entry.Relic);

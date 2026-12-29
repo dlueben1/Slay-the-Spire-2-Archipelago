@@ -931,6 +931,7 @@ public static class ApRunData
         }
         else if (modifierSettings != null && ArchipelagoClient.LocalSettings.Value is { OverrideRunModifiers: true } local)
         {
+            // A multiplayer host's override is already in the settings it shares.
             modifierSettings = modifierSettings.Clone();
             modifierSettings.RunModifiers = local.RunModifiers.ToList();
         }

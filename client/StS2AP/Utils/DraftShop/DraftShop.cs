@@ -2,7 +2,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
-using MegaCrit.Sts2.Core.Extensions;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Random;
@@ -15,34 +15,40 @@ using STS2RitsuLib.RunData;
 namespace StS2AP.Utils;
 
 /// <summary>
-/// Start-of-run draft shop opened between Neow and the first room in singleplayer runs when the
-/// Draft Shop option is enabled.
+/// The draft shop: once per run, between Neow and the first room, the player spends draft tokens on
+/// boons and can take on debuffs for better ones. The tokens come from an earlier run's progress and
+/// from items (<see cref="DraftTokens"/>). Turned on by the Draft Shop option. Singleplayer only.
 /// </summary>
 internal static class DraftShop
 {
     public const int ExtraStrongTokens = 5;
 
-    // Fallback price when Run Modifiers already account for every debuff the top boon could ask for.
+    // What the top boon costs a player whose settings already have every debuff it could cost.
     private const int TopTokens = 8;
 
+    // The first rug takes this many of the small and of the medium offers; the rest are on the second.
     public const int FirstRugOffers = 2;
 
     private const int SmallOffers = 6;
     private const int MediumOffers = 4;
     private const int LargeOffers = 2;
     private const int StrongOffers = 2;
+    // A strong boon costs a curse, a mild debuff, or a medium one that pays these tokens on top. The
+    // top boon costs one of two medium debuffs, or a harsh one that pays these.
     private const int MediumPriceBonus = 3;
     private const int HarshPriceBonus = 5;
     private const int TopMediumPrices = 2;
 
     private static RunSavedData<DraftShopState> s_data = null!;
 
+    /// <summary>Registers the run-save entry. Call it while the mod registers its data.</summary>
     public static void Initialize() =>
         s_data = RitsuLibFramework.GetRunSavedDataStore(ModEntry.ModId).Register(
             key: "ap_draft_shop",
             defaultFactory: () => new DraftShopState(),
             options: new RunSavedDataOptions { SchemaVersion = 1 });
 
+    /// <summary>The player of the current singleplayer AP run, or null when there is none.</summary>
     public static Player? CurrentPlayer =>
         !MultiplayerSupport.IsMultiplayerScope
         && ApSingleplayerSaves.IsHandlingSingleplayerRun
@@ -51,6 +57,10 @@ internal static class DraftShop
             ? LocalContext.GetMe(run)
             : null;
 
+    /// <summary>
+    /// Whether leaving this room should open the shop first: the Ancient at the start of Act 1 has
+    /// finished, and something is still for sale.
+    /// </summary>
     public static bool OpensOnLeaving(out Player player)
     {
         player = CurrentPlayer!;
@@ -62,6 +72,7 @@ internal static class DraftShop
             && StateFor(player).Stock.Any(slot => !slot.Sold);
     }
 
+    /// <summary>The run's shop, stocked the first time it is asked for.</summary>
     public static DraftShopState StateFor(Player player)
     {
         var run = (RunState)player.RunState;
@@ -73,32 +84,37 @@ internal static class DraftShop
         return state;
     }
 
-    // Recomputed dynamically so token items received while the shop is open are spendable immediately.
+    /// <summary>
+    /// The tokens the player can spend now. Worked out each time, so an item that arrives before the
+    /// player leaves the shop still counts.
+    /// </summary>
     public static int AvailableTokens(Player player) => LastingTokens(StateFor(player)) + TemporaryTokens(player);
 
-    // Temporary tokens are spent last so unspent ones carry over to future runs.
+    /// <summary>How many of <see cref="AvailableTokens"/> are temporary. They are spent last, and kept for a later run if not.</summary>
     public static int TemporaryTokens(Player player) =>
         Math.Max(0, DraftTokens.TemporaryForCurrentRun - StateFor(player).TemporarySpent);
 
     private static int LastingTokens(DraftShopState state) =>
-        (DraftTokens.LastTokenEarningRun?.EarnedTokens ?? 0)
-        + DraftTokens.Permanent
-        + state.TokensFromDebuffs
-        - (state.Spent - state.TemporarySpent);
+        (DraftTokens.LastTokenEarningRun?.EarnedTokens ?? 0) + DraftTokens.Permanent + state.Earned - (state.Spent - state.TemporarySpent);
 
-    /// <summary>Syncs the slot's spent temporary token count with the current run's saved state.</summary>
+    /// <summary>
+    /// Brings the slot's record of spent temporary tokens in line with this run: after leaving the
+    /// shop, or after reloading to before a purchase.
+    /// </summary>
     public static void SettleTemporaryTokens()
     {
         if (CurrentPlayer is { } player && s_data.TryGet((RunState)player.RunState, out DraftShopState state))
             DraftTokens.RecordSpent(state.TemporarySpent);
     }
 
+    /// <summary>Changes the shop and saves the change.</summary>
     public static void Modify(Player player, Action<DraftShopState> change)
     {
         StateFor(player);
         s_data.Modify((RunState)player.RunState, change);
     }
 
+    /// <summary>For the test command: a new stock with nothing sold.</summary>
     public static void Reroll(Player player) => Modify(player, state =>
     {
         state.Roll++;
@@ -106,21 +122,21 @@ internal static class DraftShop
         FillStock(state, player);
     });
 
-    internal static async Task AddRandomCurseToDeck(Player player, Rng rng, RelicModel? sourceRelic = null)
+    public static async Task AddRandomCurse(Player player, Rng rng)
     {
         IEnumerable<CardModel> curses = ModelDb.CardPool<CurseCardPool>()
             .GetUnlockedCards(player.UnlockState, player.RunState.CardMultiplayerConstraint)
             .Where(card => card.CanBeGeneratedByModifiers);
-        if (rng.NextItem(curses) is not { } curse)
-            return;
-        sourceRelic?.Flash();
-        CardCmd.PreviewCardPileAdd(
-            await CardPileCmd.Add(player.RunState.CreateCard(curse, player), PileType.Deck));
+        if (rng.NextItem(curses) is { } curse)
+        {
+            CardCmd.PreviewCardPileAdd(
+                await CardPileCmd.Add(player.RunState.CreateCard(curse, player), PileType.Deck));
+        }
     }
 
     private static void FillStock(DraftShopState state, Player player)
     {
-        // Dedicated RNG stream so stocking the shop never shifts the run's other rolls.
+        // The shop has its own random stream, so it never changes the run's other rolls.
         var rng = new Rng(player.RunState.Rng.Seed, $"ap_draft_shop_{state.Roll}");
         state.Stock =
         [
@@ -131,21 +147,15 @@ internal static class DraftShop
             .. PickOffers(DraftShelf.Large, LargeOffers),
         ];
 
-        List<string> mild = DraftOffers.AvailableDebuffs(player, DraftDebuffTier.Mild)
-            .ToList().UnstableShuffle(rng).Select(debuff => debuff.Id.Entry).ToList();
-        List<string> medium = DraftOffers.AvailableDebuffs(player, DraftDebuffTier.Medium)
-            .ToList().UnstableShuffle(rng).Select(debuff => debuff.Id.Entry).ToList();
-        List<string> curse = DraftOffers.AvailableDebuffs(player, DraftDebuffTier.Curse)
-            .ToList().UnstableShuffle(rng).Select(debuff => debuff.Id.Entry).ToList();
-        List<string> harsh = DraftOffers.AvailableDebuffs(player, DraftDebuffTier.Harsh)
-            .ToList().UnstableShuffle(rng).Select(debuff => debuff.Id.Entry).ToList();
-
+        List<string> mild = PickDebuffs(DraftDebuffTier.Mild);
+        List<string> medium = PickDebuffs(DraftDebuffTier.Medium);
         foreach (string debuff in mild.Take(1).Concat(medium.Take(1)))
             state.Stock.Add(new DraftStockSlot { Shelf = DraftShelf.Debuff, Offer = debuff });
-
-        // Partition mild/medium slices so the same debuff is never offered both for tokens and as a price.
-        state.StrongPrices = [.. curse, .. mild.Skip(1).Take(1), .. medium.Skip(1).Take(1)];
-        state.TopPrices = [.. medium.Skip(2).Take(TopMediumPrices), .. harsh.Take(1)];
+        // The same debuff is never both a price and a way to earn tokens.
+        state.StrongPrices =
+            [.. PickDebuffs(DraftDebuffTier.Curse), .. mild.Skip(1).Take(1), .. medium.Skip(1).Take(1)];
+        state.TopPrices =
+            [.. medium.Skip(2).Take(TopMediumPrices), .. PickDebuffs(DraftDebuffTier.Harsh).Take(1)];
 
         LogUtility.Info(
             $"Draft shop stock (roll {state.Roll}): "
@@ -156,11 +166,7 @@ internal static class DraftShop
         List<DraftStockSlot> PickOffers(DraftShelf shelf, int count)
         {
             var slots = new List<DraftStockSlot>();
-            List<DraftOffer> candidates = DraftOffers.All
-                .Where(offer => offer.Shelf == shelf && offer.IsUseful(player))
-                .ToList()
-                .UnstableShuffle(rng);
-            foreach (DraftOffer offer in candidates)
+            foreach (DraftOffer offer in Shuffled(DraftOffers.All.Where(offer => offer.Shelf == shelf && offer.IsUseful(player))))
             {
                 if (slots.Count == count)
                     break;
@@ -169,8 +175,24 @@ internal static class DraftShop
             }
             return slots;
         }
+
+        List<string> PickDebuffs(DraftDebuffTier tier) =>
+            Shuffled(DraftOffers.AvailableDebuffs(player, tier)).Select(debuff => debuff.Id.Entry).ToList();
+
+        List<T> Shuffled<T>(IEnumerable<T> items)
+        {
+            List<T> left = items.ToList(), order = [];
+            while (left.Count > 0)
+            {
+                int index = rng.NextInt(left.Count);
+                order.Add(left[index]);
+                left.RemoveAt(index);
+            }
+            return order;
+        }
     }
 
+    /// <summary>Puts an offer on a slot, or returns null when none of its kinds fits this player.</summary>
     public static DraftStockSlot? TryStock(DraftOffer offer, Player player, Rng rng)
     {
         string? param = null;
@@ -187,8 +209,10 @@ internal static class DraftShop
     public static DraftPurchase PurchaseFor(Player player, DraftStockSlot slot) =>
         new(player, slot.Param, $"ap_draft_shop_{StateFor(player).Roll}_{slot.Offer}");
 
+    /// <summary>What a debuff pays when it is taken for tokens.</summary>
     public static int Payout(ApDraftDebuff debuff) => debuff.Tier == DraftDebuffTier.Mild ? 3 : 6;
 
+    /// <summary>The tokens a boon comes with when it is paid for with a harsher debuff than it has to be.</summary>
     public static int PriceBonus(DraftShelf shelf, ApDraftDebuff debuff) => (shelf, debuff.Tier) switch
     {
         (DraftShelf.Strong, DraftDebuffTier.Medium) => MediumPriceBonus,
@@ -196,7 +220,10 @@ internal static class DraftShop
         _ => 0,
     };
 
-    /// <summary>Token price of <paramref name="slot"/>, or null when it is paid with a debuff choice.</summary>
+    /// <summary>
+    /// What a slot costs in tokens right now, or null when it costs a debuff instead. Strong and top
+    /// boons cost tokens when there is no debuff left to ask for.
+    /// </summary>
     public static int? TokenPrice(Player player, DraftStockSlot slot) => slot.Shelf switch
     {
         DraftShelf.Strong => DebuffPrices(player, slot).Count > 0 ? null : ExtraStrongTokens,
@@ -205,6 +232,7 @@ internal static class DraftShop
         _ => DraftOffers.Find(slot.Offer)?.TokenCost ?? 0,
     };
 
+    /// <summary>The debuffs a slot can be paid with. Empty when it costs tokens.</summary>
     public static IReadOnlyList<ApDraftDebuff> DebuffPrices(Player player, DraftStockSlot slot)
     {
         DraftShopState state = StateFor(player);
@@ -222,6 +250,11 @@ internal static class DraftShop
             .ToList();
     }
 
+    /// <summary>
+    /// Buys a slot. <paramref name="debuffPaid"/> is the debuff the player picked for a boon that
+    /// costs one. Returns false, with nothing spent, when the player backed out of the boon's own
+    /// choice.
+    /// </summary>
     public static async Task<bool> Buy(Player player, DraftStockSlot slot, ApDraftDebuff? debuffPaid)
     {
         if (slot.Sold)
@@ -231,7 +264,7 @@ internal static class DraftShop
         {
             if (DraftOffers.FindDebuff(slot.Offer) is not { } debuff)
                 return false;
-            Modify(player, state => state.TokensFromDebuffs += Payout(debuff));
+            Modify(player, state => state.Earned += Payout(debuff));
             MarkSold();
             await RelicCmd.Obtain(debuff.ToMutable(), player);
             return true;
@@ -243,24 +276,26 @@ internal static class DraftShop
         if (AvailableTokens(player) < tokenCost)
             return false;
 
-        if (offer.IsRelic && debuffPaid != null)
-            await RelicCmd.Obtain(debuffPaid.ToMutable(), player);
+        if (offer.IsRelic)
+            await TakeDebuff();
         if (!await offer.Buy(PurchaseFor(player, slot)))
             return false;
-        // Choice offers obtain their debuff after resolving so backing out costs nothing.
-        if (!offer.IsRelic && debuffPaid != null)
-            await RelicCmd.Obtain(debuffPaid.ToMutable(), player);
+        // Paid last, so backing out costs nothing and the debuff cannot spoil what it paid for.
+        if (!offer.IsRelic)
+            await TakeDebuff();
 
         Modify(player, state =>
         {
             int temporary = Math.Max(0, tokenCost - LastingTokens(state));
             state.Spent += tokenCost;
             state.TemporarySpent += temporary;
-            state.TokensFromDebuffs += debuffPaid == null ? 0 : PriceBonus(slot.Shelf, debuffPaid);
+            state.Earned += debuffPaid == null ? 0 : PriceBonus(slot.Shelf, debuffPaid);
         });
         SettleTemporaryTokens();
         MarkSold();
         return true;
+
+        Task TakeDebuff() => debuffPaid == null ? Task.CompletedTask : RelicCmd.Obtain(debuffPaid.ToMutable(), player);
 
         void MarkSold()
         {
