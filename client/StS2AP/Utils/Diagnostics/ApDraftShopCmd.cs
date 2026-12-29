@@ -36,7 +36,7 @@ public sealed class ApDraftShopCmd : AbstractConsoleCmd
             case "tokens":
                 if (args.Length < 2 || !int.TryParse(args[1], out int tokens) || tokens < 0)
                     return new CmdResult(false, $"Usage: {CmdName} tokens <count>");
-                DraftShop.Modify(player, state => state.Earned += tokens - DraftShop.AvailableTokens(player));
+                DraftShop.Modify(player, state => state.TokensFromDebuffs += tokens - DraftShop.AvailableTokens(player));
                 ApDraftShopScreen.RefreshIfOpen();
                 return new CmdResult(true, $"The draft shop now has {tokens} tokens to spend.");
             case "reroll":

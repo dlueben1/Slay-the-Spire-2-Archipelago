@@ -46,7 +46,7 @@ public sealed class DraftShopState
     public int Roll { get; set; }
 
     /// <summary>Tokens gained in the shop itself, by taking debuffs.</summary>
-    public int Earned { get; set; }
+    public int TokensFromDebuffs { get; set; }
 
     public int Spent { get; set; }
 

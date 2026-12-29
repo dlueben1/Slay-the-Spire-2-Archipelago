@@ -2,6 +2,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Extensions;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.CardPools;
@@ -95,7 +96,7 @@ internal static class DraftShop
         Math.Max(0, DraftTokens.TemporaryForCurrentRun - StateFor(player).TemporarySpent);
 
     private static int LastingTokens(DraftShopState state) =>
-        (DraftTokens.LastTokenEarningRun?.EarnedTokens ?? 0) + DraftTokens.Permanent + state.Earned - (state.Spent - state.TemporarySpent);
+        (DraftTokens.LastTokenEarningRun?.EarnedTokens ?? 0) + DraftTokens.Permanent + state.TokensFromDebuffs - (state.Spent - state.TemporarySpent);
 
     /// <summary>
     /// Brings the slot's record of spent temporary tokens in line with this run: after leaving the
@@ -166,7 +167,7 @@ internal static class DraftShop
         List<DraftStockSlot> PickOffers(DraftShelf shelf, int count)
         {
             var slots = new List<DraftStockSlot>();
-            foreach (DraftOffer offer in Shuffled(DraftOffers.All.Where(offer => offer.Shelf == shelf && offer.IsUseful(player))))
+            foreach (DraftOffer offer in DraftOffers.All.Where(offer => offer.Shelf == shelf && offer.IsUseful(player)).ToList().UnstableShuffle(rng))
             {
                 if (slots.Count == count)
                     break;
@@ -177,19 +178,7 @@ internal static class DraftShop
         }
 
         List<string> PickDebuffs(DraftDebuffTier tier) =>
-            Shuffled(DraftOffers.AvailableDebuffs(player, tier)).Select(debuff => debuff.Id.Entry).ToList();
-
-        List<T> Shuffled<T>(IEnumerable<T> items)
-        {
-            List<T> left = items.ToList(), order = [];
-            while (left.Count > 0)
-            {
-                int index = rng.NextInt(left.Count);
-                order.Add(left[index]);
-                left.RemoveAt(index);
-            }
-            return order;
-        }
+            DraftOffers.AvailableDebuffs(player, tier).ToList().UnstableShuffle(rng).Select(debuff => debuff.Id.Entry).ToList();
     }
 
     /// <summary>Puts an offer on a slot, or returns null when none of its kinds fits this player.</summary>
@@ -264,7 +253,7 @@ internal static class DraftShop
         {
             if (DraftOffers.FindDebuff(slot.Offer) is not { } debuff)
                 return false;
-            Modify(player, state => state.Earned += Payout(debuff));
+            Modify(player, state => state.TokensFromDebuffs += Payout(debuff));
             MarkSold();
             await RelicCmd.Obtain(debuff.ToMutable(), player);
             return true;
@@ -289,7 +278,7 @@ internal static class DraftShop
             int temporary = Math.Max(0, tokenCost - LastingTokens(state));
             state.Spent += tokenCost;
             state.TemporarySpent += temporary;
-            state.Earned += debuffPaid == null ? 0 : PriceBonus(slot.Shelf, debuffPaid);
+            state.TokensFromDebuffs += debuffPaid == null ? 0 : PriceBonus(slot.Shelf, debuffPaid);
         });
         SettleTemporaryTokens();
         MarkSold();
