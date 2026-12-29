@@ -20,14 +20,13 @@ using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using StS2AP.Patches;
 using StS2AP.Utils;
-using PageButtons = StS2AP.Patches.Patches_ShopPages.SpawnApPage;
 
 namespace StS2AP.UI;
 
 /// <summary>
 /// The draft shop's screen (see <see cref="DraftShop"/>). Reuses the game's merchant scene inside an
 /// overlay screen so card/relic selection overlays stack cleanly on top of it, with a second rug
-/// navigated via <see cref="Patches_ShopPages"/>'s page buttons.
+/// navigated via <see cref="ShopPageButtons"/>.
 /// </summary>
 public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
 {
@@ -221,25 +220,25 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
             rug.AddChild(helpArea);
         }
 
-        _nextPageButton = PageButtons.BuildNavButton(
-            _merchant, "More >", Patches_ShopPages.NextPageHotkeys, () => ShowPage(1));
-        _previousPageButton = PageButtons.BuildNavButton(
-            _merchant, "< Back", Patches_ShopPages.PreviousPageHotkeys, () => ShowPage(0));
+        _nextPageButton = ShopPageButtons.BuildNavButton(
+            _merchant, "More >", ShopPageButtons.NextPageHotkeys, () => ShowPage(1));
+        _previousPageButton = ShopPageButtons.BuildNavButton(
+            _merchant, "< Back", ShopPageButtons.PreviousPageHotkeys, () => ShowPage(0));
         foreach (Control button in new[] { _nextPageButton, _previousPageButton })
         {
             if (button is NBackButton arrow)
-                PageButtons.TintShopNavBackground(arrow);
+                ShopPageButtons.TintShopNavBackground(arrow);
             AddChild(button);
             button.Visible = false;
         }
         if (_nextPageButton is NBackButton next)
-            PageButtons.FlipButtonArtwork(next);
+            ShopPageButtons.FlipButtonArtwork(next);
 
         TaskHelper.RunSafely(PlaceButtonsAfterFrame());
 
         async Task PlaceButtonsAfterFrame()
         {
-            await PageButtons.PositionEdgeButtonsDeferred(_merchant, this, _nextPageButton, _previousPageButton);
+            await ShopPageButtons.PositionEdgeButtonsDeferred(_merchant, this, _nextPageButton, _previousPageButton);
             if (!IsInstanceValid(this) || !IsInsideTree())
                 return;
             _pageButtonsPlaced = true;
@@ -270,14 +269,14 @@ public sealed partial class ApDraftShopScreen : Control, IOverlayScreen
             return;
         bool usable = Visible && _merchant.IsOpen && _pages[1].Count > 0;
         if (usable && _page == 0)
-            Patches_ShopPages.EnableNavButton(_nextPageButton);
+            ShopPageButtons.EnableNavButton(_nextPageButton);
         else
-            Patches_ShopPages.DisableAndHideNavButton(_nextPageButton);
+            ShopPageButtons.DisableAndHideNavButton(_nextPageButton);
 
         if (usable && _page == 1)
-            Patches_ShopPages.EnableNavButton(_previousPageButton);
+            ShopPageButtons.EnableNavButton(_previousPageButton);
         else
-            Patches_ShopPages.DisableAndHideNavButton(_previousPageButton);
+            ShopPageButtons.DisableAndHideNavButton(_previousPageButton);
     }
 
     private void LayOutWares()
