@@ -35,8 +35,11 @@
              Link="Persistence\ApProgressiveStarterKindState.cs" />
     <Compile Include="..\StS2AP\Models\ApProgressiveStarterActionMessage.cs"
              Link="Models\ApProgressiveStarterActionMessage.cs" />
-    <Compile Include="..\StS2AP\Models\Rewards\Grants\ApRewardGrants.cs" Link="Models\Rewards\Grants\ApRewardGrants.cs" />
-    <Compile Include="..\StS2AP\Models\Rewards\Specs\ApRewardSpecs.cs" Link="Models\Rewards\Specs\ApRewardSpecs.cs" />
+    <Compile Include="..\StS2AP\Models\Rewards\Grants\ApGrantId.cs" Link="Models\Rewards\Grants\ApGrantId.cs" />
+    <Compile Include="..\StS2AP\Models\Rewards\Specs\ApMirroredRewardSpec.cs" Link="Models\Rewards\Specs\ApMirroredRewardSpec.cs" />
+    <Compile Include="..\StS2AP\Models\Rewards\Specs\ApMenuGoldSpec.cs" Link="Models\Rewards\Specs\ApMenuGoldSpec.cs" />
+    <Compile Include="..\StS2AP\Models\Rewards\Specs\ApRewardMenuSpec.cs" Link="Models\Rewards\Specs\ApRewardMenuSpec.cs" />
+    <Compile Include="..\StS2AP\Models\Rewards\Grants\ApGoldClaim.cs" Link="Models\Rewards\Grants\ApGoldClaim.cs" />
     <Compile Include="..\StS2AP\Persistence\ApReplicaConstructionState.cs"
              Link="Persistence\ApReplicaConstructionState.cs" />
     <Compile Include="..\StS2AP\Utils\Connection\ApSlotData.cs" Link="Utils\Connection\ApSlotData.cs" />
@@ -55,6 +58,7 @@
     <Compile Include="..\StS2AP\Utils\DeathLink\DeathLinkEventLedger.cs" Link="Utils\DeathLink\DeathLinkEventLedger.cs" />
     <Compile Include="..\StS2AP\Utils\Rewards\UniversalBuffGold.cs" Link="Utils\Rewards\UniversalBuffGold.cs" />
     <Compile Include="..\StS2AP\Data\ItemTable.cs" Link="Data\ItemTable.cs" />
+    <Compile Include="..\StS2AP\Utils\Rewards\CombatEffectActionMessage.cs" Link="Utils\Rewards\CombatEffectActionMessage.cs" />
     <Compile Include="..\StS2AP\Utils\Rewards\CombatEffectReceiptQueue.cs" Link="Utils\Rewards\CombatEffectReceiptQueue.cs" />
     <Compile Include="..\StS2AP\Persistence\CombatEffectLimit.cs" Link="Persistence\CombatEffectLimit.cs" />
     <Compile Include="..\StS2AP\Utils\Rewards\BonusRewardSelectionKey.cs" Link="Utils\Rewards\BonusRewardSelectionKey.cs" />
