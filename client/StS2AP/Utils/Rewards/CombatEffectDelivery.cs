@@ -167,7 +167,6 @@ internal sealed class CombatEffectDelivery
             if (ConsumedIndex(owner) > queue.LastConsumedIndex)
                 ConsumeLocal(ConsumedIndex(owner));
             if (!queue.TryPeek(out var entry)
-                || MultiplayerSupport.IsMultiplayerScope
                 || !ReferenceEquals(player, GameUtility.CurrentPlayer)
                 || !await ApplyQueuedEffect(entry.EffectType, entry.ItemIndex, combat, player, run,
                     owner, new BlockingPlayerChoiceContext()))
