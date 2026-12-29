@@ -47,7 +47,7 @@ The dev console command `ap_release_missing` sends all of a missing character's 
 ## Connecting says a character is not loaded
 
 - Check that the character's mod is subscribed and enabled on the mods screen in the game's Settings, then restart the game.
-- Alchemist, Runesmith, Witch, Tailor and Engineer use the IDs from their beta-branch Workshop editions. Their main-branch editions can use different IDs, so the name in your YAML does not match. For your next game, use the internal ID shown in **Archipelago Settings** instead of the name. For a game that is already generated, connect anyway and play with the character missing.
+- Alchemist, Runesmith, Witch, Tailor and Engineer use the IDs from their beta-branch Workshop editions. Their main-branch editions can use different IDs, so the ID in your YAML does not match. For your next game, use the internal ID shown in **Archipelago Settings** instead of the listed one. For a game that is already generated, connect anyway and play with the character missing.
 
 ## The game crashes with a modded character
 
@@ -57,14 +57,18 @@ That mod may not be compatible with the Archipelago mod. Try a test game with on
 
 Checkpoints saved with a different set of mods may not load. Start a new run; your other checkpoints are kept.
 
+## Generation says a name is a display name
+
+`'Watcher' is the display name of a predefined modded character` means the YAML uses a character's display name, which is no longer accepted. Replace it with the internal ID given in the error, such as `WATCHER-WATCHER`.
+
 ## Generation fails with too many characters
 
 `StS 2 only supports 20 characters without a predefined name` means the YAML selects more than 20 characters that are not on the predefined list. Select fewer modded characters, or use `pick_num_characters` to pick a smaller set from them.
 
 ## Multiplayer shows a mod mismatch
 
-Everyone in the lobby needs every character mod that anyone uses, at the same version, even players who will not pick that character. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/multiplayer_setup_en.md#everyone-needs-the-same-mods).
+Everyone in the lobby needs every character mod that anyone uses, at the same version, even players who will not pick that character. See the [multiplayer setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/multiplayer_setup_en.md#everyone-needs-the-same-mods).
 
 ## Still stuck?
 
-The [troubleshooting guide on GitHub](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/troubleshooting_en.md) covers problems that are not about modded characters and explains how to ask for help.
+The [troubleshooting guide on GitHub](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/troubleshooting_en.md) covers problems that are not about modded characters and explains how to ask for help.

@@ -20,9 +20,9 @@ This mod is currently in 2.0 stage and is practically feature-parity with the AP
 > [!WARNING]
 > The mod only supports English at the moment, but as we understand localization better, we can work with the community to support more languages
 
-# [Setup Guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/setup_en.md)
+# [Setup Guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/setup_en.md)
 
-The [setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/setup_en.md) covers installing the mod, making your YAML, generating and hosting a game, connecting, and playing in multiplayer.
+The [setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/setup_en.md) covers installing the mod, making your YAML, generating and hosting a game, connecting, and playing in multiplayer.
 
 ## Installing the Mod
 
