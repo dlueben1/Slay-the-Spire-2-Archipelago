@@ -1,6 +1,6 @@
 # Finding a modded character ID
 
-Every modded character is entered by its full internal ID, in `modded_characters`, as an `advanced_characters` key, or in `unlocked_character`. [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md) lists the characters with their own Archipelago names, each with its internal ID, its mod and the mod's Steam Workshop page. Their display names, such as Watcher, are not accepted in a YAML: another Watcher mod's internal ID is `WATCHER`.
+Every modded character is entered by its full internal ID, in `modded_characters`, as an `advanced_characters` key, or in `unlocked_character`. [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md) lists the characters with their own Archipelago names, each with its internal ID, its mod and the mod's Steam Workshop page. Their display names, such as Watcher, are not accepted in a YAML: another Watcher mod's internal ID is `WATCHER`.
 
 > [!NOTE]
 > Alchemist, Runesmith, Witch, Tailor and Engineer use the IDs from those mods' beta-branch Workshop editions. If you play the main-branch edition and connecting reports that the character is not loaded, use the internal ID shown in-game instead of the listed one.

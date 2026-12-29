@@ -30,7 +30,7 @@ class ModdedCharacters(OptionList):
     """Modded characters to include when Advanced Characters is disabled. Enter each character's
     full internal ID, such as WATCHER-WATCHER. Display names such as Watcher are not accepted.
     Predefined characters, with their internal IDs and mods, are listed at
-    https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
+    https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/docs/predefined-characters.md
     Any number of predefined characters can be present in the generated character set, but at
     most 20 characters without a predefined name.
     Duplicate IDs are removed, keeping the first occurrence. Predefined characters use their
@@ -93,7 +93,7 @@ class UnlockedCharacter(TextChoice):
     without Ironclad and leave this unset. Enter "" to start with a random character.
     For a modded character, enter its full internal ID.
     Predefined characters, with their internal IDs and mods, are listed at
-    https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md"""
+    https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/docs/predefined-characters.md"""
     display_name = "Unlocked Character"
     default = 0
     # Choice's metaclass reads these attributes; keep UI indices separate from AP ID blocks.
@@ -606,7 +606,7 @@ class CharacterOptions(OptionDict):
     If using a modded character:
     Enter its full internal ID, such as WATCHER-WATCHER.
     Predefined characters, with their internal IDs and mods, are listed at
-    https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
+    https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/docs/predefined-characters.md
 
     If you don't know the exact ID to enter with the mod installed go to
     `Archipelago Settings -> Archipelago` to view a list of installed modded character IDs.

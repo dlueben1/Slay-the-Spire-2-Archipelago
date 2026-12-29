@@ -11,8 +11,10 @@ that character:
 - **Items:** `Ironclad Relic` is a relic for Ironclad's runs. It does nothing for Silent.
 - **Locations:** `Silent Combat Gold 20` is a check you can only earn while playing Silent.
 
-Modded characters use their predefined name, such as `Watcher Relic`. Modded
-characters without one use `Custom Character 1`, `Custom Character 2` and so on.
+[Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/predefined_characters_en.md)
+use their display name here, such as `Watcher Relic`, even though your YAML needs their
+internal ID (`WATCHER-WATCHER`). Other modded characters use `Custom Character 1`,
+`Custom Character 2` and so on, in YAML order.
 Buffs, traps, Bonus Items and Sight items have no character name and work for every
 character.
 
@@ -46,7 +48,7 @@ Things to know:
   covers every character's items, so it's usually better to hint one character's item
   by name. Groups: Gold, Campfire Upgrades, Shop Slots, Character Unlocks, Potions,
   Card Rewards, Rare Card Rewards, Relics, Ancients, Ascension Downs, Starter Upgrades,
-  Buffs, Traps, Bonus Items.
+  Buffs, Traps, Bonus Items, Sights.
 - The mod hints some checks for you. Entering a shop hints the items on its
   Archipelago page, and entering a campfire hints its campfire checks, at no cost.
 
@@ -70,6 +72,20 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 | `Shop Slot 1`–`16` | Buying from the Archipelago page of a shop. Act 1 shops offer up to Shop Slot 5, Act 2 up to 10, Act 3 up to 16. How many slots exist depends on your shop slot options. Blitz merchants sell them too. | **Shop Sanity** |
 | `Reached Floor 1`–`49` | Reaching that floor. Floor 17 is the Act 1 boss, 33 is the Act 2 boss, and 48 is the Act 3 boss (49 is the second boss with Double Boss). Reaching a floor also sends every floor below it. | **Include Floor Checks** |
 | `Press Start` | Starting your first run with that character. | Characters that start locked |
+
+### What changed in APWorld 1.5.0
+
+- **Relic checks are split in two.** `Relic 1`–`10` used to count elites and treasure
+  chests together. Now `Chest Relic 1`–`3` only count chests and `Elite Relic 1`–`7`
+  only count elites, so the name tells you where to go.
+- **Treasure chest gold is now a check.** With **Gold Sanity**, your first three chests in
+  a run each send a `Chest Gold` check instead of giving their gold. There is a matching
+  `Chest Gold` item worth 47 gold.
+- **Elites have a bonus check.** With **Gold Sanity**, your first seven elites in a run
+  each send an `Elite Gold` check as well.
+
+Games generated with an older APWorld keep the old checks: hint `Relic 1`–`10` there, and
+chests give their gold as normal.
 
 ### Going for a late check
 
@@ -129,8 +145,8 @@ These have no character name.
 |---|---|
 | Buffs (`Strength`, `Vigor`, `Free Attack`, `Post-Combat Card Upgrade`, ...) | One-time help. Buffs wait in a queue and one applies per combat, to whichever character you're playing. |
 | Traps (`Weak Trap`, `Vakuu Trap`, `Dazed Trap`, ...) | One-time trouble for a combat, such as Weak for a turn or Dazed in your draw pile. |
-| `Bonus Wax Relic` | A Bonus Item: a wax relic you can claim from the reward menu in every run, on any character. |
-| `Intent Sight`, `Health Sight`, `Pile Sight`, `Map Sight`, `Card Sight` | Only with the matching Hidden challenge option. Any one copy shows intents, health, your piles, the full map or your cards again for every character. |
+| Bonus Items (`Bonus Wax Relic`, `Bonus Relic`, `Bonus Enchantment`, `Bonus Enchanted Cards`, `Bonus Max HP`, `Bonus Cards`) | An extra reward you can claim from the reward menu once in every run, on any character. |
+| `Intent Sight`, `Health Sight`, `Pile Sight`, `Map Sight`, `Card Sight`, `Relic Sight` | Only with the matching Hidden challenge option. Any one copy shows intents, health, your piles, the full map, your cards or your relics again for every character. A second copy adds its Sight Bonus, if your YAML has it on. |
 
 ## What to hint when you're stuck
 

@@ -146,11 +146,12 @@ version changes; a test keeps the RitsuLib version in step with
 `client/StS2AP/Archipelago.json`.
 
 Keep setup instructions in [the player setup guide](../world/spire2/docs/setup_en.md)
-rather than in release notes. Release notes link to the guide's copy on the
-`setup-docs-do-not-delete` branch, which is kept for stable documentation links,
-and a test rejects setup links to any other branch. Update that branch when
-setup steps change. The player requirement is Archipelago Launcher v0.6.7+ for
-generation, independent of the 0.6.8 environment used to test/build releases here.
+rather than in release notes. Release notes link to the guide on `main`, and a
+test rejects setup links to any other branch. Published links stay live, so don't
+move or rename the player guides. Older releases link to the
+`setup-docs-do-not-delete` branch, so keep that branch too. The player
+requirement is Archipelago Launcher v0.6.7+ for generation, independent of the
+0.6.8 environment used to test/build releases here.
 Manual assets use `spire2.apworld`; CI uses a versioned filename. Both include
 the YAML template, and the setup guide covers both APWorld naming conventions.
 

@@ -2,7 +2,7 @@
 
 Slay the Spire II Archipelago works with the game's built-in co-op. This guide
 covers what changes when you play together. Install the mod and prepare your
-YAML with the [setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/setup_en.md) first.
+YAML with the [setup guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/setup_en.md) first.
 
 > [!IMPORTANT]
 > Play multiplayer on the game's **beta branch**. Beta 0.113.0 changed the game's
@@ -147,6 +147,76 @@ hosts again, copy a new link.
 - **Anytime** Ancient rewards are recommended. With **Start of Act**, Ancient
   rewards missed before a checkpoint cannot be claimed later in that run.
 
+## FAQ
+
+### How does multiplayer work with Archipelago?
+
+One person connects to their AP slot and hosts a normal co-op run, and everyone else
+joins it. You can either all connect to the same slot (one YAML) and do its checks
+together, or each connect to your own slot (one YAML each). You can also mix the two.
+See [Two ways to join](#two-ways-to-join).
+
+### Can three people with three different YAMLs play in the same run?
+
+Yes. Each player sends checks and receives items for their own slot. See
+[One slot per player](#one-slot-per-player).
+
+### Whose settings does the run use?
+
+Settings that affect the whole run come from the host's slot: Ascensions, Boons, Run
+Modifiers, enemy HP and damage scaling, Dread Mode and Blitz Merchant Chance. The other
+players' versions of these are ignored for that run. Settings about your own checks and
+rewards, such as your sanities, Ancient options and Death Link, come from your own slot.
+
+### Why does the run mostly follow the host's settings?
+
+To avoid desyncs and state divergences. Every player's game has to build exactly the same
+run, so there has to be a single source of truth, and that is the host.
+
+### If we win, whose character gets the win?
+
+Everyone's, not just the host's. Each player connected to a slot gets the win for the
+character they played, on their own slot. If you share a slot and play different
+characters, all of those characters count as won. A vanilla guest's character doesn't
+count for any slot.
+
+### Does Death Link trigger when one player dies, or when the whole team loses?
+
+When one player dies. Each player with Death Link on sends one whenever their own
+character dies, even if the rest of the team survives and wins the fight. The game
+revives dead players after a won combat, so one run can send several.
+
+A death caused by a Death Link you received doesn't send another one.
+
+### What if only some of us have Death Link on?
+
+Only the players with it on send and receive Death Links. When one arrives, it damages
+only the players who have it on, not the rest of the team. That includes Death Links from
+your own teammates: if two of you have it on and one dies, the other one is hit.
+
+### I have Death Link on, but nothing happens when I receive one. Why?
+
+Check your **Death Link Damage Percent**. It is 0 by default, which deals no damage, and
+Death Fragments are disabled in multiplayer. Set it above 0 to take damage; 100 kills you.
+Outside combat, a Death Link waits until your next fight.
+
+### Should we lock characters?
+
+If you each have your own slot, we recommend starting with every character unlocked: set
+`lock_characters: "unlocked"` in each YAML. You can then always pair the same characters,
+for example player A's Silent with player B's Ironclad, and keep continuing that campaign.
+
+With locked characters, you won't receive your unlocks at the same time. You end up
+hopping between pairings and starting many more runs instead of continuing the last one.
+
+Pairing works best when each of you has the same number of characters, so nobody is left
+with one that has no partner.
+
+### How many characters should we goal with?
+
+Fewer than you would alone, since multiplayer runs take much longer. About half is a good
+start. See [Plan for a slower game](#plan-for-a-slower-game).
+
 ## Troubleshooting
 
-See the [multiplayer section of the troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/troubleshooting_en.md#multiplayer).
+See the [multiplayer section of the troubleshooting guide](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/main/world/spire2/docs/troubleshooting_en.md#multiplayer).
