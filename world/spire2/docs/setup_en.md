@@ -39,8 +39,9 @@ one is the YAML Builder at <https://sts2ap.terairk.dev/#/builder>. It walks thro
 every option and downloads a finished YAML, and it can import a YAML you already have
 to edit it.
 
-**Modded characters (optional):** see [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md)
-for those with ready-made names and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md)
+**Modded characters (optional):** enter each one by its full internal ID, such as
+`WATCHER-WATCHER`. Display names such as `Watcher` are not accepted. See [Predefined modded characters](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md)
+for the IDs of popular characters and [Finding a modded character ID](https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/modded_characters_en.md)
 for any other.
 
 Other ways to make a YAML:

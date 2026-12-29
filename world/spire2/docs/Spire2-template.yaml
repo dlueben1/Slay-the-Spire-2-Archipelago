@@ -28,16 +28,17 @@ Slay the Spire II:
     - "Silent"
     - "Necrobinder"
 
-  # Extra modded characters, by predefined display name (e.g. Watcher) or full internal ID.
+  # Extra modded characters, by full internal ID, e.g. "WATCHER-WATCHER". Any letter case works,
+  # but display names such as Watcher are not accepted.
   # Any number of predefined characters; at most 20 characters without a predefined name.
   # The mod must be installed; installed IDs are listed in-game under Archipelago Settings.
-  # Predefined characters, their internal IDs and their mods: https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/docs/predefined-characters.md
+  # Predefined characters, their internal IDs and their mods: https://github.com/dlueben1/Slay-the-Spire-2-Archipelago/blob/setup-docs-do-not-delete/world/spire2/docs/predefined_characters_en.md
   modded_characters: []
 
-  # Randomly pick this many characters from the lists above. 0-37; 0 uses all of them.
+  # Randomly pick this many characters from the lists above. 0-49; 0 uses all of them.
   pick_num_characters: 0
 
-  # Number of characters you must win with to goal. 0-37; 0 means every character.
+  # Number of characters you must win with to goal. 0-49; 0 means every character.
   num_chars_goal: 0
 
   # Whether characters must be unlocked by "Unlock <Character>" items.
@@ -47,6 +48,7 @@ Slay the Spire II:
   lock_characters: "locked_random"
 
   # Starting character for locked_fixed. Must be one of your characters, or "" to pick at random.
+  # For a modded character, use its full internal ID.
   unlocked_character: ""
 
   # A single number N enables Ascensions 1 to N; a longer list enables only those listed.

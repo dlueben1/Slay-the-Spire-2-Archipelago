@@ -53,6 +53,9 @@ mods in Steam's Workshop tab isn't enough, so do one of these instead:
 - **`Configured ... Bonus Items, but only ... filler slots are available`:** remove
   some Bonus Items or add more checks, for example by turning on Include Floor
   Checks.
+- **`'Watcher' is the display name of a predefined modded character`:** YAMLs no longer
+  accept display names. Replace the name with the internal ID given in the error, such as
+  `WATCHER-WATCHER`.
 - **`StS 2 only supports 20 characters without a predefined name`:** select fewer
   modded characters, or use `pick_num_characters` to pick a smaller set from them.
 - **The Archipelago website won't generate from your YAML:** generate in your
