@@ -37,11 +37,10 @@ function compileStartingInventory(
         `Starting Inventory gives ${stack.character} items, but ${stack.character} isn't in your roster. Remove that row or add the character.`,
       );
     }
+    const name = itemName(stack.character, stack.item);
     const choices = getStartingItemChoices(stack.character, catalog);
     if (!choices.some((choice) => choice.name === stack.item)) {
-      throw new Error(
-        `Starting Inventory can't include '${itemName(stack.character, stack.item)}'.`,
-      );
+      throw new Error(`Starting Inventory can't include '${name}'.`);
     }
     if (
       !Number.isInteger(stack.count) ||
@@ -49,11 +48,10 @@ function compileStartingInventory(
       stack.count > STARTING_ITEM_MAX_COUNT
     ) {
       throw new Error(
-        `Starting Inventory needs a whole number from 1 to ${STARTING_ITEM_MAX_COUNT} for '${itemName(stack.character, stack.item)}'.`,
+        `Starting Inventory needs a whole number from 1 to ${STARTING_ITEM_MAX_COUNT} for '${name}'.`,
       );
     }
 
-    const name = itemName(stack.character, stack.item);
     inventory[name] = (inventory[name] ?? 0) + stack.count;
   }
 

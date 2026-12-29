@@ -35,6 +35,9 @@ export type OptionReadResult =
   /** A value Archipelago would reject; `detail` quotes it for the player. */
   | { status: "invalid"; detail: string };
 
+/** Adds one player-readable import warning. */
+export type Warn = (message: string) => void;
+
 /** Strings `Toggle.from_text` reads as off and on. */
 const TOGGLE_OFF = new Set([
   "off",
@@ -50,32 +53,16 @@ const TOGGLE_ON = new Set(["on", "1", "true", "yes", "enabled"]);
 /** Whole numbers as Python's `int()` reads them from text. */
 const INTEGER_TEXT = /^\s*[+-]?\d+\s*$/;
 
-/**
- * Checks whether a parsed YAML value is a mapping.
- *
- * @param value - Any parsed YAML value.
- * @returns Whether the value is a plain object rather than a list or scalar.
- */
 export function isMapping(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/**
- * Quotes a raw value for a warning message.
- *
- * @param value - Parsed YAML value as the player wrote it.
- * @returns Short readable text, such as `'maybe'` or `{"a":1}`.
- */
+/** Quotes a value as the player wrote it, for a warning message. */
 export function describeValue(value: unknown): string {
   return typeof value === "string" ? `'${value}'` : JSON.stringify(value);
 }
 
-/**
- * Converts a weight the way Python's `int()` does in `Generate.get_choice`.
- *
- * @param weight - Raw weight from a weighted mapping.
- * @returns The integer weight, or `null` when Python would raise.
- */
+/** Converts a weight as Python's `int()` does, returning `null` where Python would raise. */
 function readWeight(weight: unknown): number | null {
   if (typeof weight === "boolean") {
     return weight ? 1 : 0;
@@ -90,12 +77,9 @@ function readWeight(weight: unknown): number | null {
 }
 
 /**
- * Resolves Archipelago weighting to the single value it would always pick.
- *
- * @param raw - Raw option value, possibly a weighted mapping or a list to pick from.
- * @returns The only possible value, or why there is none.
- * @remarks A mapping with exactly one non-zero weight, or a list whose entries are all
- * the same, always produces that value, so the builder can show it.
+ * Resolves Archipelago weighting to the single value it would always pick. A mapping with
+ * exactly one non-zero weight, or a list whose entries are all the same, always produces
+ * that value, so the builder can show it.
  */
 export function pickCertainValue(
   raw: unknown,
@@ -137,12 +121,7 @@ export function pickCertainValue(
     : { status: "random" };
 }
 
-/**
- * Reads a Toggle as `Toggle.from_any` does.
- *
- * @param value - Unweighted raw value.
- * @returns The boolean, or why it cannot be read.
- */
+/** Reads a Toggle as `Toggle.from_any` does. */
 function readToggle(value: unknown): OptionReadResult {
   if (typeof value === "boolean") {
     return { status: "value", value };
@@ -165,13 +144,7 @@ function readToggle(value: unknown): OptionReadResult {
   return { status: "invalid", detail: describeValue(value) };
 }
 
-/**
- * Finds the canonical choice for a name or alias, ignoring case like `Choice.from_text`.
- *
- * @param option - Generated choice option.
- * @param text - Name the player wrote.
- * @returns The canonical choice, or `undefined` when nothing matches.
- */
+/** Finds the choice for a name or alias, ignoring case like `Choice.from_text`. */
 function findChoiceByName(
   option: ImportableOption,
   text: string,
@@ -190,13 +163,7 @@ function findChoiceByName(
   return alias && choices.find((choice) => choice.value === alias.value);
 }
 
-/**
- * Reads a Choice or TextChoice as `Choice.from_any` and `TextChoice.from_text` do.
- *
- * @param option - Generated choice metadata.
- * @param value - Unweighted raw value.
- * @returns The canonical choice name, custom text for a TextChoice, or a failure.
- */
+/** Reads a Choice or TextChoice as `Choice.from_any` and `TextChoice.from_text` do. */
 function readChoice(
   option: ImportableOption,
   value: unknown,
@@ -247,13 +214,6 @@ function readChoice(
   return { status: "invalid", detail: describeValue(value) };
 }
 
-/**
- * Checks a number against a Range's bounds and Named Range keywords.
- *
- * @param option - Generated range metadata.
- * @param number - Whole number to check.
- * @returns The number, or an invalid result when it is out of range.
- */
 function checkRangeBounds(
   option: ImportableOption,
   number: number,
@@ -267,13 +227,7 @@ function checkRangeBounds(
     : { status: "invalid", detail: describeValue(number) };
 }
 
-/**
- * Reads a Range or Named Range as `Range.from_any` and `NamedRange.from_text` do.
- *
- * @param option - Generated range metadata.
- * @param value - Unweighted raw value.
- * @returns The whole number, or why it cannot be read.
- */
+/** Reads a Range or Named Range as `Range.from_any` and `NamedRange.from_text` do. */
 function readRange(option: ImportableOption, value: unknown): OptionReadResult {
   if (typeof value === "number") {
     return Number.isInteger(value)
@@ -321,10 +275,7 @@ function readRange(option: ImportableOption, value: unknown): OptionReadResult {
 
 /**
  * Reads an OptionSet as `OptionSet.from_any` does, matching valid keys without case.
- *
- * @param option - Generated set metadata.
- * @param value - Raw value; sets are never weighted.
- * @returns Canonical entries in the order written, plus any unknown entries dropped.
+ * Entries keep the order written; unknown ones are reported in `ignoredEntries`.
  */
 function readSet(option: ImportableOption, value: unknown): OptionReadResult {
   let entries: unknown[];
@@ -382,12 +333,7 @@ function readSet(option: ImportableOption, value: unknown): OptionReadResult {
   };
 }
 
-/**
- * Reads an OptionList as `OptionList.from_any` does.
- *
- * @param value - Raw value; lists are never weighted.
- * @returns The list entries, or an invalid result.
- */
+/** Reads an OptionList as `OptionList.from_any` does. */
 function readList(value: unknown): OptionReadResult {
   if (Array.isArray(value)) {
     return { status: "value", value };
@@ -406,13 +352,7 @@ function readList(value: unknown): OptionReadResult {
   return { status: "invalid", detail: describeValue(value) };
 }
 
-/**
- * Reads one game option value as Archipelago's generator would.
- *
- * @param option - Generated metadata for the option.
- * @param raw - Value parsed from the YAML game section.
- * @returns The canonical value, or why the builder cannot use it.
- */
+/** Reads one game option value as Archipelago's generator would. */
 export function readOptionValue(
   option: GeneratedOption,
   raw: unknown,

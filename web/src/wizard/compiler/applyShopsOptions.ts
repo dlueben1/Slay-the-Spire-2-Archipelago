@@ -11,7 +11,11 @@ import {
   SHOP_POTION_KIND_DEFINITIONS,
   SHOP_RELIC_KIND_DEFINITIONS,
 } from "../ShopStockKind";
-import type { ShopsAnswers, ShopStockAnswers } from "../WizardAnswers";
+import type {
+  ShopAnswers,
+  ShopsAnswers,
+  ShopStockAnswers,
+} from "../WizardAnswers";
 import {
   SHOP_CARD_OPTION_KEY,
   SHOP_OPTION_KEYS,
@@ -20,6 +24,17 @@ import {
 } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
 import { getWeightChoiceName, requireCatalogOptions } from "./catalogChecks";
+
+/** The APWorld turns Shop Sanity off when it would add no locations. */
+export function hasShopLocations(shop: ShopAnswers): boolean {
+  return (
+    shop.cardSlots +
+      shop.neutralCardSlots +
+      shop.relicSlots +
+      shop.potionSlots >
+      0 || shop.removeSlots
+  );
+}
 
 function applyShopWeightFamily<KindId extends string>(
   target: CompiledOptions,
@@ -49,20 +64,15 @@ export function applyShopsOptions(
   requireCatalogOptions(catalog, Object.values(SHOP_OPTION_KEYS));
 
   const { shop } = answers;
-  const shopLocationCount =
-    shop.cardSlots +
-    shop.neutralCardSlots +
-    shop.relicSlots +
-    shop.potionSlots +
-    (shop.removeSlots ? 3 : 0);
 
-  // Reject 0-location Shop Sanity rather than letting the Python world silently turn it off.
-  if (shop.enabled && shopLocationCount === 0) {
+  // Refuse here rather than let the APWorld silently turn Shop Sanity off.
+  if (shop.enabled && !hasShopLocations(shop)) {
     throw new Error(
       "Enable at least one shop slot or progressive card-removal location.",
     );
   }
 
+  // The slot settings are written even while Shop Sanity is off, so they are not lost.
   target[SHOP_OPTION_KEYS.enabled] = shop.enabled;
   target[SHOP_OPTION_KEYS.cardSlots] = shop.cardSlots;
   target[SHOP_OPTION_KEYS.neutralCardSlots] = shop.neutralCardSlots;

@@ -14,20 +14,23 @@
  * or plando, are kept as written and go back into the builder's YAML.
  */
 
-import type { OptionCatalog, OptionValue } from "../../generated/optionCatalog";
+import type { OptionCatalog } from "../../generated/optionCatalog";
 import { createDefaultFillerAnswers } from "../FillerItem";
 import { getGuidedOptionKeys } from "../GuidedOption";
 import {
   createDefaultWizardAnswers,
   type WizardAnswers,
 } from "../WizardAnswers";
-import type { CompiledOptions } from "../compiler/applyCharacterOptions";
-import { compileWizardAnswers } from "../compiler/compileWizardAnswers";
+import {
+  compileWizardAnswers,
+  createDefaultOptions,
+} from "../compiler/compileWizardAnswers";
 import { readCharacterAnswers } from "./readCharacterAnswers";
 import {
   isMapping,
   pickCertainValue,
   readOptionValue,
+  type Warn,
 } from "./readOptionValue";
 import {
   readBoonAnswers,
@@ -52,13 +55,7 @@ export interface WizardYamlImport {
 /** Archipelago features that rewrite options, which the builder cannot show. */
 const OPTION_REWRITING_KEYS = ["triggers", "linked_options"];
 
-/**
- * Checks whether a value the builder drops is empty or its default anyway.
- *
- * @param value - Raw YAML value of an option the builder does not cover.
- * @param defaultValue - The option's generated default.
- * @returns Whether dropping the value changes nothing.
- */
+/** Whether leaving out the value of an option the builder does not cover changes nothing. */
 function isDefaultOrEmpty(value: unknown, defaultValue: unknown): boolean {
   if (value === null || value === undefined) {
     return true;
@@ -72,14 +69,8 @@ function isDefaultOrEmpty(value: unknown, defaultValue: unknown): boolean {
   return JSON.stringify(value) === JSON.stringify(defaultValue);
 }
 
-/**
- * Reads the player name, which Archipelago also allows to be weighted.
- *
- * @param raw - The document's `name` value.
- * @param warn - Receives a warning when the name is random.
- * @returns The name, or an empty string when there is none to show.
- */
-function readPlayerName(raw: unknown, warn: (message: string) => void): string {
+/** Archipelago allows the name to be weighted; a random one comes back empty. */
+function readPlayerName(raw: unknown, warn: Warn): string {
   if (raw === undefined || raw === null) {
     return "";
   }
@@ -99,9 +90,6 @@ function readPlayerName(raw: unknown, warn: (message: string) => void): string {
 /**
  * Builds builder answers from the text of a Slay the Spire II Archipelago YAML.
  *
- * @param text - Contents of the player's YAML file.
- * @param catalog - Generated option catalog the builder compiles against.
- * @returns Answers to load into the builder, and warnings to show the player.
  * @throws When the text is not YAML, has no Slay the Spire II player, or its game
  * section is not a mapping of options.
  */
@@ -111,7 +99,7 @@ export function importWizardYaml(
 ): WizardYamlImport {
   const document = readSpire2Document(text);
   const warnings: string[] = [];
-  const warn = (message: string): void => {
+  const warn: Warn = (message) => {
     warnings.push(message);
   };
 
@@ -122,12 +110,7 @@ export function importWizardYaml(
   }
 
   // Start from every generated default, exactly as Archipelago does.
-  const options: CompiledOptions = {};
-  for (const key of catalog.option_order) {
-    options[key] = structuredClone(
-      catalog.options[key]!.default as OptionValue,
-    );
-  }
+  const options = createDefaultOptions(catalog);
 
   const guidedKeys = new Set(getGuidedOptionKeys());
   const randomOptions: string[] = [];

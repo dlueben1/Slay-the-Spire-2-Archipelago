@@ -103,19 +103,18 @@ export const SHOP_OPTION_KEYS = {
   costs: "shop_sanity_costs",
 } as const;
 
-/** Generated switch owned by the Shop Cards compiler; its weights live in `ShopCardKind.ts`. */
+/** Generated switch owned by the Shops compiler; its weights live in `ShopCardKind.ts`. */
 export const SHOP_CARD_OPTION_KEY = "random_shop_cards" as const;
 
-/** Generated switch owned by the Shop Stock compiler; its weights live in `ShopStockKind.ts`. */
+/** Generated switch owned by the Shops compiler; its weights live in `ShopStockKind.ts`. */
 export const SHOP_RELIC_OPTION_KEY = "random_shop_relics" as const;
 
-/** Generated switch owned by the Shop Stock compiler; its weights live in `ShopStockKind.ts`. */
+/** Generated switch owned by the Shops compiler; its weights live in `ShopStockKind.ts`. */
 export const SHOP_POTION_OPTION_KEY = "random_shop_potions" as const;
 
 /** Generated option key owned by the Bonus Items compiler. */
 export const BONUS_ITEM_OPTION_KEY = "bonus_items" as const;
 
-/** Generated option keys owned by the Death Link compiler. */
 /** Common Archipelago options owned by the Items & Hints step. */
 export const ITEM_OPTION_KEYS = {
   startInventory: "start_inventory",
@@ -124,6 +123,7 @@ export const ITEM_OPTION_KEYS = {
   nonLocalItems: "non_local_items",
 } as const;
 
+/** Generated option keys owned by the Death Link compiler. */
 export const DEATH_LINK_OPTION_KEYS = {
   enabled: "death_link",
   enableFragments: "enable_death_fragments",

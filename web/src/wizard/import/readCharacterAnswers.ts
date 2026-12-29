@@ -27,10 +27,7 @@ import type {
 } from "../WizardAnswers";
 import { CHARACTER_OPTION_KEYS } from "../WizardOptionKey";
 import type { CompiledOptions } from "../compiler/applyCharacterOptions";
-import { describeValue, isMapping } from "./readOptionValue";
-
-/** Adds one player-readable warning. */
-type Warn = (message: string) => void;
+import { describeValue, isMapping, type Warn } from "./readOptionValue";
 
 /** Ascension settings and starter overrides read for one character. */
 interface CharacterEntry {
@@ -53,12 +50,7 @@ const STARTER_OVERRIDE_FIELDS = [
   ["progressive_starter_relic", "progressiveStarterRelic"],
 ] as const;
 
-/**
- * Reads one Ascension entry as a level.
- *
- * @param entry - Number or canonical name, in any letter case.
- * @returns The level, or `null` when the entry names no Ascension.
- */
+/** Accepts a level number or a canonical name in any letter case. */
 function readAscensionEntry(entry: unknown): AscensionLevel | null {
   const text = String(entry).trim();
   if (/^\d+$/.test(text)) {
@@ -71,12 +63,7 @@ function readAscensionEntry(entry: unknown): AscensionLevel | null {
   return modifier?.level ?? null;
 }
 
-/**
- * Reads the single-number shorthand that both Ascension lists accept.
- *
- * @param entries - Raw Ascension entries.
- * @returns The number when the list is exactly one whole number, otherwise `null`.
- */
+/** Reads the single-number shorthand that both Ascension lists accept. */
 function readNumericShorthand(entries: readonly unknown[]): number | null {
   if (entries.length !== 1) {
     return null;
@@ -85,14 +72,6 @@ function readNumericShorthand(entries: readonly unknown[]): number | null {
   return /^\d+$/.test(text) ? Number(text) : null;
 }
 
-/**
- * Converts listed Ascension entries to levels, warning about unknown ones.
- *
- * @param entries - Raw entries other than the numeric shorthand.
- * @param context - Option or character named in warnings.
- * @param warn - Receives a warning for each unknown entry.
- * @returns The recognised levels.
- */
 function readListedLevels(
   entries: readonly unknown[],
   context: string,
@@ -113,26 +92,9 @@ function readListedLevels(
 }
 
 /**
- * Lists levels in ascending order.
- *
- * @param levels - Levels in any order.
- * @returns Sorted levels for checkbox state.
- */
-function sortLevels(levels: Iterable<AscensionLevel>): AscensionLevel[] {
-  return [...levels].sort((left, right) => left - right);
-}
-
-/**
- * Reads Ascension and Ascension Down entries into checkbox answers.
- *
- * @param ascension - Raw `ascension` entries.
- * @param ascensionDown - Raw `ascension_down` entries.
- * @param context - Option or character named in warnings.
- * @param warn - Receives warnings for unknown entries.
- * @returns Explicit enabled and Down levels.
- * @remarks A lone number N enables Ascensions 1 to N, while a lone Down number N
- * selects the highest N enabled Ascensions. Downs without their Ascension are dropped,
- * as the Python world drops them.
+ * Reads Ascension and Ascension Down entries into checkbox answers. A lone number N
+ * enables Ascensions 1 to N, while a lone Down number N selects the highest N enabled
+ * Ascensions. Downs without their Ascension are dropped, as the Python world drops them.
  */
 function readAscensionConfiguration(
   ascension: readonly unknown[],
@@ -147,31 +109,23 @@ function readAscensionConfiguration(
       (modifier) => modifier.level <= ascensionCount,
     ).map((modifier) => modifier.level);
   } else {
-    enabled = sortLevels(readListedLevels(ascension, context, warn));
+    enabled = [...readListedLevels(ascension, context, warn)].sort(
+      (left, right) => left - right,
+    );
   }
 
   let downs: AscensionLevel[];
   const downCount = readNumericShorthand(ascensionDown);
   if (downCount !== null && downCount <= ASCENSION_MODIFIERS.length) {
-    downs = sortLevels(enabled.slice(Math.max(0, enabled.length - downCount)));
+    downs = enabled.slice(Math.max(0, enabled.length - downCount));
   } else {
     const listed = readListedLevels(ascensionDown, `${context} Downs`, warn);
     downs = enabled.filter((level) => listed.has(level));
-  }
-  if (downCount === 0) {
-    downs = [];
   }
 
   return { enabled, ascensionDownsEnabled: downs.length > 0, downs };
 }
 
-/**
- * Checks whether two Ascension setups compile identically.
- *
- * @param left - First setup.
- * @param right - Second setup.
- * @returns Whether both enable the same Ascensions and Downs.
- */
 function sameAscensions(
   left: AscensionConfigurationAnswers,
   right: AscensionConfigurationAnswers,
@@ -183,11 +137,8 @@ function sameAscensions(
 }
 
 /**
- * Reads a list-shaped field of an advanced character entry.
- *
- * @param value - Raw field value; a lone scalar is read as a one-entry list.
- * @param fallback - Python schema default when the field is absent.
- * @returns The entries.
+ * Reads a list field of an advanced character entry. A lone scalar counts as a one-entry
+ * list, and `fallback` is the Python schema default for an absent field.
  */
 function readEntryList(value: unknown, fallback: unknown[]): unknown[] {
   if (value === undefined) {
@@ -199,14 +150,6 @@ function readEntryList(value: unknown, fallback: unknown[]): unknown[] {
   return Array.isArray(value) ? value : [value];
 }
 
-/**
- * Reads one advanced character entry.
- *
- * @param name - Character key from the advanced dictionary.
- * @param raw - Its settings mapping.
- * @param warn - Receives warnings for malformed settings.
- * @returns The character's Ascensions and starter overrides.
- */
 function readAdvancedEntry(
   name: string,
   raw: unknown,
@@ -252,13 +195,7 @@ function readAdvancedEntry(
   return { name, ascensions, starterOverrides };
 }
 
-/**
- * Lists the characters of the active character system.
- *
- * @param options - Resolved option values.
- * @param warn - Receives warnings for malformed entries.
- * @returns Every character, with its own Ascensions and starter overrides.
- */
+/** Lists the characters of whichever character system is active. */
 function readCharacterEntries(
   options: CompiledOptions,
   warn: Warn,
@@ -312,13 +249,7 @@ function readCharacterEntries(
   return entries;
 }
 
-/**
- * Removes repeated characters, keeping the first, as `unique_character_ids` does.
- *
- * @param entries - Characters in YAML order.
- * @param warn - Receives one warning naming the repeated characters.
- * @returns Each character once.
- */
+/** Keeps the first of each repeated character, as `unique_character_ids` does. */
 function removeRepeatedCharacters(
   entries: CharacterEntry[],
   warn: Warn,
@@ -343,13 +274,8 @@ function removeRepeatedCharacters(
 }
 
 /**
- * Reads Character Setup answers from resolved option values.
- *
- * @param options - Complete option values: generated defaults overlaid with the YAML.
- * @param defaults - Fresh default Character Setup answers.
- * @param catalog - Generated catalog with built-in and predefined characters.
- * @param warn - Receives player-readable warnings.
- * @returns Answers that compile back to equivalent character options.
+ * Reads Character Setup answers from the complete option values (generated defaults
+ * overlaid with the YAML), so that they compile back to equivalent character options.
  */
 export function readCharacterAnswers(
   options: CompiledOptions,

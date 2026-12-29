@@ -9,7 +9,6 @@
 import type { OptionCatalog, OptionValue } from "../../generated/optionCatalog";
 import type { WizardAnswers } from "../WizardAnswers";
 import { validateFillerBudget } from "../fillerBudget";
-import { PROGRESSION_OPTION_KEYS } from "../WizardOptionKey";
 import { validateOptions } from "../validation/validateOptions";
 import { applyBoonOptions } from "./applyBoonOptions";
 import { applyChallengeOptions } from "./applyChallengeOptions";
@@ -19,11 +18,32 @@ import {
   type CompiledOptions,
 } from "./applyCharacterOptions";
 import { applyDeathLinkOptions } from "./applyDeathLinkOptions";
-import { requireCatalogOptions } from "./catalogChecks";
 import { applyItemOptions } from "./applyItemOptions";
 import { applyItemPoolOptions } from "./applyItemPoolOptions";
+import { applyProgressionOptions } from "./applyProgressionOptions";
 import { applyRunOptions } from "./applyRunOptions";
 import { applyShopsOptions } from "./applyShopsOptions";
+
+/**
+ * Builds a complete option object holding every catalog default, in catalog order. YAML
+ * import starts from the same baseline, so the two directions cannot disagree on it.
+ */
+export function createDefaultOptions(catalog: OptionCatalog): CompiledOptions {
+  const options: CompiledOptions = {};
+
+  for (const key of catalog.option_order) {
+    const option = catalog.options[key];
+
+    if (!option) {
+      throw new Error(`Generated option catalog is missing '${key}'.`);
+    }
+
+    // Clone collection defaults so compiled output never mutates imported JSON.
+    options[key] = structuredClone(option.default as OptionValue);
+  }
+
+  return options;
+}
 
 /**
  * Compiles all guided answers into a complete Archipelago option configuration.
@@ -38,18 +58,7 @@ export function compileWizardAnswers(
   answers: WizardAnswers,
   catalog: OptionCatalog,
 ): CompiledOptions {
-  const options: CompiledOptions = {};
-
-  for (const key of catalog.option_order) {
-    const option = catalog.options[key];
-
-    if (!option) {
-      throw new Error(`Generated option catalog is missing '${key}'.`);
-    }
-
-    // Clone collection defaults so compiled output never mutates imported JSON.
-    options[key] = structuredClone(option.default as OptionValue);
-  }
+  const options = createDefaultOptions(catalog);
 
   applyCharacterOptions(
     options,
@@ -64,18 +73,12 @@ export function compileWizardAnswers(
   applyBoonOptions(options, answers.boons, catalog);
   applyChallengeOptions(options, answers.challenges, catalog);
   applyDeathLinkOptions(options, answers.deathLink, catalog);
-
-  // Progression has only two options, so it is written here rather than in its own module.
-  requireCatalogOptions(catalog, Object.values(PROGRESSION_OPTION_KEYS));
-  options[PROGRESSION_OPTION_KEYS.progressionBalancing] =
-    answers.progression.progressionBalancing;
-  options[PROGRESSION_OPTION_KEYS.accessibility] =
-    answers.progression.accessibility;
-
+  applyProgressionOptions(options, answers.progression, catalog);
   applyItemOptions(options, answers.items, answers.characters, catalog);
 
   validateOptions(options, catalog);
-  // Generation fails in world/spire2/world.py when Bonus Items and Sight items outnumber free filler slots.
+  // Generation fails in world/spire2/world.py when Bonus Items, Sight items and draft
+  // tokens outnumber the free filler slots.
   validateFillerBudget(answers);
 
   return options;

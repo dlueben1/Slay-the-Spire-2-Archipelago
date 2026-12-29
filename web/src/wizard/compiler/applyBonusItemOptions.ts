@@ -19,12 +19,12 @@ import { isBonusRelicPool, isEligibleSpecificRelicId } from "../BonusRelicData";
 import { isEnchantmentBonusItem, type BonusItemAnswer } from "../WizardAnswers";
 import { BONUS_ITEM_OPTION_KEY } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
+import { requireCatalogOptions } from "./catalogChecks";
 
 type CompiledBonusItem = Record<
   string,
   Record<string, string | number | string[]>
 >;
-type CompiledBonusItems = CompiledBonusItem[];
 
 export const BONUS_MAX_HP_DEFAULT = 6;
 /** Largest Max HP bonus accepted by the APWorld (`BONUS_MAX_HP_LIMIT` in items.py). */
@@ -178,18 +178,13 @@ export function applyBonusItemOptions(
   answers: BonusItemAnswer[],
   catalog: OptionCatalog,
 ): void {
-  const option = catalog.options[BONUS_ITEM_OPTION_KEY];
-  if (!option) {
+  requireCatalogOptions(catalog, [BONUS_ITEM_OPTION_KEY]);
+  const { kind } = catalog.options[BONUS_ITEM_OPTION_KEY]!;
+  if (kind !== "list") {
     throw new Error(
-      `Generated option catalog is missing '${BONUS_ITEM_OPTION_KEY}'.`,
-    );
-  }
-  if (option.kind !== "list") {
-    throw new Error(
-      `Generated option '${BONUS_ITEM_OPTION_KEY}' must be a list, got '${option.kind}'.`,
+      `Generated option '${BONUS_ITEM_OPTION_KEY}' must be a list, got '${kind}'.`,
     );
   }
 
-  const compiled: CompiledBonusItems = answers.map(compileBonusItem);
-  target[BONUS_ITEM_OPTION_KEY] = compiled;
+  target[BONUS_ITEM_OPTION_KEY] = answers.map(compileBonusItem);
 }

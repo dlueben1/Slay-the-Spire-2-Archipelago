@@ -13,10 +13,10 @@ import {
   getRelicById,
   RANDOM_WAX_RELIC_NAME,
 } from "../BonusRelicData";
+import { getBonusItemDisplayRows } from "../BonusItemDisplay";
 import { createDefaultFillerAnswers } from "../FillerItem";
 import { createDefaultWizardAnswers } from "../WizardAnswers";
 import {
-  buildBonusItemReviewRows,
   buildWizardReviewSections,
   summarizeBonusItemAnswers,
 } from "../review";
@@ -40,7 +40,7 @@ function summarizesEmptyBonusItems(): void {
   expect(summarizeBonusItemAnswers([])).toBe(
     "No Bonus Items are added to the item pool.",
   );
-  expect(buildBonusItemReviewRows([])).toEqual([]);
+  expect(getBonusItemDisplayRows([])).toEqual([]);
 }
 
 /**
@@ -50,7 +50,7 @@ function summarizesEmptyBonusItems(): void {
  */
 function projectsConfiguredRowsInOrder(): void {
   const specificRelic = getRelicById("FAKE_STRIKE_DUMMY");
-  const rows = buildBonusItemReviewRows([
+  const rows = getBonusItemDisplayRows([
     { kind: "WAX_RELIC", mode: "random", pools: ["Common", "Rare"] },
     { kind: "WAX_RELIC", mode: "specific", relicId: "FAKE_STRIKE_DUMMY" },
     { kind: "RELIC", mode: "specific", relicId: "FAKE_STRIKE_DUMMY" },

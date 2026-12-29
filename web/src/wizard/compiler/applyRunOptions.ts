@@ -26,7 +26,7 @@ export function applyRunOptions(
     Object.values(OP_RELIC_CATEGORY_KEYS),
   );
 
-  // Empty means keep every relic, so the list stays in registry order.
+  // Listed in registry order; an empty list keeps every relic.
   const removedCategories = Object.entries(OP_RELIC_CATEGORY_KEYS)
     .filter(
       ([field]) => answers.removeOpRelics[field as keyof OpRelicRemovalAnswers],
