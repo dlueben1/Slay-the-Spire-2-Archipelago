@@ -170,15 +170,8 @@ public static class MultiplayerSupport
     /// </summary>
     public static void RequestHostLobbyRefresh(StartRunLobby lobby)
     {
-        NCharacterSelectScreen? screen = _observedStartLobbyScreen;
-        if (screen == null
-            || !GodotObject.IsInstanceValid(screen)
-            || !ReferenceEquals(screen.Lobby, lobby))
-        {
-            return;
-        }
-
-        Callable.From(RefreshObservedStartLobby).CallDeferred();
+        if (GetObservedStartLobbyScreen(lobby) != null)
+            Callable.From(RefreshObservedStartLobby).CallDeferred();
     }
 
     public static void ClearPendingPlaySelection()
@@ -857,18 +850,13 @@ public static class MultiplayerSupport
             receivedItems = session.Items.AllItemsReceived.ToArray();
         }
 
-        if (!PrepareApSession(
+        return PrepareApSession(
             identity.RoomSeed,
             identity.ApTeamId,
             identity.ApSlotId,
             receivedItems,
             out reason
-        ))
-        {
-            return false;
-        }
-
-        return true;
+        );
     }
 
     public static ArchipelagoSettings? CreateEffectiveHostSettingsSnapshot()

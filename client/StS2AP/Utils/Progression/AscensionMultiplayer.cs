@@ -417,7 +417,6 @@ public static class AscensionMultiplayer
         && ApRunData.TryGetSharedState(runState, out ApRunSharedState shared)
         && shared.RunId == message.RunId;
 
-
     private static async Task ExecuteAction(
         RitsuLibManagedNetActionContext<ApAscensionDownActionMessage> context)
     {

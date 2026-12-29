@@ -236,7 +236,7 @@ public static class ProgressiveStarterMultiplayer
                 $"Player {player.NetId} is not attached to a concrete RunState."
             );
         var preexistingRunCards = new HashSet<CardModel>(
-            GetAllRunCards(captureRunState),
+            captureRunState._allCards,
             ReferenceEqualityComparer.Instance
         );
         try
@@ -356,7 +356,6 @@ public static class ProgressiveStarterMultiplayer
         MultiplayerSupport.InvalidateRunClaims(reason);
         NotificationUtility.ShowRawText("Could not synchronize a Progressive Starter item.");
     }
-
 
     private static async Task ExecuteAction(
         RitsuLibManagedNetActionContext<ApProgressiveStarterActionMessage> context)
@@ -616,13 +615,11 @@ public static class ProgressiveStarterMultiplayer
     /// RunState.CreateCard. Recipe capture happens only on the action author, so that preview must
     /// be removed again before networking or the replicas would begin with different run cards.
     /// </summary>
-    private static IReadOnlyList<CardModel> GetAllRunCards(RunState runState) => runState._allCards;
-
     private static void RemoveSetupOnlyCards(
         RunState runState,
         IReadOnlySet<CardModel> preexistingRunCards)
     {
-        foreach (CardModel card in GetAllRunCards(runState)
+        foreach (CardModel card in runState._allCards
                      .Where(card => !preexistingRunCards.Contains(card))
                      .ToArray())
         {
