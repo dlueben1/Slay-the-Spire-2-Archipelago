@@ -8,14 +8,15 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.RelicPools;
+using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.ValueProps;
+using StS2AP.Utils;
 using STS2RitsuLib.Interop.AutoRegistration;
 
 namespace StS2AP.Models;
 
-/// <summary>Resting heals 30%, 25% and 20% of max HP by act, as the Shrinking Rests run modifier does.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftShrinkingRests : ApDraftDebuff
 {
@@ -23,7 +24,7 @@ public sealed class ApDraftShrinkingRests : ApDraftDebuff
 
     protected override string ArtName => "matryoshka";
     public override DraftDebuffTier Tier => DraftDebuffTier.Medium;
-    public override string RunModifierName => "ShrinkingRests";
+    public override Type RunModifierType => typeof(ApShrinkingRests);
 
     public override decimal ModifyRestSiteHealAmount(Creature creature, decimal amount) =>
         creature == Owner.Creature
@@ -31,55 +32,95 @@ public sealed class ApDraftShrinkingRests : ApDraftDebuff
             : amount;
 }
 
-/// <summary>A random curse at the start of Act 2 and of Act 3, as the Mounting Curses run modifier gives.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftMountingCurses : ApDraftDebuff
 {
     protected override string ArtName => "lost_soul";
     public override DraftDebuffTier Tier => DraftDebuffTier.Medium;
-    public override string RunModifierName => "MountingCurses";
+    public override Type RunModifierType => typeof(ApMountingCurses);
 
     public override Task AfterActEntered() =>
         Owner.RunState.CurrentActIndex == 0
             ? Task.CompletedTask
-            : GainRandomCurse($"ap_draft_mounting_curses_{Owner.RunState.CurrentActIndex}");
+            : DraftShop.AddRandomCurseToDeck(
+                Owner,
+                new Rng(Owner.RunState.Rng.Seed, $"ap_draft_mounting_curses_{Owner.RunState.CurrentActIndex}"),
+                this);
 }
 
-/// <summary>Elites and bosses start with 1 Strength in Act 2 and 2 in Act 3, as the Rising Strength run modifier gives.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftRisingStrength : ApDraftDebuff
 {
     protected override string ArtName => "battle_horn";
     public override DraftDebuffTier Tier => DraftDebuffTier.Medium;
-    public override string RunModifierName => "RisingStrength";
+    public override Type RunModifierType => typeof(ApRisingStrength);
 
-    // Enemies placed by the encounter join without the creature-added hook (see ApRisingStrength).
+    // Starting enemies join before the creature-added hook runs (see ApRisingStrength).
     public override async Task AfterRoomEntered(AbstractRoom room)
     {
-        if (room is not CombatRoom combat || !IsEliteOrBoss(room.RoomType) || Strength == 0)
+        int strength = ByAct(0, 1, 2);
+        if (room is not CombatRoom combat || room.RoomType is not (RoomType.Elite or RoomType.Boss) || strength == 0)
             return;
         Flash();
         foreach (Creature enemy in combat.CombatState.Enemies.ToList())
-            await AddStrength(enemy);
+            await PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), enemy, strength, null, null);
     }
 
-    public override Task AfterCreatureAddedToCombat(Creature creature) =>
-        creature.Side != CombatSide.Player
-            && Strength > 0
-            && creature.CombatState?.Encounter is { } encounter
-            && IsEliteOrBoss(encounter.RoomType)
-                ? AddStrength(creature)
+    public override Task AfterCreatureAddedToCombat(Creature creature)
+    {
+        int strength = ByAct(0, 1, 2);
+        return creature.Side != CombatSide.Player
+            && strength > 0
+            && creature.CombatState?.Encounter is { RoomType: RoomType.Elite or RoomType.Boss }
+                ? PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), creature, strength, null, null)
                 : Task.CompletedTask;
-
-    private int Strength => ByAct(0, 1, 2);
-
-    private Task AddStrength(Creature enemy) =>
-        PowerCmd.Apply<StrengthPower>(new ThrowingPlayerChoiceContext(), enemy, Strength, null, null);
-
-    private static bool IsEliteOrBoss(RoomType roomType) => roomType is RoomType.Elite or RoomType.Boss;
+    }
 }
 
-/// <summary>Every 6, 5 or 4 cards played in a turn, by act, lose 1 Energy.</summary>
+public abstract class ApDraftTurnCounterDebuff : ApDraftDebuff
+{
+    private int _countThisTurn;
+
+    protected int CountThisTurn
+    {
+        get => _countThisTurn;
+        set
+        {
+            AssertMutable();
+            _countThisTurn = value;
+            InvokeDisplayAmountChanged();
+        }
+    }
+
+    public override bool ShowCounter => !IsCanonical && CombatManager.Instance.IsInProgress;
+
+    public override int DisplayAmount => CountThisTurn;
+
+    // Auto-plays and intermediate hits of multi-play cards do not increment the counter.
+    protected bool CountsAsPlayed(CardPlay cardPlay) =>
+        CombatManager.Instance.IsInProgress
+        && !cardPlay.IsAutoPlay
+        && cardPlay.IsLastInSeries
+        && cardPlay.Card.Owner == Owner;
+
+    public override Task BeforeSideTurnStart(
+        PlayerChoiceContext choiceContext,
+        CombatSide side,
+        IReadOnlyList<Creature> participants,
+        ICombatState combatState)
+    {
+        if (participants.Contains(Owner.Creature))
+            CountThisTurn = 0;
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterCombatEnd(CombatRoom room)
+    {
+        CountThisTurn = 0;
+        return Task.CompletedTask;
+    }
+}
+
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftGrip : ApDraftTurnCounterDebuff
 {
@@ -99,7 +140,6 @@ public sealed class ApDraftGrip : ApDraftTurnCounterDebuff
     }
 }
 
-/// <summary>Each card played after the sixth in a turn costs 1 HP.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftOverexertion : ApDraftTurnCounterDebuff
 {
@@ -127,10 +167,6 @@ public sealed class ApDraftOverexertion : ApDraftTurnCounterDebuff
     }
 }
 
-/// <summary>
-/// The first time an attack costs the player HP each combat, they cannot draw extra cards on their
-/// next turn. The cards drawn at the start of the turn are unaffected.
-/// </summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftRattled : ApDraftDebuff
 {
@@ -164,7 +200,7 @@ public sealed class ApDraftRattled : ApDraftDebuff
         return Task.CompletedTask;
     }
 
-    // No Draw ends with the turn, so it is applied once the turn it is meant for has begun.
+    // NoDrawPower expires at end of turn, so wait until the affected turn has started to apply it.
     public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
     {
         if (player != Owner || !_appliesNextTurn)
@@ -183,16 +219,14 @@ public sealed class ApDraftRattled : ApDraftDebuff
     }
 }
 
-/// <summary>Card rewards show one fewer card.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftSlimPickings : ApDraftDebuff
 {
     protected override string ArtName => "bug_buddy";
     public override DraftDebuffTier Tier => DraftDebuffTier.Medium;
 
-    // A reward built around specific cards, such as one restored from a save or offered by an
-    // event, runs this hook again when it is shown. It carries NoCardModelModifications, which
-    // tells the two apart, so no reward loses two cards.
+    // Rewards rebuilt from specific cards (such as save reloads or events) re-run this hook with
+    // NoCardModelModifications; skip those so a reward never loses two cards.
     public override bool TryModifyCardRewardOptions(
         Player player, List<CardCreationResult> cardRewardOptions, CardCreationOptions creationOptions)
     {
@@ -208,7 +242,6 @@ public sealed class ApDraftSlimPickings : ApDraftDebuff
     }
 }
 
-/// <summary>Every shuffle adds Dazed to the draw pile: one, or two from Act 3.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftMessyShuffle : ApDraftDebuff
 {
@@ -225,7 +258,6 @@ public sealed class ApDraftMessyShuffle : ApDraftDebuff
     }
 }
 
-/// <summary>Start each combat with 1 Weak and Frail, or 2 from Act 3.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftOffBalance : ApDraftDebuff
 {

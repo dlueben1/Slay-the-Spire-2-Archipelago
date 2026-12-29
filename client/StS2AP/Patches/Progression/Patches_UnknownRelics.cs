@@ -24,7 +24,7 @@ namespace StS2AP.Patches;
 /// rewards, chests, shops, events, the inspect screen and teammates' relics at once; a few nodes
 /// that set textures themselves are patched too.
 /// Relics still flash, glow and grey out, so the player can work them out by watching. The mod's
-/// relics are hidden too, with a few exceptions (<see cref="StaysKnown"/>).
+/// relics are hidden too, with a few exceptions (<see cref="IsExemptFromHiding"/>).
 /// </summary>
 public static class Patches_UnknownRelics
 {
@@ -42,7 +42,7 @@ public static class Patches_UnknownRelics
     internal static bool Hides(RelicModel relic) =>
         RunManager.Instance.IsInProgress
         && RelicSight.IsHidden
-        && !StaysKnown(relic);
+        && !IsExemptFromHiding(relic);
 
     /// <summary>
     /// The mod's relics that stay known. Two only present AP state: Relic Coupons counts banked relic
@@ -51,7 +51,7 @@ public static class Patches_UnknownRelics
     /// the same way. Draft shop relics are the exception: the shop has to say what it sells, so there
     /// is nothing left to hide.
     /// </summary>
-    internal static bool StaysKnown(RelicModel relic) => relic is RelicCoupons or ApItemRelicModel or ApDraftRelic;
+    internal static bool IsExemptFromHiding(RelicModel relic) => relic is RelicCoupons or ApItemRelicModel or ApDraftRelic;
 
     /// <summary>
     /// Whether a relic's icon is replaced as well. Ancient relics keep their art: an Ancient offer

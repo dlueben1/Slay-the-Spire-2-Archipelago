@@ -1,40 +1,39 @@
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
-using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.RelicPools;
+using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Rooms;
 using StS2AP.Utils;
 using STS2RitsuLib.Interop.AutoRegistration;
 
 namespace StS2AP.Models;
 
-/// <summary>One random curse when taken, which is what the Blitz merchant asks for its best offers.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftCursedDeal : ApDraftDebuff
 {
     protected override string ArtName => "cursed_pearl";
     public override DraftDebuffTier Tier => DraftDebuffTier.Curse;
 
-    public override Task AfterObtained() => GainRandomCurse("ap_draft_cursed_deal");
+    public override Task AfterObtained() =>
+        DraftShop.AddRandomCurseToDeck(Owner, new Rng(Owner.RunState.Rng.Seed, "ap_draft_cursed_deal"), this);
 }
 
-/// <summary>Draw one fewer card on the first turn of each combat, as the Slow Start run modifier does.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftSlowStart : ApDraftDebuff
 {
     protected override string ArtName => "oversized_watch";
     public override DraftDebuffTier Tier => DraftDebuffTier.Mild;
-    public override string RunModifierName => "SlowStart";
+    public override Type RunModifierType => typeof(ApSlowStart);
 
     public override decimal ModifyHandDraw(Player player, decimal count) =>
         IsFirstTurnOf(player) ? Math.Max(0m, count - 1) : count;
 }
 
-/// <summary>Lose 10% of max HP (rounded up) when taken, the same share as the Frail Start run modifier.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftFrailStart : ApDraftDebuff
 {
@@ -42,13 +41,12 @@ public sealed class ApDraftFrailStart : ApDraftDebuff
 
     protected override string ArtName => "medicinal_pouch";
     public override DraftDebuffTier Tier => DraftDebuffTier.Mild;
-    public override string RunModifierName => "FrailStart";
+    public override Type RunModifierType => typeof(ApFrailStart);
 
     public override Task AfterObtained() =>
         GameApiCompat.LoseMaxHp(Owner.Creature, Math.Ceiling(Owner.Creature.MaxHp * MaxHpShareLost));
 }
 
-/// <summary>Start each combat with 1, 2 or 3 Dazed in the discard pile, by act.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftLitteredDeck : ApDraftDebuff
 {
@@ -64,7 +62,6 @@ public sealed class ApDraftLitteredDeck : ApDraftDebuff
     }
 }
 
-/// <summary>The first cards played each combat are Exhausted: one, or two from Act 3. Powers do not count.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
 public sealed class ApDraftHunger : ApDraftDebuff
 {
@@ -86,24 +83,23 @@ public sealed class ApDraftHunger : ApDraftDebuff
 
     private int CardsLeft => Math.Max(0, ByAct(1, 1, 2) - CardsEaten);
 
-    public override bool ShowCounter => IsCounting && CardsLeft > 0;
+    public override bool ShowCounter => !IsCanonical && CombatManager.Instance.IsInProgress && CardsLeft > 0;
 
     public override int DisplayAmount => IsCanonical ? 0 : CardsLeft;
 
-    // The game settles where a card goes before it takes effect. A card with nowhere to go, such as
-    // a duplicate that vanishes after play, is left alone.
+    // The game settles destination before card effects run; leave transient cards (PileType.None) alone.
     public override CardLocation ModifyCardPlayResultLocation(
         CardModel card, bool isAutoPlay, ResourceInfo resources, CardLocation cardLocation)
     {
-        if (Eats(card) && CardsLeft > 0 && cardLocation.pileType != PileType.None)
+        if (card.Owner == Owner && card.Type != CardType.Power && CardsLeft > 0 && cardLocation.pileType != PileType.None)
             cardLocation.pileType = PileType.Exhaust;
         return cardLocation;
     }
 
-    // Counted before the card takes effect, so a card it plays in turn does not get eaten as well.
+    // Increment before the card resolves so nested plays triggered by it are not also exhausted.
     public override Task BeforeCardPlayed(CardPlay cardPlay)
     {
-        if (cardPlay.IsFirstInSeries && Eats(cardPlay.Card) && CardsLeft > 0)
+        if (cardPlay.IsFirstInSeries && cardPlay.Card.Owner == Owner && cardPlay.Card.Type != CardType.Power && CardsLeft > 0)
         {
             Flash();
             CardsEaten++;
@@ -116,6 +112,4 @@ public sealed class ApDraftHunger : ApDraftDebuff
         CardsEaten = 0;
         return Task.CompletedTask;
     }
-
-    private bool Eats(CardModel card) => card.Owner == Owner && card.Type != CardType.Power;
 }

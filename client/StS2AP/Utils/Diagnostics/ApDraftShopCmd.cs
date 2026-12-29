@@ -8,7 +8,6 @@ using StS2AP.UI;
 
 namespace StS2AP.Utils.Diagnostics;
 
-/// <summary>Dev-console command for trying out the draft shop: open it anywhere and choose its stock.</summary>
 public sealed class ApDraftShopCmd : AbstractConsoleCmd
 {
     private static readonly string[] Actions = ["open", "tokens", "reroll", "stock", "list"];
@@ -36,7 +35,7 @@ public sealed class ApDraftShopCmd : AbstractConsoleCmd
             case "tokens":
                 if (args.Length < 2 || !int.TryParse(args[1], out int tokens) || tokens < 0)
                     return new CmdResult(false, $"Usage: {CmdName} tokens <count>");
-                DraftShop.Modify(player, state => state.Earned += tokens - DraftShop.Tokens(player));
+                DraftShop.Modify(player, state => state.TokensFromDebuffs += tokens - DraftShop.AvailableTokens(player));
                 ApDraftShopScreen.RefreshIfOpen();
                 return new CmdResult(true, $"The draft shop now has {tokens} tokens to spend.");
             case "reroll":
@@ -44,9 +43,42 @@ public sealed class ApDraftShopCmd : AbstractConsoleCmd
                 ApDraftShopScreen.RefreshIfOpen();
                 return new CmdResult(true, "Rerolled the draft shop.");
             case "stock":
-                return Stock(player, args[1..]);
+                string[] ids = args[1..];
+                if (ids.Length == 0)
+                    return new CmdResult(false, $"Usage: {CmdName} stock <offer...>. See '{CmdName} list'.");
+                var slots = new List<DraftStockSlot>();
+                foreach (string id in ids)
+                {
+                    if (DraftOffers.Find(id.ToLowerInvariant()) is { } offer)
+                    {
+                        if (DraftShop.TryStock(offer, player, Rng.Chaotic) is not { } slot)
+                            return new CmdResult(false, $"'{id}' has nothing to offer this character's deck.");
+                        slots.Add(slot);
+                    }
+                    else if (DraftOffers.FindDebuff(id) is { } debuff)
+                    {
+                        slots.Add(new DraftStockSlot { Shelf = DraftShelf.Debuff, Offer = debuff.Id.Entry });
+                    }
+                    else
+                    {
+                        return new CmdResult(false, $"Unknown offer '{id}'. See '{CmdName} list'.");
+                    }
+                }
+                DraftShop.Modify(player, state =>
+                {
+                    var shelves = slots.Select(slot => slot.Shelf).ToHashSet();
+                    state.Stock = state.Stock.Where(slot => !shelves.Contains(slot.Shelf)).Concat(slots)
+                        .OrderBy(slot => slot.Shelf).ToList();
+                });
+                ApDraftShopScreen.RefreshIfOpen();
+                return new CmdResult(true, $"Stocked {string.Join(", ", ids)}.");
             case "list":
-                return new CmdResult(true, ListOffers());
+                IEnumerable<string> lines = DraftOffers.All
+                    .GroupBy(offer => offer.Shelf)
+                    .Select(shelf => $"{shelf.Key}: {string.Join(", ", shelf.Select(offer => offer.Id))}")
+                    .Concat(DraftOffers.AllDebuffs.Select(debuff => debuff()).GroupBy(debuff => debuff.Tier)
+                        .Select(tier => $"{tier.Key} debuffs: {string.Join(", ", tier.Select(debuff => debuff.Id.Entry))}"));
+                return new CmdResult(true, string.Join("\n", lines));
             default:
                 return new CmdResult(false, $"Usage: {CmdName} {Args}");
         }
@@ -56,50 +88,11 @@ public sealed class ApDraftShopCmd : AbstractConsoleCmd
     {
         if (args.Length <= 1)
             return CompleteArgument(Actions, Array.Empty<string>(), args.FirstOrDefault() ?? "");
-        return args[0].Equals("stock", StringComparison.OrdinalIgnoreCase)
-            ? CompleteArgument(AllIds(), args[..^1], args[^1])
-            : base.GetArgumentCompletions(player, args);
+        if (!args[0].Equals("stock", StringComparison.OrdinalIgnoreCase))
+            return base.GetArgumentCompletions(player, args);
+        IEnumerable<string> allIds = DraftOffers.All
+            .Select(offer => offer.Id)
+            .Concat(DraftOffers.AllDebuffs.Select(debuff => debuff().Id.Entry));
+        return CompleteArgument(allIds, args[..^1], args[^1]);
     }
-
-    /// <summary>Replaces each named offer's shelf with the named offers, and leaves the other shelves alone.</summary>
-    private CmdResult Stock(Player player, string[] ids)
-    {
-        if (ids.Length == 0)
-            return new CmdResult(false, $"Usage: {CmdName} stock <offer...>. See '{CmdName} list'.");
-        var slots = new List<DraftStockSlot>();
-        foreach (string id in ids)
-        {
-            if (DraftOffers.Find(id.ToLowerInvariant()) is { } offer)
-            {
-                if (DraftShop.TryStock(offer, player, Rng.Chaotic) is not { } slot)
-                    return new CmdResult(false, $"'{id}' has nothing to offer this character's deck.");
-                slots.Add(slot);
-            }
-            else if (DraftOffers.FindDebuff(id) is { } debuff)
-            {
-                slots.Add(new DraftStockSlot { Shelf = DraftShelf.Debuff, Offer = debuff.Id.Entry });
-            }
-            else
-            {
-                return new CmdResult(false, $"Unknown offer '{id}'. See '{CmdName} list'.");
-            }
-        }
-        DraftShop.Modify(player, state =>
-        {
-            var shelves = slots.Select(slot => slot.Shelf).ToHashSet();
-            state.Stock = state.Stock.Where(slot => !shelves.Contains(slot.Shelf)).Concat(slots)
-                .OrderBy(slot => slot.Shelf).ToList();
-        });
-        ApDraftShopScreen.RefreshIfOpen();
-        return new CmdResult(true, $"Stocked {string.Join(", ", ids)}.");
-    }
-
-    private static IEnumerable<string> AllIds() =>
-        DraftOffers.All.Select(offer => offer.Id).Concat(DraftOffers.AllDebuffs.Select(debuff => debuff().Id.Entry));
-
-    private static string ListOffers() => string.Join("\n",
-        DraftOffers.All.GroupBy(offer => offer.Shelf)
-            .Select(shelf => $"{shelf.Key}: {string.Join(", ", shelf.Select(offer => offer.Id))}")
-            .Concat(DraftOffers.AllDebuffs.Select(debuff => debuff()).GroupBy(debuff => debuff.Tier)
-                .Select(tier => $"{tier.Key} debuffs: {string.Join(", ", tier.Select(debuff => debuff.Id.Entry))}")));
 }

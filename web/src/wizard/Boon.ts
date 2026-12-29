@@ -11,7 +11,12 @@
 import type { ModifierTableRow } from "./ModifierTableRow";
 
 export type BoonGroup =
-  "travel" | "relics" | "campfires" | "gold" | "deck" | "rewards";
+  | "travel"
+  | "relics"
+  | "campfires"
+  | "gold"
+  | "deck"
+  | "rewards";
 
 export interface Boon {
   optionName: string;

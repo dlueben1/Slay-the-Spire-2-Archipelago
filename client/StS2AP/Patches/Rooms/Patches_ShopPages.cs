@@ -515,7 +515,6 @@ namespace StS2AP.Patches
         internal static readonly string[] NextPageHotkeys = [MegaInput.viewExhaustPileAndTabRight];
         internal static readonly string[] PreviousPageHotkeys = [MegaInput.viewDeckAndTabLeft];
 
-        // Every page button, for as long as it exists.
         private static readonly ConditionalWeakTable<NBackButton, string[]> PageButtonHotkeys = new();
 
         private static string[]? PageSwitchHotkeys(NBackButton button) =>

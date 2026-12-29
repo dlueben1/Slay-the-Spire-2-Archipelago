@@ -1,4 +1,3 @@
-using Godot;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -12,43 +11,29 @@ using STS2RitsuLib.Interop.AutoRegistration;
 
 namespace StS2AP.Models;
 
-/// <summary>
-/// A lasting boon sold by the draft shop. Boons that happen once, such as a card removal, have no
-/// relic. Wayfinder and Second Wind are sold as the relics the Boons option already uses.
-/// </summary>
-public abstract class ApDraftBoon : ApDraftRelic
-{
-    // No other relic uses this art, so it needs no tint to tell it apart. Red is left to the debuffs.
-    public sealed override Color IconTint => Colors.White;
-}
-
-/// <summary>The Relic Choice boon as a relic. <see cref="ApRelicChoice.AppliesTo"/> looks for it.</summary>
+// Checked by ApRelicChoice.AppliesTo.
 [RegisterRelic(typeof(SharedRelicPool))]
-public sealed class ApDraftRelicChoice : ApDraftBoon
+public sealed class ApDraftRelicChoice : ApDraftRelic
 {
     protected override string ArtName => "ostys_devotion";
 }
 
-/// <summary>The Endless Upgrades boon as a relic. <see cref="ApEndlessUpgrades.AppliesTo"/> looks for it.</summary>
+// Checked by ApEndlessUpgrades.AppliesTo.
 [RegisterRelic(typeof(SharedRelicPool))]
-public sealed class ApDraftEndlessUpgrades : ApDraftBoon
+public sealed class ApDraftEndlessUpgrades : ApDraftRelic
 {
     protected override string ArtName => "bagh_nakh";
 }
 
-/// <summary>
-/// Campfire Smith works one act earlier for this run, for slots whose Smiths are items. Counted as
-/// one more Progressive Smith by <see cref="ApRestSiteModel"/>.
-/// </summary>
+// Counted as one extra Progressive Smith for the run by ApRestSiteModel and ProgressiveCampfireTopBarHandler.
 [RegisterRelic(typeof(SharedRelicPool))]
-public sealed class ApDraftBorrowedAnvil : ApDraftBoon
+public sealed class ApDraftBorrowedAnvil : ApDraftRelic
 {
     protected override string ArtName => "stone_ring";
 }
 
-/// <summary>One more Energy each turn.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
-public sealed class ApDraftWellspring : ApDraftBoon
+public sealed class ApDraftWellspring : ApDraftRelic
 {
     protected override string ArtName => "tezcataras_candle";
 
@@ -56,9 +41,8 @@ public sealed class ApDraftWellspring : ApDraftBoon
         player == Owner ? amount + 1m : amount;
 }
 
-/// <summary>One more card at the start of each turn.</summary>
 [RegisterRelic(typeof(SharedRelicPool))]
-public sealed class ApDraftOpenHand : ApDraftBoon
+public sealed class ApDraftOpenHand : ApDraftRelic
 {
     protected override string ArtName => "bird_faced_urn";
 
@@ -66,9 +50,9 @@ public sealed class ApDraftOpenHand : ApDraftBoon
         player == Owner ? count + 1m : count;
 }
 
-/// <summary>The first card played each turn is free. Follows the game's own Brilliant Scarf.</summary>
+// Follows the base game's Brilliant Scarf.
 [RegisterRelic(typeof(SharedRelicPool))]
-public sealed class ApDraftFirstOnTheHouse : ApDraftBoon
+public sealed class ApDraftFirstOnTheHouse : ApDraftRelic
 {
     private bool _usedThisTurn;
 
@@ -108,7 +92,7 @@ public sealed class ApDraftFirstOnTheHouse : ApDraftBoon
         return Task.CompletedTask;
     }
 
-    // A card played for the player does not use it up.
+    // Auto-played cards do not consume the free play.
     public override Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (CombatManager.Instance.IsInProgress && !cardPlay.IsAutoPlay && cardPlay.Card.Owner == Owner)

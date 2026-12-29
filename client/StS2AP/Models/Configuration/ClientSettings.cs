@@ -89,6 +89,16 @@
         public AncientRelicLocation? AncientRelicLocationOverride { get; set; }
         public AncientRelicPoolMode? AncientRelicPoolOverride { get; set; }
 
+        #region Run Modifiers
+
+        /// <summary>Whether local Run Modifier choices replace the AP slot setting for new runs.</summary>
+        public bool OverrideRunModifiers { get; set; } = false;
+
+        /// <summary>Enabled Run Modifier option names, read only when <see cref="OverrideRunModifiers"/> is true.</summary>
+        public List<string> RunModifiers { get; set; } = new();
+
+        #endregion
+
         #region Key/Button Bindings
 
         /// <summary>

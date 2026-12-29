@@ -39,6 +39,9 @@ public static class ModSettingsRegistration
     private const string CardRewards_OverrideStrictId = "override_strict_card_rewards";
     private const string CardRewards_StrictId = "strict_card_rewards";
 
+    // Run modifiers
+    private const string RunModifiers_OverrideId = "override_run_modifiers";
+
     // Cloud saves
     private const string CloudSaves_EnableId = "enable_remote_singleplayer_saves";
 
@@ -141,6 +144,7 @@ public static class ModSettingsRegistration
                     .AddSection("relic_rewards", ConfigureRelicRewardsSection)
                     .AddSection("card_rewards", ConfigureCardRewardsSection)
                     .AddSection("ancient_rewards", ConfigureAncientRewardsSection)
+                    .AddSection("run_modifiers", ConfigureRunModifiersSection)
                     .AddSection("deathlink", ConfigureDeathLinkSection)
                     .AddSection("bug_reports", ConfigureBugReportsSection)
         );
@@ -540,6 +544,75 @@ public static class ModSettingsRegistration
             .WithEntryEnabledWhen(CardRewards_StrictId, IsStrictCardRewardsOverrideEnabled);
     }
 
+    private static void ConfigureRunModifiersSection(ModSettingsSectionBuilder section)
+    {
+        // Share one parent binding so flipping the override toggle refreshes every modifier switch.
+        var rootBinding = CreateBinding(
+            static settings => (Override: settings.OverrideRunModifiers, Modifiers: settings.RunModifiers.ToList()),
+            static (settings, value) =>
+            {
+                settings.OverrideRunModifiers = value.Override;
+                settings.RunModifiers = value.Modifiers;
+            });
+
+        section
+            .WithTitle(ModSettingsText.Literal("Run Modifiers"))
+            .WithDescription(ModSettingsText.Literal(
+                "Choose which Run Modifiers apply to new runs, including multiplayer when you host. Continuing a run keeps the modifiers it started with."))
+            .Collapsible(startCollapsed: !StoredSettings.OverrideRunModifiers)
+            .WithMenuCapabilities(ModSettingsMenuCapabilities.None)
+            .AddToggle(
+                RunModifiers_OverrideId,
+                ModSettingsText.Literal("Override AP Run Modifiers"),
+                ModSettingsBindings.Project(
+                    rootBinding,
+                    RunModifiers_OverrideId,
+                    static state => state.Override,
+                    static (state, value) =>
+                    {
+                        // Start an override from the connected slot's modifiers instead of an empty or stale list.
+                        List<string> modifiers = value && !state.Override && ArchipelagoClient.Settings is { } slot
+                            ? slot.RunModifiers.ToList()
+                            : state.Modifiers;
+                        return (value, modifiers);
+                    }),
+                ModSettingsText.Literal(
+                    "Use local toggles instead of the Run Modifiers supplied by the Archipelago slot."))
+            .ConfigureEntryMenu(RunModifiers_OverrideId, ModSettingsMenuCapabilities.None);
+
+        foreach (ApRunModifiers.RunModifierEntry modifier in ApRunModifiers.All)
+        {
+            string entryId = $"run_modifier_{modifier.OptionName}";
+            string optionName = modifier.OptionName;
+            section
+                .AddToggle(
+                    entryId,
+                    ModSettingsText.Literal(modifier.Title),
+                    ModSettingsBindings.Project(
+                        rootBinding,
+                        entryId,
+                        state =>
+                        {
+                            IReadOnlyCollection<string> active = state.Override
+                                ? state.Modifiers
+                                : ArchipelagoClient.Settings?.RunModifiers ?? state.Modifiers;
+                            return active.Contains(optionName);
+                        },
+                        (state, enabled) =>
+                        {
+                            var updated = state.Modifiers
+                                .Where(name => !string.Equals(name, optionName, StringComparison.Ordinal))
+                                .ToList();
+                            if (enabled)
+                                updated.Add(optionName);
+                            return (state.Override, updated);
+                        }),
+                    ModSettingsText.Literal(modifier.Description))
+                .ConfigureEntryMenu(entryId, ModSettingsMenuCapabilities.None)
+                .WithEntryEnabledWhen(entryId, IsRunModifiersOverrideEnabled);
+        }
+    }
+
     #endregion
 
     #region Helper Functions
@@ -554,6 +627,8 @@ public static class ModSettingsRegistration
     private static bool IsRelicRewardsOverrideEnabled() => StoredSettings.OverrideRelicRewardsAvailableAnytime;
 
     private static bool IsStrictCardRewardsOverrideEnabled() => StoredSettings.OverrideStrictCardRewards;
+
+    private static bool IsRunModifiersOverrideEnabled() => StoredSettings.OverrideRunModifiers;
 
     private static ClientSettings StoredSettings =>
         RitsuLibFramework.GetDataStore(ModEntry.ModId).Get<ClientSettings>("apsettings");

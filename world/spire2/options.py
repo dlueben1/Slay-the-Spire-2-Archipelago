@@ -1136,7 +1136,6 @@ class SingleColorlessCardFillerWeight(FillerWeight):
     display_name = "Single Colorless Card Filler Weight"
     default = FillerWeight.option_medium
 
-
 # Filler Items Option Group
 filler_item_options = OptionGroup(
     "Filler Items",

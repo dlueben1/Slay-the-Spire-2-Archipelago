@@ -879,6 +879,8 @@ public static class MultiplayerSupport
             snapshot.RelicRewardsAvailableAnytime = local.RelicRewardsAvailableAnytime;
         if (local.OverrideStrictCardRewards)
             snapshot.StrictCardRewards = local.StrictCardRewards;
+        if (local.OverrideRunModifiers)
+            snapshot.RunModifiers = local.RunModifiers.ToList();
         if (local.OverrideDeathLinkOptions)
         {
             snapshot.IsDeathLinkEnabled = local.EnableDeathLink;

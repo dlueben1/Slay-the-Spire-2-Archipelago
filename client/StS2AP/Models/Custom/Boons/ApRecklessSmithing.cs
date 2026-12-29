@@ -37,7 +37,6 @@ public sealed class ApRecklessSmithing : ApGameArtRelic, IApTintedRelic
     }
 }
 
-/// <summary>The campfire option that Reckless Smithing adds.</summary>
 public sealed class ApRecklessSmithOption(Player owner) : ApBoonRestSiteOption(owner)
 {
     private const int CardsToUpgrade = 2;
