@@ -173,17 +173,18 @@ namespace StS2AP.Utils
                 return false;
             }
 
+            bool usesLocalProgress = localOwner || !MultiplayerSupport.IsRealMultiplayerRun;
             int? receiptIndex = frozenReceiptIndex ?? FindWaitingReceiptIndexForNaturalReward(player);
             if (!receiptIndex.HasValue)
                 return false;
 
-            bool used = localOwner || !MultiplayerSupport.IsRealMultiplayerRun
+            bool used = usesLocalProgress
                 ? ArchipelagoClient.Progress.Items.IsUsed(receiptIndex.Value)
                 : replicated!.UsedItems.Contains(receiptIndex.Value);
             if (used)
                 return frozenReceiptIndex.HasValue;
 
-            int bankedRewards = localOwner || !MultiplayerSupport.IsRealMultiplayerRun
+            int bankedRewards = usesLocalProgress
                 ? ArchipelagoClient.Progress.BankedRelicRewards
                 : replicated!.BankedRelicRewards;
 
@@ -196,7 +197,7 @@ namespace StS2AP.Utils
                 return false;
             }
 
-            if (localOwner || !MultiplayerSupport.IsRealMultiplayerRun)
+            if (usesLocalProgress)
             {
                 ArchipelagoClient.Progress.Items.MarkUsed(receiptIndex.Value);
                 ArchipelagoClient.Progress.BankedRelicRewards--;
@@ -315,8 +316,10 @@ namespace StS2AP.Utils
                     && (!RelicReceiptMultiplayer.IsReserved(player, receipt.Index)
                         || RelicReceiptMultiplayer.CanUseMenu(player, receipt.Index));
 
-            return IsAnytimeReceipt(receipt, player)
-                || progress.RelicChoiceAssignments.ContainsKey(receipt.Index);
+            bool anytime = GetRelicReceipts(player)
+                .Take(GetAvailableAnytimeForRun())
+                .Any(candidate => candidate.Index == receipt.Index);
+            return anytime || progress.RelicChoiceAssignments.ContainsKey(receipt.Index);
         }
 
         private static IndexedItemInfo? FindWaitingReceiptForNaturalReward(Player player)
@@ -426,13 +429,6 @@ namespace StS2AP.Utils
         private static int NewlyEarnedChestRewards(int rewardNumber, int chestsAlreadyCounted) =>
             Math.Max(0, Math.Min(rewardNumber, ArchipelagoProgress._maxChestRelicRewards)
                 - Math.Min(chestsAlreadyCounted, ArchipelagoProgress._maxChestRelicRewards));
-
-        private static bool IsAnytimeReceipt(IndexedItemInfo receipt, Player player)
-        {
-            return GetRelicReceipts(player)
-                .Take(GetAvailableAnytimeForRun())
-                .Any(candidate => candidate.Index == receipt.Index);
-        }
 
         private sealed record RelicReceiptCache(
             ApReceivedItemLedger Ledger,
