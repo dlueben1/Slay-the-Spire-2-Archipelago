@@ -16,9 +16,8 @@ using MegaCrit.Sts2.Core.Saves;
 namespace StS2AP.Patches;
 
 /// <summary>
-/// Narrow breadcrumbs for failures that can strand map travel behind the black room-transition
-/// overlay. These patches observe and rethrow failures; only the optional AP-page construction
-/// has a safe vanilla fallback (implemented in <see cref="Patches_ShopPages"/>).
+/// Breadcrumbs for merchant transitions that can leave the black room-transition overlay up.
+/// They wrap the traced tasks to log stage timings and stalls, and rethrow any failure.
 /// </summary>
 public static class Patches_MerchantTransitionDiagnostics
 {
@@ -29,7 +28,6 @@ public static class Patches_MerchantTransitionDiagnostics
     private static int _traceActive;
 
     private sealed record TravelObservation(
-        long Id,
         string PointType,
         Stopwatch Timer,
         bool TraceEnabled);
@@ -71,22 +69,15 @@ public static class Patches_MerchantTransitionDiagnostics
         }
     }
 
-    private static async Task ObserveTask(
-        Task task,
-        string stage,
-        Stopwatch timer,
-        bool warnIfStalled)
+    private static async Task ObserveTask(Task task, string stage, Stopwatch timer)
     {
-        if (warnIfStalled)
+        Task first = await Task.WhenAny(task, Task.Delay(StallWarningDelay));
+        if (!ReferenceEquals(first, task))
         {
-            Task first = await Task.WhenAny(task, Task.Delay(StallWarningDelay));
-            if (!ReferenceEquals(first, task))
-            {
-                LogUtility.Warn(
-                    $"MerchantTransition: STALLED stage={stage} elapsed={timer.ElapsedMilliseconds}ms "
-                        + $"{ActiveTravel} {NetworkContext()}"
-                );
-            }
+            LogUtility.Warn(
+                $"MerchantTransition: STALLED stage={stage} elapsed={timer.ElapsedMilliseconds}ms "
+                    + $"{ActiveTravel} {NetworkContext()}"
+            );
         }
 
         try
@@ -122,11 +113,7 @@ public static class Patches_MerchantTransitionDiagnostics
             _activePointType = pointType.ToString();
             bool traceEnabled = pointType == MapPointType.Shop;
             Volatile.Write(ref _traceActive, traceEnabled ? 1 : 0);
-            __state = new TravelObservation(
-                id,
-                _activePointType,
-                Stopwatch.StartNew(),
-                traceEnabled);
+            __state = new TravelObservation(_activePointType, Stopwatch.StartNew(), traceEnabled);
             if (!traceEnabled)
                 return;
 
@@ -142,17 +129,7 @@ public static class Patches_MerchantTransitionDiagnostics
             if (!__state.TraceEnabled)
                 return;
 
-            __result = ObserveTravel(__result, __state);
-        }
-
-        private static async Task ObserveTravel(Task task, TravelObservation observation)
-        {
-            await ObserveTask(
-                task,
-                $"map-travel/{observation.PointType}",
-                observation.Timer,
-                warnIfStalled: true
-            );
+            __result = ObserveTask(__result, $"map-travel/{__state.PointType}", __state.Timer);
         }
     }
 
@@ -210,12 +187,7 @@ public static class Patches_MerchantTransitionDiagnostics
             if (__state == null)
                 return;
 
-            __result = ObserveTask(
-                __result,
-                "multiplayer-sync",
-                __state,
-                warnIfStalled: true
-            );
+            __result = ObserveTask(__result, "multiplayer-sync", __state);
         }
     }
 
@@ -292,7 +264,7 @@ public static class Patches_MerchantTransitionDiagnostics
             if (__state == null)
                 return;
 
-            __result = ObserveTask(__result, "run-save", __state, warnIfStalled: true);
+            __result = ObserveTask(__result, "run-save", __state);
         }
     }
 
@@ -314,12 +286,7 @@ public static class Patches_MerchantTransitionDiagnostics
         [HarmonyPostfix]
         private static void Postfix(ref Task __result, Stopwatch __state)
         {
-            __result = ObserveTask(
-                __result,
-                "merchant-room-enter",
-                __state,
-                warnIfStalled: true
-            );
+            __result = ObserveTask(__result, "merchant-room-enter", __state);
         }
     }
 
@@ -339,12 +306,7 @@ public static class Patches_MerchantTransitionDiagnostics
         [HarmonyPostfix]
         private static void Postfix(ref Task __result, Stopwatch __state)
         {
-            __result = ObserveTask(
-                __result,
-                "merchant-assets",
-                __state,
-                warnIfStalled: true
-            );
+            __result = ObserveTask(__result, "merchant-assets", __state);
         }
     }
 
@@ -468,12 +430,7 @@ public static class Patches_MerchantTransitionDiagnostics
             if (__state == null)
                 return;
 
-            __result = ObserveTask(
-                __result,
-                "room-fade-in",
-                __state,
-                warnIfStalled: true
-            );
+            __result = ObserveTask(__result, "room-fade-in", __state);
         }
     }
 }

@@ -92,8 +92,11 @@ namespace StS2AP.Patches
                     __instance.GetParent().AddChildSafely(apPage);
                     apPage.Initialize(apInventory, dialogue);
 
-                    KeepExitButtonOnscreen(__instance);
-                    KeepExitButtonOnscreen(apPage);
+                    // Top-level so the exit buttons stay put while the pages slide.
+                    if (FindDescendant<NBackButton>(__instance) is { } vanillaExit)
+                        vanillaExit.TopLevel = true;
+                    if (FindDescendant<NBackButton>(apPage) is { } apExit)
+                        apExit.TopLevel = true;
 
                     // Card removal is vanilla-only, so hide the AP page's copy of it.
                     NMerchantCardRemoval? apPageRemoval = apPage.GetAllSlots().OfType<NMerchantCardRemoval>().FirstOrDefault();
@@ -209,30 +212,24 @@ namespace StS2AP.Patches
 
             private static Control BuildNavButton(Node searchRoot, string fallbackText, System.Action onPressed)
             {
-                NBackButton? template = FindDescendant<NBackButton>(searchRoot);
-                if (template == null)
-                {
-                    LogUtility.Error("ShopPages: couldn't find an existing NBackButton to reuse, falling back to a plain button.");
-                }
-                else if (string.IsNullOrEmpty(template.SceneFilePath))
+                // %BackButton is a required child of the merchant inventory scene (_Ready fetches it
+                // with GetNode), so the template is always present; only its scene file can fail.
+                NBackButton template = FindDescendant<NBackButton>(searchRoot)!;
+                if (string.IsNullOrEmpty(template.SceneFilePath))
                 {
                     LogUtility.Error("ShopPages: existing NBackButton has no SceneFilePath, falling back to a plain button.");
                 }
+                else if (ResourceLoader.Load<PackedScene>(template.SceneFilePath) is not { } scene)
+                {
+                    LogUtility.Error($"ShopPages: failed to load back button scene at {template.SceneFilePath}, falling back to a plain button.");
+                }
                 else
                 {
-                    PackedScene? scene = ResourceLoader.Load<PackedScene>(template.SceneFilePath);
-                    if (scene == null)
-                    {
-                        LogUtility.Error($"ShopPages: failed to load back button scene at {template.SceneFilePath}, falling back to a plain button.");
-                    }
-                    else
-                    {
-                        NBackButton realButton = scene.Instantiate<NBackButton>();
-                        realButton.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => onPressed()));
+                    NBackButton realButton = scene.Instantiate<NBackButton>();
+                    realButton.Connect(NClickableControl.SignalName.Released, Callable.From<NButton>(_ => onPressed()));
 
-                        LogUtility.Info($"ShopPages: successfully reused NBackButton for '{fallbackText}'.");
-                        return realButton;
-                    }
+                    LogUtility.Info($"ShopPages: successfully reused NBackButton for '{fallbackText}'.");
+                    return realButton;
                 }
 
                 Button fallback = new Button
@@ -243,15 +240,6 @@ namespace StS2AP.Patches
                 };
                 fallback.Pressed += onPressed;
                 return fallback;
-            }
-
-            private static void KeepExitButtonOnscreen(NMerchantInventory page)
-            {
-                NBackButton? exitButton = FindDescendant<NBackButton>(page);
-                if (exitButton != null)
-                {
-                    exitButton.TopLevel = true;
-                }
             }
 
             private static T? FindDescendant<T>(Node root) where T : class
@@ -497,7 +485,6 @@ namespace StS2AP.Patches
         {
             [HarmonyPrefix]
             public static bool Prefix(NBackButton __instance) =>
-                // Skip execution for the custom edge buttons.
                 !ReferenceEquals(__instance, _toApPageButton) && !ReferenceEquals(__instance, _toVanillaButton);
         }
 
@@ -605,7 +592,6 @@ namespace StS2AP.Patches
 
         private static void KeepVanillaExitButtonOnly(NMerchantInventory vanillaPage, NMerchantInventory apPage)
         {
-
             if (apPage._backButton.IsEnabled)
             {
                 apPage._backButton.Disable();
