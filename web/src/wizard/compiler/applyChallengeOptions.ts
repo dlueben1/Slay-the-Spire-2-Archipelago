@@ -1,7 +1,8 @@
 /**
  * @file Compiles the Challenges step: difficulty options that make runs harder without
  * changing logic. These are the Run Modifiers, per-act enemy scaling, the Sight item
- * counts of the two hidden-information challenges, Dread mode, and Strict Card Rewards.
+ * counts and Sight Bonuses of the hidden-information challenges, Dread mode, and Strict
+ * Card Rewards.
  *
  * Challenges are opt-in. While the switch is off, the catalog defaults written by the root
  * compiler stay in place, even if challenges were ticked earlier, so the answers survive.

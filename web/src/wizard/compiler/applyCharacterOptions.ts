@@ -10,7 +10,7 @@
 
 import type { OptionCatalog, OptionValue } from "../../generated/optionCatalog";
 import {
-  getAscensionModifier,
+  ASCENSION_MODIFIERS,
   isAscensionLevel,
   type AscensionLevel,
 } from "../AscensionModifier";
@@ -38,17 +38,16 @@ interface CompiledAscensionConfiguration {
   progressive_starter_relic?: boolean;
 }
 
+type CompiledStarterOverrides = Pick<
+  CompiledAscensionConfiguration,
+  "progressive_starter_card" | "progressive_starter_relic"
+>;
+
 function compileStarterOverrides(
   overrides: CharacterStarterOverrides | undefined,
   includeFloorChecks: boolean,
-): Pick<
-  CompiledAscensionConfiguration,
-  "progressive_starter_card" | "progressive_starter_relic"
-> {
-  const result: Pick<
-    CompiledAscensionConfiguration,
-    "progressive_starter_card" | "progressive_starter_relic"
-  > = {};
+): CompiledStarterOverrides {
+  const result: CompiledStarterOverrides = {};
   for (const [field, key] of [
     ["progressiveStarterCard", "progressive_starter_card"],
     ["progressiveStarterRelic", "progressive_starter_relic"],
@@ -89,28 +88,6 @@ function getSequentialAscensionMaximum(
 }
 
 /**
- * Python reads a lone numeric Ascension Down as the highest N active modifiers, so it is
- * exact only when the selected Downs are the same set as the active Ascensions.
- */
-function hasDownForEveryEnabledAscension(
-  enabledLevels: ReadonlySet<AscensionLevel>,
-  downLevels: ReadonlySet<AscensionLevel>,
-): boolean {
-  // Empty Down selections should remain an empty YAML list.
-  if (!downLevels.size || downLevels.size !== enabledLevels.size) {
-    return false;
-  }
-
-  for (const level of enabledLevels) {
-    if (!downLevels.has(level)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-/**
  * Compiles explicit Ascension checkbox levels to generated canonical names, using the
  * numeric shorthand for character YAML when the selection allows it.
  */
@@ -118,17 +95,10 @@ function compileAscensionConfiguration(
   configuration: AscensionConfigurationAnswers,
   catalog: OptionCatalog,
 ): CompiledAscensionConfiguration {
-  const ascensionOption = catalog.options.ascension;
-  const ascensionDownOption = catalog.options.ascension_down;
-
-  if (!ascensionOption || !ascensionDownOption) {
-    throw new Error(
-      "Generated Ascension options are missing from the catalog.",
-    );
-  }
-
-  const validAscensions = new Set(ascensionOption.valid_keys ?? []);
-  const validAscensionDowns = new Set(ascensionDownOption.valid_keys ?? []);
+  const validAscensions = new Set(catalog.options.ascension?.valid_keys);
+  const validAscensionDowns = new Set(
+    catalog.options.ascension_down?.valid_keys,
+  );
   const enabledLevels = new Set<AscensionLevel>();
   const downLevels = new Set<AscensionLevel>();
 
@@ -168,10 +138,7 @@ function compileAscensionConfiguration(
   let ascension: Array<string | number> = [];
   let ascensionDown: Array<string | number> = [];
 
-  for (let level = 1; level <= 10; level += 1) {
-    const ascensionLevel = level as AscensionLevel;
-    const modifier = getAscensionModifier(ascensionLevel);
-
+  for (const modifier of ASCENSION_MODIFIERS) {
     if (!validAscensions.has(modifier.optionName)) {
       throw new Error(
         `Generated Ascension does not accept '${modifier.optionName}'.`,
@@ -184,11 +151,11 @@ function compileAscensionConfiguration(
       );
     }
 
-    if (enabledLevels.has(ascensionLevel)) {
+    if (enabledLevels.has(modifier.level)) {
       ascension.push(modifier.optionName);
     }
 
-    if (downLevels.has(ascensionLevel)) {
+    if (downLevels.has(modifier.level)) {
       ascensionDown.push(modifier.optionName);
     }
   }
@@ -202,8 +169,11 @@ function compileAscensionConfiguration(
     ascension = [sequentialMaximum];
   }
 
+  // Python reads a lone numeric Ascension Down as the highest N active modifiers. Every
+  // Down belongs to an enabled Ascension, so equal sizes mean they are the same set.
   if (
-    hasDownForEveryEnabledAscension(enabledLevels, downLevels) &&
+    downLevels.size > 0 &&
+    downLevels.size === enabledLevels.size &&
     validAscensionDowns.has(String(downLevels.size))
   ) {
     ascensionDown = [downLevels.size];
@@ -240,13 +210,9 @@ function validateCharacterRoster(
 
   // Built-in names remain strictly constrained by the generated character set.
   const available = catalog.options.characters?.valid_keys ?? [];
-  const unknown: string[] = [];
-
-  for (const character of answers.selectedCharacters) {
-    if (!available.includes(character)) {
-      unknown.push(character);
-    }
-  }
+  const unknown = answers.selectedCharacters.filter(
+    (character) => !available.includes(character),
+  );
 
   if (unknown.length) {
     throw new Error(`Unknown character selection: ${unknown.join(", ")}.`);
@@ -271,12 +237,6 @@ function validateCharacterRoster(
   return roster;
 }
 
-/**
- * Writes the Character Setup options into a fresh option snapshot.
- *
- * Called only by the root compiler: the target is that call's own snapshot, so nothing
- * else may hold onto it.
- */
 export function applyCharacterOptions(
   target: CompiledOptions,
   answers: CharacterAnswers,
@@ -313,13 +273,11 @@ export function applyCharacterOptions(
   // candidate lists are valid when random selection can fill the remainder with
   // built-in or predefined characters, matching the APWorld's substitution.
   const genericLimit = catalog.characters.generic_character_limit;
-  let namedCount = answers.selectedCharacters.length;
-
-  for (const name of moddedCharacterNames) {
-    if (!usesGenericCharacterSlot(name, catalog)) {
-      namedCount += 1;
-    }
-  }
+  const namedCount =
+    answers.selectedCharacters.length +
+    moddedCharacterNames.filter(
+      (name) => !usesGenericCharacterSlot(name, catalog),
+    ).length;
 
   if (count > namedCount + genericLimit) {
     throw new Error(
@@ -349,24 +307,21 @@ export function applyCharacterOptions(
   }
 
   // The catalog stores the canonical choice name, while the UI keeps the display name.
-  let fixedChoiceName: string | undefined;
+  const fixedChoiceName = catalog.options.unlocked_character!.choices?.find(
+    (choice) => choice.display_name === answers.startingCharacter,
+  )?.name;
 
-  for (const choice of catalog.options.unlocked_character!.choices ?? []) {
-    if (choice.display_name === answers.startingCharacter) {
-      fixedChoiceName = choice.name;
-      break;
-    }
-  }
-
-  target.pick_num_characters = answers.selectionMode === "all" ? 0 : count;
-  target.num_chars_goal = answers.goal === "all" ? 0 : answers.goal;
-  target.lock_characters = {
+  target[CHARACTER_OPTION_KEYS.pickNumCharacters] =
+    answers.selectionMode === "all" ? 0 : count;
+  target[CHARACTER_OPTION_KEYS.numCharactersGoal] =
+    answers.goal === "all" ? 0 : answers.goal;
+  target[CHARACTER_OPTION_KEYS.lockCharacters] = {
     all: "unlocked",
     random: "locked_random",
     fixed: "locked_fixed",
   }[answers.availability];
 
-  target.unlocked_character =
+  target[CHARACTER_OPTION_KEYS.unlockedCharacter] =
     answers.availability === "fixed"
       ? (fixedChoiceName ?? answers.startingCharacter ?? "")
       : "";
@@ -397,12 +352,13 @@ export function applyCharacterOptions(
       catalog,
     );
 
-    target.characters = [...answers.selectedCharacters];
-    target.modded_characters = moddedCharacterNames;
-    target.use_advanced_characters = false;
-    target.advanced_characters = {};
-    target.ascension = sharedAscensions.ascension;
-    target.ascension_down = sharedAscensions.ascension_down;
+    target[CHARACTER_OPTION_KEYS.characters] = [...answers.selectedCharacters];
+    target[CHARACTER_OPTION_KEYS.moddedCharacters] = moddedCharacterNames;
+    target[CHARACTER_OPTION_KEYS.useAdvancedCharacters] = false;
+    target[CHARACTER_OPTION_KEYS.advancedCharacters] = {};
+    target[CHARACTER_OPTION_KEYS.ascension] = sharedAscensions.ascension;
+    target[CHARACTER_OPTION_KEYS.ascensionDown] =
+      sharedAscensions.ascension_down;
     return;
   }
 
@@ -440,10 +396,10 @@ export function applyCharacterOptions(
   }
 
   // Clear the four ignored basic fields so complete output reflects one active system.
-  target.characters = [];
-  target.modded_characters = [];
-  target.use_advanced_characters = true;
-  target.advanced_characters = advancedCharacters;
-  target.ascension = [];
-  target.ascension_down = [];
+  target[CHARACTER_OPTION_KEYS.characters] = [];
+  target[CHARACTER_OPTION_KEYS.moddedCharacters] = [];
+  target[CHARACTER_OPTION_KEYS.useAdvancedCharacters] = true;
+  target[CHARACTER_OPTION_KEYS.advancedCharacters] = advancedCharacters;
+  target[CHARACTER_OPTION_KEYS.ascension] = [];
+  target[CHARACTER_OPTION_KEYS.ascensionDown] = [];
 }

@@ -28,13 +28,7 @@ export interface Spire2YamlDocument {
 /** How a document's `game` relates to Slay the Spire II. */
 type GameMatch = "always" | "sometimes" | "never";
 
-/**
- * Decides whether a document always plays Slay the Spire II.
- *
- * @param game - The document's raw `game` value.
- * @returns `always` when every roll picks this game, `sometimes` when it is one of
- * several weighted games, and `never` otherwise.
- */
+/** `always` means every roll picks this game; `sometimes`, one of several weighted games. */
 function matchGame(game: unknown): GameMatch {
   const picked = pickCertainValue(game);
   if (picked.status === "value") {
@@ -58,8 +52,6 @@ function matchGame(game: unknown): GameMatch {
 /**
  * Parses YAML text and selects the first player that plays Slay the Spire II.
  *
- * @param text - Contents of the player's YAML file.
- * @returns The player's name, game section, and document facts used for warnings.
  * @throws When the text is not valid YAML or has no usable Slay the Spire II player.
  */
 export function readSpire2Document(text: string): Spire2YamlDocument {

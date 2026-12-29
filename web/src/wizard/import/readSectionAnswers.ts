@@ -24,9 +24,11 @@ import { BOONS } from "../Boon";
 import {
   findItemGroup,
   getStartingItemChoices,
+  itemName,
   parseItemName,
 } from "../ItemNames";
 import { STARTING_ITEM_MAX_COUNT } from "../compiler/applyItemOptions";
+import { hasShopLocations } from "../compiler/applyShopsOptions";
 import { getOrderedOptionNames } from "../ModifierTableRow";
 import { RUN_MODIFIERS } from "../RunModifier";
 import { SHOP_CARD_KIND_DEFINITIONS } from "../ShopCardKind";
@@ -76,10 +78,7 @@ import {
   TRAP_CHANCE_OPTION_KEY,
 } from "../WizardOptionKey";
 import type { CompiledOptions } from "../compiler/applyCharacterOptions";
-import { describeValue, isMapping } from "./readOptionValue";
-
-/** Adds one player-readable warning. */
-type Warn = (message: string) => void;
+import { describeValue, isMapping, type Warn } from "./readOptionValue";
 
 /** The Bonus Item types the builder supports, as the YAML names them. */
 const BONUS_ITEM_KINDS: readonly BonusItemKind[] = [
@@ -91,9 +90,7 @@ const BONUS_ITEM_KINDS: readonly BonusItemKind[] = [
   "CARDS",
 ];
 
-/**
- * Checks whether two resolved option values are equal, ignoring set order.
- */
+/** Compares resolved option values; sets may list their entries in any order. */
 function sameOptionValue(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
     return (
@@ -104,9 +101,6 @@ function sameOptionValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-/**
- * Reads Run Settings answers.
- */
 export function readRunAnswers(options: CompiledOptions): RunAnswers {
   const removed = options[RUN_OPTION_KEYS.removeOpRelics] as string[];
   return {
@@ -131,10 +125,7 @@ export function readRunAnswers(options: CompiledOptions): RunAnswers {
   };
 }
 
-/**
- * Finds the eligible relic a relic bonus `Value` names. Wax Relics can't be relics with a
- * pickup effect, so `kind` decides which relics count.
- */
+/** Finds the relic a `Value` names by ID or name. `kind` decides which relics are eligible. */
 function findSpecificRelicId(
   value: string,
   kind: RelicBonusKind,
@@ -146,9 +137,6 @@ function findSpecificRelicId(
   )?.id;
 }
 
-/**
- * Reads the Pools of a relic or enchantment bonus row.
- */
 function readKnownPools(
   rawPools: unknown[],
   known: readonly string[],
@@ -172,9 +160,6 @@ function readKnownPools(
   return pools;
 }
 
-/**
- * Reads the Pools of a Bonus Cards row, rewriting each in its canonical spelling.
- */
 function readCardPools(
   rawPools: unknown[],
   context: string,
@@ -197,9 +182,7 @@ function readCardPools(
   return pools;
 }
 
-/**
- * Reads one `bonus_items` entry as a Bonus Item row.
- */
+/** Returns `null`, after warning, for an entry the builder cannot keep. */
 function readBonusItem(
   entry: unknown,
   context: string,
@@ -308,9 +291,6 @@ function readBonusItem(
   return { kind, mode: "random", pools };
 }
 
-/**
- * Reads canonical weight names as slider levels.
- */
 function readWeightLevels<Id extends string>(
   options: CompiledOptions,
   definitions: readonly { id: Id; optionKey: string }[],
@@ -324,9 +304,6 @@ function readWeightLevels<Id extends string>(
   return weights;
 }
 
-/**
- * Reads a Random Shop Cards, Relics or Potions switch and each kind's weight.
- */
 function readShopStockAnswers<KindId extends string>(
   options: CompiledOptions,
   switchKey: string,
@@ -338,9 +315,6 @@ function readShopStockAnswers<KindId extends string>(
   };
 }
 
-/**
- * Reads Checks answers.
- */
 export function readChecksAnswers(options: CompiledOptions): ChecksAnswers {
   return {
     startingEquipment: {
@@ -364,9 +338,6 @@ export function readChecksAnswers(options: CompiledOptions): ChecksAnswers {
   };
 }
 
-/**
- * Reads Shops answers.
- */
 export function readShopsAnswers(
   options: CompiledOptions,
   warn: Warn,
@@ -381,14 +352,7 @@ export function readShopsAnswers(
     costs: options[SHOP_OPTION_KEYS.costs] as ShopsAnswers["shop"]["costs"],
   };
 
-  // The Python world turns Shop Sanity off when it has no locations to add.
-  const hasShopLocations =
-    shop.cardSlots +
-      shop.neutralCardSlots +
-      shop.relicSlots +
-      shop.potionSlots >
-      0 || shop.removeSlots;
-  if (shop.enabled && !hasShopLocations) {
+  if (shop.enabled && !hasShopLocations(shop)) {
     warn(
       "Shop Sanity was turned off because every shop slot count is 0, as Archipelago would do.",
     );
@@ -415,9 +379,6 @@ export function readShopsAnswers(
   };
 }
 
-/**
- * Reads Item Pool answers.
- */
 export function readItemPoolAnswers(
   options: CompiledOptions,
   warn: Warn,
@@ -446,9 +407,6 @@ export function readItemPoolAnswers(
   };
 }
 
-/**
- * Reads Boons answers.
- */
 export function readBoonAnswers(
   options: CompiledOptions,
   warn: Warn,
@@ -474,7 +432,6 @@ export function readBoonAnswers(
 }
 
 /**
- * Reads Death Link answers from its toggle, fragment toggle and damage percentage.
  * 100% damage is the builder's Die effect and 0% means no damage. With Die, fragments
  * cannot apply, so the compiler always writes them off.
  */
@@ -495,9 +452,7 @@ export function readDeathLinkAnswers(
   };
 }
 
-/**
- * Reads Challenges answers, turning the opt-in switch on when any challenge is set.
- */
+/** The opt-in switch is not an option, so it is on when any challenge is set. */
 export function readChallengeAnswers(
   options: CompiledOptions,
   defaults: ChallengeAnswers,
@@ -515,7 +470,7 @@ export function readChallengeAnswers(
   }
 
   return {
-    enabled,
+    enabled: true,
     runModifiers: getOrderedOptionNames(
       RUN_MODIFIERS,
       options[CHALLENGE_OPTION_KEYS.runModifiers] as string[],
@@ -540,9 +495,6 @@ export function readChallengeAnswers(
   };
 }
 
-/**
- * Reads Progression answers.
- */
 export function readProgressionAnswers(
   options: CompiledOptions,
 ): ProgressionAnswers {
@@ -556,14 +508,12 @@ export function readProgressionAnswers(
   };
 }
 
-/**
- * Reads a hint or placement list, keeping the group and item names the builder knows.
- */
+/** Keeps the group and item names the builder knows, in their canonical spelling. */
 function readItemNameList(
   value: unknown,
   label: string,
   catalog: OptionCatalog,
-  warn: (message: string) => void,
+  warn: Warn,
 ): string[] {
   const names: string[] = [];
   const ignored: string[] = [];
@@ -573,10 +523,7 @@ function readItemNameList(
     const parsed = parseItemName(text, catalog);
     const name =
       findItemGroup(text, catalog) ??
-      (parsed &&
-        (parsed.character === null
-          ? parsed.item
-          : `${parsed.character} ${parsed.item}`));
+      (parsed && itemName(parsed.character, parsed.item));
     if (name === null) {
       ignored.push(`'${text}'`);
     } else if (!names.includes(name)) {
@@ -592,13 +539,10 @@ function readItemNameList(
   return names;
 }
 
-/**
- * Reads the starting inventory, keeping the stacks the builder can show.
- */
 function readStartingInventory(
   value: unknown,
   catalog: OptionCatalog,
-  warn: (message: string) => void,
+  warn: Warn,
 ): StartingItemAnswer[] {
   const stacks: StartingItemAnswer[] = [];
   const ignored: string[] = [];
@@ -634,13 +578,10 @@ function readStartingInventory(
   return stacks;
 }
 
-/**
- * Reads Items & Hints answers.
- */
 export function readItemAnswers(
   options: CompiledOptions,
   catalog: OptionCatalog,
-  warn: (message: string) => void,
+  warn: Warn,
 ): ItemAnswers {
   return {
     startingInventory: readStartingInventory(

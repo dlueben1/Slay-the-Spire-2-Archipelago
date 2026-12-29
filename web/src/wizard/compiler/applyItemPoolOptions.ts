@@ -7,11 +7,7 @@
 
 import type { OptionCatalog } from "../../generated/optionCatalog";
 import { FILLER_ITEM_DEFINITIONS } from "../FillerItem";
-import type {
-  FillerAnswers,
-  FillerWeightLevel,
-  ItemPoolAnswers,
-} from "../WizardAnswers";
+import type { FillerAnswers, ItemPoolAnswers } from "../WizardAnswers";
 import {
   TRAP_ITEM_DEFINITIONS,
   TRAP_WEIGHTS,
@@ -21,11 +17,6 @@ import { TRAP_CHANCE_OPTION_KEY } from "../WizardOptionKey";
 import { applyBonusItemOptions } from "./applyBonusItemOptions";
 import type { CompiledOptions } from "./applyCharacterOptions";
 import { getWeightChoiceName, requireCatalogOptions } from "./catalogChecks";
-
-/** Slider state can be edited by hand, so both the integer shape and the bounds matter. */
-function isFillerWeightLevel(value: number): value is FillerWeightLevel {
-  return Number.isInteger(value) && value >= 0 && value <= 3;
-}
 
 function applyFillerWeights(
   target: CompiledOptions,
@@ -38,7 +29,8 @@ function applyFillerWeights(
   );
   for (const definition of FILLER_ITEM_DEFINITIONS) {
     const level = answers.weights[definition.id];
-    if (!isFillerWeightLevel(level)) {
+    // Saved answers can be edited by hand, so the type alone does not bound the level.
+    if (!Number.isInteger(level) || level < 0 || level > 3) {
       throw new Error(
         `Filler weight '${definition.id}' must be an integer from 0 through 3.`,
       );
