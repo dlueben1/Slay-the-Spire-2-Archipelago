@@ -73,6 +73,20 @@ What you do in the game to send each check. Which ones exist depends on your YAM
 | `Reached Floor 1`–`49` | Reaching that floor. Floor 17 is the Act 1 boss, 33 is the Act 2 boss, and 48 is the Act 3 boss (49 is the second boss with Double Boss). Reaching a floor also sends every floor below it. | **Include Floor Checks** |
 | `Press Start` | Starting your first run with that character. | Characters that start locked |
 
+### What changed in APWorld 1.5.0
+
+- **Relic checks are split in two.** `Relic 1`–`10` used to count elites and treasure
+  chests together. Now `Chest Relic 1`–`3` only count chests and `Elite Relic 1`–`7`
+  only count elites, so the name tells you where to go.
+- **Treasure chest gold is now a check.** With **Gold Sanity**, your first three chests in
+  a run each send a `Chest Gold` check instead of giving their gold. There is a matching
+  `Chest Gold` item worth 47 gold.
+- **Elites have a bonus check.** With **Gold Sanity**, your first seven elites in a run
+  each send an `Elite Gold` check as well.
+
+Games generated with an older APWorld keep the old checks: hint `Relic 1`–`10` there, and
+chests give their gold as normal.
+
 ### Going for a late check
 
 Late numbers such as `Combat Gold 20`, `Card Reward 20` or `Elite Relic 7` need a long run
