@@ -65,8 +65,6 @@ export interface WizardReviewSection {
 /**
  * Formats a list of names as natural English with an Oxford comma.
  *
- * @param names - Ordered display names to join.
- * @returns A readable phrase such as `Ironclad, Silent, and Defect`.
  * @remarks The empty fallback is defensive; valid Character Setup answers are non-empty.
  */
 function joinNames(names: readonly string[]): string {
@@ -86,9 +84,6 @@ function joinNames(names: readonly string[]): string {
 
 /**
  * Converts a small count into a word for friendly review prose.
- *
- * @param count - Non-negative count to display.
- * @returns An English word for zero through ten, otherwise the numeric string.
  */
 function countWord(count: number): string {
   // Character ranges currently stop at ten, but retain a safe fallback for later data.
@@ -111,9 +106,6 @@ function countWord(count: number): string {
 
 /**
  * Formats one shared or per-character Ascension configuration for review copy.
- *
- * @param configuration - Enabled Ascensions and shuffled Ascension Down levels.
- * @returns A compact human-readable phrase using stable A1 through A10 labels.
  */
 function summarizeAscensionConfiguration(
   configuration: AscensionConfigurationAnswers,
@@ -147,9 +139,6 @@ function summarizeAscensionConfiguration(
 
 /**
  * Summarizes standard shared Ascensions or the advanced per-character dictionary.
- *
- * @param answers - Valid current Character Setup answers.
- * @returns Review prose describing the active wizard-to-YAML strategy.
  */
 function summarizeCharacterAscensions(answers: CharacterAnswers): string {
   // Standard mode has one concise configuration shared by the complete roster.
@@ -184,9 +173,6 @@ function summarizeCharacterAscensions(answers: CharacterAnswers): string {
 
 /**
  * Warns when the roster includes a character only the game's beta branch has.
- *
- * @param answers - Valid current Character Setup answers.
- * @returns The caution to show with the Character Setup summary, if any.
  */
 export function describeBetaOnlyCharacters(
   answers: CharacterAnswers,
@@ -205,8 +191,6 @@ export function describeBetaOnlyCharacters(
 /**
  * Summarizes Character Setup choices in gameplay language.
  *
- * @param answers - Valid current Character Setup answers.
- * @returns A short paragraph covering selection, unlocking, and completion goal.
  * @remarks Compile and validate before displaying this summary so impossible answer
  * combinations cannot be presented as if they were valid.
  */
@@ -289,8 +273,6 @@ export function summarizeCharacterAnswers(
 /**
  * Summarizes the distribution selected in the Filler Items subsection.
  *
- * @param answers - Valid current filler-weight answers.
- * @returns A short sentence describing enabled items and their relative levels.
  * @remarks The summary intentionally describes relative odds rather than percentages.
  */
 export function summarizeFillerAnswers(answers: FillerAnswers): string {
@@ -322,9 +304,6 @@ export function summarizeFillerAnswers(answers: FillerAnswers): string {
 
 /**
  * Describes the shop's card layout.
- *
- * @param answers - Valid current Random Shop Cards answers.
- * @returns One sentence naming the kinds a random shop card slot can hold.
  */
 export function summarizeShopCardAnswers(answers: ShopCardAnswers): string {
   const kinds = SHOP_CARD_KIND_LABELS.filter(
@@ -350,9 +329,6 @@ const SHOP_CARD_KIND_LABELS: readonly [ShopCardKindId, string][] = [
 
 /**
  * Describes the shop's relic layout.
- *
- * @param answers - Valid current Random Shop Relics answers.
- * @returns One sentence naming the kinds a random shop relic slot can hold.
  */
 export function summarizeShopRelicAnswers(
   answers: ShopStockAnswers<ShopRelicKindId>,
@@ -368,9 +344,6 @@ export function summarizeShopRelicAnswers(
 
 /**
  * Describes the shop's potion layout.
- *
- * @param answers - Valid current Random Shop Potions answers.
- * @returns One sentence naming the kinds a random shop potion slot can hold.
  */
 export function summarizeShopPotionAnswers(
   answers: ShopStockAnswers<ShopPotionKindId>,
@@ -405,10 +378,6 @@ const SHOP_POTION_KIND_LABELS: readonly [ShopPotionKindId, string][] = [
 
 /**
  * Summarizes the run settings that affect an individual climb.
- *
- * @param answers - Valid current Run Settings answers.
- * @returns A compact paragraph describing Relic availability and removal, victory, seeds,
- * and Ancient rewards.
  */
 export function summarizeRunAnswers(answers: RunAnswers): string {
   const immediateRelics =
@@ -446,9 +415,6 @@ export function summarizeRunAnswers(answers: RunAnswers): string {
 
 /**
  * Summarizes the selected Boons and Blitz merchants.
- *
- * @param answers - Current Boons answers.
- * @returns A sentence or two naming what makes runs easier, or that nothing does.
  */
 export function summarizeBoonAnswers(answers: BoonAnswers): string {
   const names = BOONS.filter((boon) =>
@@ -466,9 +432,6 @@ export function summarizeBoonAnswers(answers: BoonAnswers): string {
 
 /**
  * Checks whether any challenge is turned on.
- *
- * @param answers - Current Challenges answers.
- * @returns Whether the player opted in and chose anything that makes runs harder.
  */
 export function hasActiveChallenges(answers: ChallengeAnswers): boolean {
   return (
@@ -484,9 +447,6 @@ export function hasActiveChallenges(answers: ChallengeAnswers): boolean {
 
 /**
  * Builds the cautions shown with the Challenges summary.
- *
- * @param answers - Current Challenges answers.
- * @returns The warning text, or nothing while no challenge is on.
  */
 export function describeChallengeWarnings(
   answers: ChallengeAnswers,
@@ -513,10 +473,6 @@ export function describeChallengeWarnings(
 
 /**
  * Names the Sight items a hidden-information challenge waits for.
- *
- * @param copies - Selected Sight item count other than `off`.
- * @param itemName - Display name of the Sight item.
- * @returns A phrase such as "Intent Sight" or "either of two Intent Sights".
  */
 function describeSightItems(
   copies: Exclude<SightCopies, "off">,
@@ -532,9 +488,6 @@ function describeSightItems(
 
 /**
  * Names the Sights whose second copy adds a bonus.
- *
- * @param answers - Valid current Challenges answers.
- * @returns A sentence, or an empty string when no Sight has a bonus to give.
  */
 function describeSightBonuses(answers: ChallengeAnswers): string {
   const names = SIGHTS.filter(
@@ -552,9 +505,6 @@ function describeSightBonuses(answers: ChallengeAnswers): string {
 
 /**
  * Summarizes the selected challenges.
- *
- * @param answers - Valid current Challenges answers.
- * @returns A sentence per active challenge, or a note that none are on.
  */
 export function summarizeChallengeAnswers(answers: ChallengeAnswers): string {
   if (!hasActiveChallenges(answers)) {
@@ -611,10 +561,6 @@ export function summarizeChallengeAnswers(answers: ChallengeAnswers): string {
 
 /**
  * Summarizes the progressive choices in the Starting Equipment subsection.
- *
- * @param answers - Progressive starter-card and starter-relic choices.
- * @param includeFloorChecks - Whether the required Floor Check budget is enabled.
- * @returns A sentence describing enabled equipment or its disabled dependency.
  */
 export function summarizeStartingEquipmentAnswers(
   answers: StartingEquipmentAnswers,
@@ -678,9 +624,6 @@ export function summarizeProgressionAnswers(
 
 /**
  * Summarizes enabled check and reward categories.
- *
- * @param answers - Valid current check-type answers.
- * @returns A sentence listing enabled optional location and reward behavior.
  */
 export function summarizeCheckAnswers(answers: CheckTypeAnswers): string {
   // Collect only enabled categories using concise review labels.
@@ -721,9 +664,6 @@ export function summarizeCheckAnswers(answers: CheckTypeAnswers): string {
 
 /**
  * Summarizes Shop Sanity slot counts, removal progression, and pricing.
- *
- * @param answers - Valid current Shop answers.
- * @returns A paragraph describing disabled Shop Sanity or its complete configuration.
  */
 export function summarizeShopAnswers(answers: ShopAnswers): string {
   // Dependent fields have no gameplay effect while the controlling toggle is disabled.
@@ -752,9 +692,6 @@ export function summarizeShopAnswers(answers: ShopAnswers): string {
 
 /**
  * Summarizes the configured Bonus Items subsection.
- *
- * @param answers - Ordered Bonus Item answers from the Item Pool table.
- * @returns A sentence covering the empty state or the configured item count.
  */
 export function summarizeBonusItemAnswers(answers: BonusItemAnswer[]): string {
   // Keep the deliberate empty state explicit in the final review.
@@ -771,8 +708,6 @@ export function summarizeBonusItemAnswers(answers: BonusItemAnswer[]): string {
 /**
  * Builds structured review rows for every configured Bonus Item.
  *
- * @param answers - Ordered Bonus Item answers from the Item Pool table.
- * @returns Image/name/details rows in the player's configured order.
  * @remarks Delegates all relic resolution to the shared display helper so the
  * review list matches the Item Pool table exactly.
  */
@@ -784,9 +719,6 @@ export function buildBonusItemReviewRows(
 
 /**
  * Summarizes the Checks step.
- *
- * @param answers - Valid Starting Equipment and check-type answers.
- * @returns One paragraph following the step's order.
  */
 export function summarizeChecksAnswers(answers: ChecksAnswers): string {
   const startingEquipment = summarizeStartingEquipmentAnswers(
@@ -799,9 +731,6 @@ export function summarizeChecksAnswers(answers: ChecksAnswers): string {
 
 /**
  * Summarizes the Shops step.
- *
- * @param answers - Valid Shop Sanity and shop stock answers.
- * @returns One paragraph following the step's order.
  */
 export function summarizeShopsAnswers(answers: ShopsAnswers): string {
   const shop = summarizeShopAnswers(answers.shop);
@@ -813,9 +742,6 @@ export function summarizeShopsAnswers(answers: ShopsAnswers): string {
 
 /**
  * Summarizes the Item Pool step.
- *
- * @param answers - Valid Bonus Item, filler and trap answers.
- * @returns One paragraph following the step's order; Bonus Items are listed separately.
  */
 export function summarizeItemPoolAnswers(answers: ItemPoolAnswers): string {
   const bonusItems = summarizeBonusItemAnswers(answers.bonusItems);
@@ -829,9 +755,6 @@ export function summarizeItemPoolAnswers(answers: ItemPoolAnswers): string {
 
 /**
  * Summarizes Death Link participation and received-link consequences.
- *
- * @param answers - Valid current Death Link answers.
- * @returns A sentence describing disabled Death Link or its damage and curse behavior.
  */
 export function summarizeDeathLinkAnswers(answers: DeathLinkAnswers): string {
   // Dependent fields have no gameplay effect while the controlling toggle is disabled.
@@ -897,9 +820,6 @@ export function summarizeItemAnswers(answers: ItemAnswers): string {
 
 /**
  * Describes settings kept from an imported YAML that the builder doesn't ask about.
- *
- * @param keptOptions - Kept values keyed by option name.
- * @returns A sentence naming them, or null when there are none.
  */
 export function summarizeKeptOptions(
   keptOptions: Readonly<Record<string, unknown>>,
@@ -915,9 +835,6 @@ export function summarizeKeptOptions(
 
 /**
  * Builds ordered review sections for every implemented wizard step.
- *
- * @param answers - Complete valid player-facing wizard answers.
- * @returns Titled review summaries in navigation order.
  */
 export function buildWizardReviewSections(
   answers: WizardAnswers,
