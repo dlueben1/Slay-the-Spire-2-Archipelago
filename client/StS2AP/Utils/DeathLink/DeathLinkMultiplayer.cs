@@ -91,9 +91,7 @@ public static class DeathLinkMultiplayer
     /// </summary>
     public static void PlayerDied(Player player)
     {
-        if (!MultiplayerSupport.IsRealMultiplayerRun
-            || !MultiplayerSupport.IsFeatureEnabled(MultiplayerFeature.DeathLink)
-            || !LocalContext.IsMe(player)
+        if (!LocalContext.IsMe(player)
             || !TryGetLocalOwnSlotContext(
                 out RunState runState,
                 out _,
@@ -107,12 +105,7 @@ public static class DeathLinkMultiplayer
             return;
         }
 
-        bool suppressed;
-        string reason;
-        lock (StateLock)
-            suppressed = EventLedger.ShouldSuppressOutgoing(
-                player.NetId, DateTime.UtcNow, out reason);
-        if (suppressed)
+        if (ShouldSuppressOutgoing(player.NetId, out string reason))
         {
             LogUtility.Info(
                 $"Suppressing outgoing DeathLink for player {player.NetId}: {reason}."
@@ -195,13 +188,14 @@ public static class DeathLinkMultiplayer
         PendingDeathLink pending;
         lock (StateLock)
         {
-            if (_inboundActionInFlight.HasValue || PendingInbound.Count == 0)
+            if (_inboundActionInFlight.HasValue)
+                return;
+            if (!PendingInbound.TryPeek(out PendingDeathLink? next))
             {
-                if (!_inboundActionInFlight.HasValue)
-                    UnhookProcessFrame();
+                UnhookProcessFrame();
                 return;
             }
-            pending = PendingInbound.Peek();
+            pending = next;
         }
 
         if (!TryValidatePendingInbound(
@@ -226,8 +220,6 @@ public static class DeathLinkMultiplayer
             return;
         }
 
-        int damage = Mathf.RoundToInt(
-            slotOwner.Creature.MaxHp * (settings.DeathLinkDamagePercent / 100.0f));
         var message = new DeathLinkActionMessage
         {
             RunId = pending.RunId,
@@ -236,14 +228,7 @@ public static class DeathLinkMultiplayer
             DamagePercent = settings.DeathLinkDamagePercent,
             Source = pending.Source,
             Cause = pending.Cause,
-            Targets = new List<DeathLinkActionMessage.TargetPlan>
-            {
-                new()
-                {
-                    NetId = slotOwner.NetId,
-                    Damage = slotOwner.Creature.IsDead ? 0 : damage,
-                },
-            },
+            Targets = BuildTargetPlans(slotOwner, settings.DeathLinkDamagePercent),
         };
 
         lock (StateLock)
@@ -382,6 +367,21 @@ public static class DeathLinkMultiplayer
             + RunManager.Instance.ActionQueueSet.IsEmpty;
     }
 
+    private static List<DeathLinkActionMessage.TargetPlan> BuildTargetPlans(
+        Player slotOwner,
+        int damagePercent)
+    {
+        int damage = Mathf.RoundToInt(slotOwner.Creature.MaxHp * (damagePercent / 100.0f));
+        return new List<DeathLinkActionMessage.TargetPlan>
+        {
+            new()
+            {
+                NetId = slotOwner.NetId,
+                Damage = slotOwner.Creature.IsDead ? 0 : damage,
+            },
+        };
+    }
+
     private static async Task ExecuteDamageAction(
         RitsuLibManagedNetActionContext<DeathLinkActionMessage> context)
     {
@@ -389,7 +389,7 @@ public static class DeathLinkMultiplayer
         bool localOwnerOwnsAdmission = LocalContext.IsMe(context.Player);
         try
         {
-            if (!TryValidateAction(message, context.Player, out RunState runState))
+            if (!TryValidateAction(message, context.Player, out Player target))
             {
                 LogUtility.Warn(
                     $"Consumed invalid managed DeathLink {message.EventId} owned by "
@@ -404,104 +404,83 @@ public static class DeathLinkMultiplayer
                     return;
             }
 
-            var plans = new List<(Player Target, int Damage)>();
-            foreach (DeathLinkActionMessage.TargetPlan plan in message.Targets.OrderBy(
-                         target => target.NetId
-                     ))
+            if (target.Creature.IsDead)
             {
-                Player target = runState.GetPlayer(plan.NetId)
-                    ?? throw new InvalidOperationException(
-                        $"DeathLink target {plan.NetId} was absent from the run."
-                    );
-                if (target.Creature.IsDead)
-                {
-                    LogUtility.Info(
-                        $"Consumed managed DeathLink {message.EventId} for already-dead target "
-                            + $"{target.NetId}."
-                    );
-                    continue;
-                }
-
-                int localExpectedDamage = Mathf.RoundToInt(
-                    target.Creature.MaxHp * (message.DamagePercent / 100.0f)
+                LogUtility.Info(
+                    $"Consumed managed DeathLink {message.EventId} for already-dead target "
+                        + $"{target.NetId}."
                 );
-                if (localExpectedDamage != plan.Damage)
-                {
-                    LogUtility.Warn(
-                        $"DeathLink {message.EventId} observed raw-damage divergence for "
-                            + $"{target.NetId}: owner={plan.Damage}, local={localExpectedDamage}; "
-                            + "applying the owner-authored amount."
-                    );
-                }
-
-                if (LocalContext.IsMe(target))
-                {
-                    string cause = message.Cause ?? $"{message.Source} died";
-                    try
-                    {
-                        NotificationUtility.ShowDeathLink(new DeathLink(message.Source, cause));
-                    }
-                    catch (Exception ex)
-                    {
-                        // Presentation is secondary to the owner-authored damage action.
-                        LogUtility.Error(
-                            $"Could not show DeathLink {message.EventId} notification: "
-                                + ex.Message
-                        );
-                    }
-                }
-                plans.Add((target, plan.Damage));
+                return;
             }
 
-            // Mark every target before changing the first one. A death callback can synchronously
-            // affect another target, and all deaths caused by this incoming event must be silent.
-            lock (StateLock)
+            int damage = message.Targets[0].Damage;
+            int localExpectedDamage = Mathf.RoundToInt(
+                target.Creature.MaxHp * (message.DamagePercent / 100.0f)
+            );
+            if (localExpectedDamage != damage)
             {
-                foreach ((Player target, int damage) in plans)
+                LogUtility.Warn(
+                    $"DeathLink {message.EventId} observed raw-damage divergence for "
+                        + $"{target.NetId}: owner={damage}, local={localExpectedDamage}; "
+                        + "applying the owner-authored amount."
+                );
+            }
+
+            if (LocalContext.IsMe(target))
+            {
+                string cause = message.Cause ?? $"{message.Source} died";
+                try
                 {
-                    EventLedger.BeginDamage(
-                        target.NetId,
-                        lethal: damage >= target.Creature.CurrentHp,
-                        DateTime.UtcNow
+                    NotificationUtility.ShowDeathLink(new DeathLink(message.Source, cause));
+                }
+                catch (Exception ex)
+                {
+                    // Presentation is secondary to the owner-authored damage action.
+                    LogUtility.Error(
+                        $"Could not show DeathLink {message.EventId} notification: "
+                            + ex.Message
                     );
                 }
+            }
+
+            // Mark the target before damaging it: the death callback runs inside the damage
+            // command, and a death caused by this incoming event must be silent.
+            lock (StateLock)
+            {
+                EventLedger.BeginDamage(
+                    target.NetId,
+                    lethal: damage >= target.Creature.CurrentHp,
+                    DateTime.UtcNow
+                );
             }
 
             try
             {
-                foreach ((Player target, int damage) in plans)
+                int hpBefore = target.Creature.CurrentHp;
+                LogUtility.Info(
+                    $"Applying native-ordered DeathLink {message.EventId} to {target.NetId}: "
+                        + $"{damage} raw unblockable damage at {hpBefore} HP."
+                );
+                if (damage > 0)
                 {
-                    int hpBefore = target.Creature.CurrentHp;
-                    LogUtility.Info(
-                        $"Applying native-ordered DeathLink {message.EventId} to {target.NetId}: "
-                            + $"{damage} raw unblockable damage at {hpBefore} HP."
-                    );
-                    if (damage > 0)
-                    {
-                        await CreatureCmd.Damage(
-                            context.PlayerChoiceContext,
-                            target.Creature,
-                            damage,
-                            ValueProp.Unblockable | ValueProp.Unpowered,
-                            null,
-                            null
-                        );
-                    }
-                    LogUtility.Info(
-                        $"Completed DeathLink {message.EventId} for {target.NetId}: "
-                            + $"{hpBefore}->{target.Creature.CurrentHp} HP after damage hooks."
+                    await CreatureCmd.Damage(
+                        context.PlayerChoiceContext,
+                        target.Creature,
+                        damage,
+                        ValueProp.Unblockable | ValueProp.Unpowered,
+                        null,
+                        null
                     );
                 }
+                LogUtility.Info(
+                    $"Completed DeathLink {message.EventId} for {target.NetId}: "
+                        + $"{hpBefore}->{target.Creature.CurrentHp} HP after damage hooks."
+                );
             }
             finally
             {
                 lock (StateLock)
-                {
-                    foreach ((Player target, _) in plans)
-                    {
-                        EventLedger.EndDamage(target.NetId, target.Creature.IsDead);
-                    }
-                }
+                    EventLedger.EndDamage(target.NetId, target.Creature.IsDead);
             }
         }
         finally
@@ -544,9 +523,9 @@ public static class DeathLinkMultiplayer
     private static bool TryValidateAction(
         DeathLinkActionMessage message,
         Player actionOwner,
-        out RunState runState)
+        out Player target)
     {
-        runState = null!;
+        target = null!;
         if (actionOwner.NetId != message.SlotOwnerNetId
             || message.RunId == Guid.Empty
             || message.EventId == Guid.Empty
@@ -554,7 +533,7 @@ public static class DeathLinkMultiplayer
             || message.Source.Length > 1024
             || message.Cause?.Length > 2048
             || message.DamagePercent is < 0 or > 100
-            || message.Targets is null
+            || message.Targets is not [var plan]
             || RunManager.Instance.DebugOnlyGetState() is not RunState current
             || !ApRunData.TryGetSharedState(current, out ApRunSharedState shared)
             || shared.RunId != message.RunId
@@ -572,19 +551,14 @@ public static class DeathLinkMultiplayer
             return false;
         }
 
-        if (message.Targets.Count != 1 || message.Targets[0].NetId != slotOwner.NetId)
+        if (plan.NetId != slotOwner.NetId
+            || plan.Damage < 0
+            || plan.Damage > slotOwner.Creature.MaxHp)
         {
             return false;
         }
 
-        foreach (DeathLinkActionMessage.TargetPlan plan in message.Targets)
-        {
-            Player? target = current.GetPlayer(plan.NetId);
-            if (target == null || plan.Damage < 0 || plan.Damage > target.Creature.MaxHp)
-                return false;
-        }
-
-        runState = current;
+        target = slotOwner;
         return true;
     }
 
@@ -661,6 +635,14 @@ public static class DeathLinkMultiplayer
                 $"Discarded local-owner DeathLink {eventId} for {playerNetId}: "
                     + ex.Message
             );
+        }
+    }
+
+    private static bool ShouldSuppressOutgoing(ulong playerNetId, out string reason)
+    {
+        lock (StateLock)
+        {
+            return EventLedger.ShouldSuppressOutgoing(playerNetId, DateTime.UtcNow, out reason);
         }
     }
 

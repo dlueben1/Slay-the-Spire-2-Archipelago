@@ -258,7 +258,7 @@ public static class RelicReceiptMultiplayer
     private static void HandleRequest(ulong sender, Request request)
     {
         if (RunManager.Instance.NetService.Type != NetGameType.Host
-            || sender != request.OwnerNetId || !TryRun(request.RunId, out var run)
+            || sender != request.OwnerNetId || !TryGetActiveRun(request.RunId, out var run)
             || run.GetPlayer(sender) == null)
             return;
         if (request.RoomKey != null)
@@ -295,7 +295,7 @@ public static class RelicReceiptMultiplayer
 
     private static void ApplyReply(Reply reply)
     {
-        if (!TryRun(reply.RunId, out var run)) return;
+        if (!TryGetActiveRun(reply.RunId, out var run)) return;
         ApRunData.ModifyRelicReceipts(run, state =>
         {
             if (reply.Chest != null) state.AddChest(reply.Chest);
@@ -316,11 +316,11 @@ public static class RelicReceiptMultiplayer
         if (PendingMenus.TryGetValue(reply.RequestId, out var menuPending)) menuPending.TrySetResult(reply);
     }
 
-    private static bool TryRun(Guid id, out RunState run)
+    private static bool TryGetActiveRun(Guid runId, out RunState run)
     {
         run = RunManager.Instance.DebugOnlyGetState()!;
         return run != null && MultiplayerSupport.IsRealMultiplayerRun
-            && ApRunData.TryGetSharedState(run, out var shared) && shared.RunId == id;
+            && ApRunData.TryGetSharedState(run, out var shared) && shared.RunId == runId;
     }
 
     public static ApRelicReceiptState.ChestDecision GetChest(RunState run) =>
@@ -369,7 +369,7 @@ public static class RelicReceiptMultiplayer
         if (RunManager.Instance.NetService.Type != NetGameType.Host
             || sender != ready.PlayerNetId
             || ready.AllPlayersReady
-            || !TryRun(ready.RunId, out RunState run)
+            || !TryGetActiveRun(ready.RunId, out RunState run)
             || run.GetPlayer(sender) == null
             || ready.RoomKey != RoomKey(run))
         {
@@ -411,7 +411,7 @@ public static class RelicReceiptMultiplayer
     private static void ApplyTreasureProceedReady(TreasureProceedReady ready)
     {
         if (!ready.AllPlayersReady
-            || !TryRun(ready.RunId, out RunState run)
+            || !TryGetActiveRun(ready.RunId, out RunState run)
             || ready.RoomKey != RoomKey(run))
         {
             return;
