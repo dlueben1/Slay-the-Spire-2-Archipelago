@@ -507,7 +507,6 @@ namespace StS2AP
         {
             lock (_connectionStateLock)
             {
-                // Ignore if we're already connected or connecting
                 if (State != ConnectionState.Disconnected)
                     return;
                 State = isAutomaticReconnect
@@ -520,7 +519,6 @@ namespace StS2AP
             // Retain its location cache until login validates the replacement session.
             // Intentional slot departure already clears these caches in ResetSlotState.
 
-            // Attempt to create the AP Session
             ArchipelagoSession connectionSession;
             try
             {
@@ -672,17 +670,6 @@ namespace StS2AP
                 downloadEnded.TrySetResult(failure);
                 loginAnswered.TrySetResult(failure);
             }
-            void ShowProgress(string status) =>
-                RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress(status));
-            // Every game the SDK asked for has arrived, so the download is over even if the
-            // marker's reply never comes. Called from both the receive and the send thread, as
-            // the marker's send can be reported after the last reply has arrived. Call it with
-            // downloadCountLock held.
-            void EndDownloadIfAllReceived()
-            {
-                if (markerSent && gamesReceived >= gamesRequested)
-                    downloadEnded.TrySetResult(null);
-            }
             void OnPacket(ArchipelagoPacketBase packet)
             {
                 switch (packet)
@@ -710,7 +697,10 @@ namespace StS2AP
                         lock (downloadCountLock)
                         {
                             gamesReceived += games.Count;
-                            EndDownloadIfAllReceived();
+                            // Every game the SDK asked for has arrived, so the download is over even if
+                            // the marker's reply never comes.
+                            if (markerSent && gamesReceived >= gamesRequested)
+                                downloadEnded.TrySetResult(null);
                             received = gamesReceived;
                             // The SDK's sends are reported after they are written, so a reply
                             // can arrive first; never show more received than requested.
@@ -718,7 +708,8 @@ namespace StS2AP
                         }
                         if (downloadEnded.Task.IsCompleted)
                             break;
-                        ShowProgress($"Downloading game data ({received} of {requested})...");
+                        RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress(
+                            $"Downloading game data ({received} of {requested})..."));
                         break;
                     case ConnectedPacket or ConnectionRefusedPacket:
                         loginAnswered.TrySetResult(LoginResult.FromPacket(packet));
@@ -738,7 +729,9 @@ namespace StS2AP
                         if (games.Contains(EndOfDownloadMarker))
                             markerSent = true;
                     }
-                    EndDownloadIfAllReceived();
+                    // The marker's send can be reported after the last reply has arrived.
+                    if (markerSent && gamesReceived >= gamesRequested)
+                        downloadEnded.TrySetResult(null);
                 }
             }
             void OnClosed(string reason) => Fail("The Archipelago connection closed during login.");
@@ -760,7 +753,14 @@ namespace StS2AP
                 Task.WaitAny(socketOpened, Task.Delay(SocketOpenTimeout, cancellation));
                 if (!socketOpened.IsCompleted || cancellation.IsCancellationRequested)
                 {
-                    CloseSocketOnceOpen(session, socketOpened);
+                    // A ClientWebSocket refuses to close while it is still opening, so Disconnect can't
+                    // close it then. Without this the socket would open later and stay on the slot.
+                    socketOpened.ContinueWith(opened =>
+                    {
+                        _ = opened.Exception; // A failed open has nothing to close.
+                        if (opened.Status == TaskStatus.RanToCompletion)
+                            CloseAbandonedSocket(session);
+                    }, TaskScheduler.Default);
                     return new LoginFailure(cancellation.IsCancellationRequested
                         ? CancelledMessage
                         : "Connection timed out.");
@@ -777,7 +777,7 @@ namespace StS2AP
                 else if (downloadEnded.Task.Result is { } problem)
                     return problem;
 
-                ShowProgress("Logging in...");
+                RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress("Logging in..."));
                 // LoginAsync's own result gives up after 4 seconds, so send the login with it but
                 // wait for OnPacket instead. If the socket has just closed, the SDK's send never
                 // completes and the call blocks forever. That only holds this pool thread, not
@@ -808,19 +808,6 @@ namespace StS2AP
                 session.Socket.ErrorReceived -= OnError;
             }
         }
-
-        /// <summary>
-        /// Closes the socket of a login attempt that nothing is waiting for any more. A
-        /// ClientWebSocket refuses to close while it is still opening, so Disconnect can't close
-        /// it then; without this it would open later and stay connected to the slot.
-        /// </summary>
-        private static void CloseSocketOnceOpen(ArchipelagoSession session, Task socketOpened) =>
-            socketOpened.ContinueWith(opened =>
-            {
-                _ = opened.Exception; // A failed open has nothing to close.
-                if (opened.Status == TaskStatus.RanToCompletion)
-                    CloseAbandonedSocket(session);
-            }, TaskScheduler.Default);
 
         private static void CloseAbandonedSocket(ArchipelagoSession session)
         {
@@ -890,7 +877,6 @@ namespace StS2AP
                 SlotData = success.SlotData;
                 Seed = connectionSession.RoomState.Seed;
 
-                // Log all slot data
                 LogUtility.Info("Dumping Slot Data:");
                 foreach (var kvp in SlotData)
                     LogUtility.Info($"SLOT {kvp.Key}: {kvp.Value ?? "<null>"}");
@@ -1019,7 +1005,6 @@ namespace StS2AP
             }
             else
             {
-                // Log the error
                 var failure = (LoginFailure)result;
                 string outText = $"Failed to connect to {ServerAddress} as {PlayerName}.";
                 outText = failure.Errors.Aggregate(
@@ -1028,7 +1013,6 @@ namespace StS2AP
                 );
                 LogUtility.Error(outText);
 
-                // End the connection
                 Disconnect(showMultiplayerNotice: !wasAutomaticReconnect);
                 if (wasAutomaticReconnect)
                     ApReconnectController.OnAttemptFailed();
@@ -1318,7 +1302,6 @@ namespace StS2AP
 
             try
             {
-                // Enable/Disable the Death Link Service based on user settings
                 LogUtility.Info($"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled}");
                 LogUtility.Info($"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent}%");
                 LogUtility.Info($"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments}");
@@ -1383,7 +1366,6 @@ namespace StS2AP
             // Load the set of already-consumed buff indices from DataStorage before item processing begins.
             _ = BuffUtility.LoadFromStorageAsync();
 
-            // Let the game know that we've connected
             PublishConnectionState();
             if (ApReconnectController.IsActive)
             {
@@ -1451,7 +1433,6 @@ namespace StS2AP
                     return;
                 }
 
-                // Get all location IDs for our game
                 var allLocationIds = session.Locations.AllLocations.ToArray();
 
                 if (allLocationIds.Length == 0)
@@ -1462,7 +1443,6 @@ namespace StS2AP
 
                 LogUtility.Info($"Pre-scouting {allLocationIds.Length} locations...");
 
-                // Scout all locations at once (blocking call on this thread)
                 var scoutTask = session.Locations.ScoutLocationsAsync(allLocationIds);
                 scoutTask.Wait(); // Block until complete. Async doesn't play well with Harmony Patches
                 var scoutedLocations = scoutTask.Result;
@@ -1531,7 +1511,6 @@ namespace StS2AP
             NotificationUtility.ClearQueue();
             MultiplayerSupport.OnApDisconnected();
 
-            // Let the game know that we've disconnected
             PublishConnectionState();
 
             // An already-received AP item remains authoritative. The experimental multiplayer
@@ -1566,7 +1545,6 @@ namespace StS2AP
                 LogUtility.Error($"Exception: {e.Message}");
             }
 
-            // Check if this is a connection-terminating error that requires manual cleanup
             if (IsConnectionTerminatingError(e, message))
             {
                 LogUtility.Warn("Connection-terminating error detected. Initiating disconnect...");
@@ -1579,7 +1557,7 @@ namespace StS2AP
         /// These errors indicate the WebSocket connection is irreversibly broken and requires cleanup.
         ///
         /// I wrote this function because apparently, if the AP Server *abruptly* disconnects (e.g. server crash, force quit, network loss),
-        /// only `OnErrorReceived` gets called and not `OnSocketSessionEnd`.
+        /// only `OnErrorReceived` gets called and not the `SocketClosed` handler.
         /// This check allows us to know if we need to trigger the disconnection workflow or not.
         ///
         /// And yeah, there are probably more elegant ways to check this - feel free to refactor in the future :)
@@ -1589,11 +1567,9 @@ namespace StS2AP
             if (e == null || string.IsNullOrEmpty(message))
                 return false;
 
-            // Only disconnect if we're actually connected
             if (State != ConnectionState.Connected)
                 return false;
 
-            // Check for WebSocket protocol errors that indicate connection loss
             string errorLower = message.ToLower();
 
             return errorLower.Contains("closed the websocket connection")
@@ -1602,15 +1578,6 @@ namespace StS2AP
                 || e.GetType().Name == "WebSocketException"
                 || e.GetType().Name == "OperationCanceledException"
                     && message.Contains("WebSocket");
-        }
-
-        /// <summary>
-        /// When we end our Session, disconnect from the Archipelago server
-        /// </summary>
-        private static void OnSocketSessionEnd(string reason)
-        {
-            LogUtility.Warn($"Socket session ended: {reason}");
-            HandleUnexpectedDisconnect();
         }
 
         private static void HandleUnexpectedDisconnect()
@@ -1673,14 +1640,12 @@ namespace StS2AP
 
             try
             {
-                // Deal with this Item
                 lock (_itemLock)
                 {
                     if (!ReferenceEquals(Session, session))
                         return;
                     var receipt = new IndexedItemInfo(helper.DequeueItem(), helper.Index);
 
-                    // Ignore if this item is an old message
                     if (receipt.Index <= Index)
                         return;
 
@@ -1747,7 +1712,10 @@ namespace StS2AP
                     // Login owns failure/retry scheduling until preparation finishes.
                     // Racing its result here would discard OnAttemptFailed and stall retries.
                     if (State == ConnectionState.Connected)
-                        OnSocketSessionEnd(reason);
+                    {
+                        LogUtility.Warn($"Socket session ended: {reason}");
+                        HandleUnexpectedDisconnect();
+                    }
                 });
             private void MessageReceived(LogMessage message) =>
                 RunForSession(_session, () => OnMessageReceived(message));
@@ -1851,10 +1819,9 @@ namespace StS2AP
             ReadInt("hidden_map", value => settings.HiddenMap = value > 0);
             ReadInt("hidden_cards", value => settings.HiddenCards = value > 0);
             ReadInt("hidden_relics", value => settings.HiddenRelics = value > 0);
-            if (slotData.TryGetValue("sight_bonuses", out object? sightBonusesValue)
-                && sightBonusesValue is Newtonsoft.Json.Linq.JArray sightBonuses)
+            if (ApSlotData.ReadStringList(slotData, "sight_bonuses") is { } sightBonuses)
             {
-                settings.SightBonuses = sightBonuses.Select(token => token.ToString()).ToHashSet();
+                settings.SightBonuses = sightBonuses.ToHashSet();
                 LogUtility.Info($"SLOT - Sight Bonuses: [{string.Join(",", settings.SightBonuses)}]");
             }
             else
@@ -1868,29 +1835,15 @@ namespace StS2AP
             ReadInt("enable_death_fragments", value => settings.EnableDeathFragments = value == 1);
             ReadInt("death_link_damage_percent", value => settings.DeathLinkDamagePercent = value);
             ReadInt("num_chars_goal", value => settings.NumCharsGoal = value);
-            if (playerCharacters is System.Collections.IList charsList)
+
+            settings.TotalCharacters = playerCharacters.Count;
+            // Slot data from Archipelago.MultiClient.Net is deserialized via Newtonsoft.Json,
+            // so each entry arrives as a JObject, NOT a Dictionary<string, object>.
+            foreach (JObject characterData in playerCharacters.OfType<JObject>())
             {
-                // Grab the total number of characters
-                settings.TotalCharacters = charsList.Count;
-
-                // Go through each character and add it to the list of Characters in our settings.
-                // Slot data from Archipelago.MultiClient.Net is deserialized via Newtonsoft.Json,
-                // so each entry arrives as a JObject, NOT a Dictionary<string, object>.
-                foreach (var charData in charsList)
-                {
-                    if (charData is JObject characterData)
-                    {
-                        var config = CharacterConfig.fromJObject(
-                            characterData,
-                            settings.APWorldVersion
-                        );
-                        if (config != null)
-                        {
-                            settings.Characters.Add(config.OfficialName, config);
-                        }
-                    }
-                }
-
+                CharacterConfig? config = CharacterConfig.fromJObject(characterData, settings.APWorldVersion);
+                if (config != null)
+                    settings.Characters.Add(config.OfficialName, config);
             }
 
             ReadInt("neow_sanity", value => settings.NeowSanity = value != 0);
@@ -1903,10 +1856,10 @@ namespace StS2AP
             ReadInt("relic_rewards_available_anytime", value => settings.RelicRewardsAvailableAnytime = value);
             ReadBool("release_on_victory", value => settings.ReleaseOnVictory = value);
             // Older APWorlds omit this key; their slots keep every relic.
-            if (slotData.GetValueOrDefault("remove_op_relics") is JArray categoryNames)
+            if (ApSlotData.ReadStringList(slotData, "remove_op_relics") is { } categoryNames)
             {
                 settings.RemovedOpRelics = OpRelicCategoryNames.Parse(
-                    categoryNames.Select(name => name.Type == JTokenType.String ? (string?)name : name.ToString()),
+                    categoryNames,
                     unknown => LogUtility.Warn($"SLOT - Ignoring unknown remove_op_relics category '{unknown}'")
                 );
                 LogUtility.Info($"SLOT - Removed overpowered relic categories: {settings.RemovedOpRelics}");
@@ -1921,16 +1874,14 @@ namespace StS2AP
                 LogUtility.Info($"SLOT - Bonus Items configured: {settings.BonusItems.Count}");
             }
 
-            if (slotData.TryGetValue("run_modifiers", out object? runModifiersValue)
-                && runModifiersValue is Newtonsoft.Json.Linq.JArray runModifiers)
+            if (ApSlotData.ReadStringList(slotData, "run_modifiers") is { } runModifiers)
             {
-                settings.RunModifiers = runModifiers.Select(token => token.ToString()).ToList();
+                settings.RunModifiers = runModifiers;
                 LogUtility.Info($"SLOT - Run Modifiers: [{string.Join(",", settings.RunModifiers)}]");
             }
-            if (slotData.TryGetValue("boons", out object? boonsValue)
-                && boonsValue is Newtonsoft.Json.Linq.JArray boons)
+            if (ApSlotData.ReadStringList(slotData, "boons") is { } boons)
             {
-                settings.Boons = boons.Select(token => token.ToString()).ToList();
+                settings.Boons = boons;
                 LogUtility.Info($"SLOT - Boons: [{string.Join(",", settings.Boons)}]");
             }
             ReadInt("enemy_hp_scaling", value => settings.EnemyHpScaling = value);
@@ -1940,19 +1891,14 @@ namespace StS2AP
             ReadInt("blitz_merchant_chance", value => settings.BlitzMerchantChance = value);
 
             ReadInt("campfire_sanity", value => settings.CampfireSanity = value != 0);
-
             ReadInt("gold_sanity", value => settings.GoldSanity = value != 0);
-
             ReadInt("potion_sanity", value => settings.PotionSanity = value != 0);
-
             ReadInt("include_floor_checks", value => settings.Floorsanity = value != 0);
-
             ReadInt("progressive_starter_card", value => settings.ProgressiveStarterCard = value != 0);
             ReadInt("progressive_starter_relic", value => settings.ProgressiveStarterRelic = value != 0);
-
             ReadInt("shop_sanity", value => settings.ShopSanity = value != 0);
-                
-            if (slotData.ContainsKey("shop_sanity_options") && slotData["shop_sanity_options"] is Newtonsoft.Json.Linq.JObject shopOptions)
+
+            if (slotData.GetValueOrDefault("shop_sanity_options") is JObject shopOptions)
             {
                 if (shopOptions.TryGetValue("card_slots", out var cardSlotsToken))
                     settings.ShopCardSlots = Convert.ToInt32(cardSlotsToken);
@@ -1980,20 +1926,14 @@ namespace StS2AP
             settings.ShopRelicWeights = ReadShopWeights("shop_relic_weights", "Random Shop Relics");
             settings.ShopPotionWeights = ReadShopWeights("shop_potion_weights", "Random Shop Potions");
 
-            // Older APWorlds omit these keys, and an empty object means the vanilla layout.
             Dictionary<string, int> ReadShopWeights(string key, string optionName)
             {
-                if (slotData.GetValueOrDefault(key) is not JObject weightsToken)
-                    return new Dictionary<string, int>();
-
-                var weights = weightsToken.Properties()
-                    .ToDictionary(property => property.Name, property => Convert.ToInt32(property.Value));
+                Dictionary<string, int> weights = ApSlotData.ReadWeights(slotData, key);
                 if (weights.Count > 0)
                     LogUtility.Info($"SLOT - {optionName}: {string.Join(", ", weights.Select(pair => $"{pair.Key}={pair.Value}"))}");
                 return weights;
             }
 
-            // And return it
             return settings;
         }
 

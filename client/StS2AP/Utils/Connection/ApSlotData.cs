@@ -28,6 +28,22 @@ internal static class ApSlotData
             ? features.Select(feature => feature.ToString()).ToList()
             : [];
 
+    // Null when the key is absent or not a JSON array, so each caller keeps its own default.
+    internal static List<string>? ReadStringList(IReadOnlyDictionary<string, object> slotData, string key) =>
+        slotData.GetValueOrDefault(key) is JArray values
+            ? values.Select(value => value.ToString()).ToList()
+            : null;
+
+    // Absent or non-object values read as empty, which keeps the vanilla shop layout.
+    internal static Dictionary<string, int> ReadWeights(IReadOnlyDictionary<string, object> slotData, string key)
+    {
+        if (slotData.GetValueOrDefault(key) is not JObject weights)
+            return new Dictionary<string, int>();
+
+        return weights.Properties()
+            .ToDictionary(property => property.Name, property => Convert.ToInt32(property.Value));
+    }
+
     private static object NormalizeValue(object value)
     {
         // Keep null, numbers, booleans and strings as they are. JSON objects and
