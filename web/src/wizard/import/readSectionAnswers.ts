@@ -93,10 +93,6 @@ const BONUS_ITEM_KINDS: readonly BonusItemKind[] = [
 
 /**
  * Checks whether two resolved option values are equal, ignoring set order.
- *
- * @param left - First value.
- * @param right - Second value.
- * @returns Whether both values mean the same setting.
  */
 function sameOptionValue(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
@@ -110,10 +106,6 @@ function sameOptionValue(left: unknown, right: unknown): boolean {
 
 /**
  * Reads Run Settings answers.
- *
- * @param options - Resolved option values.
- * @returns Relic availability and removal, victory release, event acts, seeding, and Ancient
- *   answers.
  */
 export function readRunAnswers(options: CompiledOptions): RunAnswers {
   const removed = options[RUN_OPTION_KEYS.removeOpRelics] as string[];
@@ -140,11 +132,8 @@ export function readRunAnswers(options: CompiledOptions): RunAnswers {
 }
 
 /**
- * Finds the eligible relic a relic bonus `Value` names.
- *
- * @param value - Relic ID or display name, in any letter case.
- * @param kind - Wax Relics can't be relics with a pickup effect.
- * @returns The relic ID the compiler accepts, or `undefined`.
+ * Finds the eligible relic a relic bonus `Value` names. Wax Relics can't be relics with a
+ * pickup effect, so `kind` decides which relics count.
  */
 function findSpecificRelicId(
   value: string,
@@ -159,10 +148,6 @@ function findSpecificRelicId(
 
 /**
  * Reads the Pools of a relic or enchantment bonus row.
- *
- * @param known - Every pool the row type accepts, in canonical spelling.
- * @param poolName - What a pool is called in warnings, such as "a relic pool".
- * @returns The known pools in YAML order, without duplicates.
  */
 function readKnownPools(
   rawPools: unknown[],
@@ -189,8 +174,6 @@ function readKnownPools(
 
 /**
  * Reads the Pools of a Bonus Cards row, rewriting each in its canonical spelling.
- *
- * @returns The valid pools in YAML order, without duplicates.
  */
 function readCardPools(
   rawPools: unknown[],
@@ -216,11 +199,6 @@ function readCardPools(
 
 /**
  * Reads one `bonus_items` entry as a Bonus Item row.
- *
- * @param entry - Raw list entry, such as `{WAX_RELIC: {Pools: [Common]}}`.
- * @param context - Row named in warnings.
- * @param warn - Receives warnings for anything that cannot be loaded.
- * @returns The row, or `null` when it was left out.
  */
 function readBonusItem(
   entry: unknown,
@@ -332,10 +310,6 @@ function readBonusItem(
 
 /**
  * Reads canonical weight names as slider levels.
- *
- * @param options - Resolved option values holding canonical weight names.
- * @param definitions - Filler items or shop kinds, each with its generated option.
- * @returns One level per definition.
  */
 function readWeightLevels<Id extends string>(
   options: CompiledOptions,
@@ -352,11 +326,6 @@ function readWeightLevels<Id extends string>(
 
 /**
  * Reads a Random Shop Cards, Relics or Potions switch and each kind's weight.
- *
- * @param options - Resolved option values holding canonical weight names.
- * @param switchKey - Generated option holding the family's switch.
- * @param definitions - The family's kinds.
- * @returns The switch plus one level per kind.
  */
 function readShopStockAnswers<KindId extends string>(
   options: CompiledOptions,
@@ -371,9 +340,6 @@ function readShopStockAnswers<KindId extends string>(
 
 /**
  * Reads Checks answers.
- *
- * @param options - Resolved option values.
- * @returns Starting Equipment and check-type answers.
  */
 export function readChecksAnswers(options: CompiledOptions): ChecksAnswers {
   return {
@@ -400,10 +366,6 @@ export function readChecksAnswers(options: CompiledOptions): ChecksAnswers {
 
 /**
  * Reads Shops answers.
- *
- * @param options - Resolved option values.
- * @param warn - Receives a warning when Shop Sanity has no slots to shuffle.
- * @returns Shop Sanity and shop stock answers.
  */
 export function readShopsAnswers(
   options: CompiledOptions,
@@ -455,10 +417,6 @@ export function readShopsAnswers(
 
 /**
  * Reads Item Pool answers.
- *
- * @param options - Resolved option values.
- * @param warn - Receives warnings for Bonus Items that cannot be loaded.
- * @returns Bonus Item, filler and trap answers.
  */
 export function readItemPoolAnswers(
   options: CompiledOptions,
@@ -490,10 +448,6 @@ export function readItemPoolAnswers(
 
 /**
  * Reads Boons answers.
- *
- * @param options - Resolved option values.
- * @param warn - Receives a warning for Boon names the builder does not know.
- * @returns Selected Boons, the Blitz merchant percentage and the Draft Shop settings.
  */
 export function readBoonAnswers(
   options: CompiledOptions,
@@ -521,12 +475,8 @@ export function readBoonAnswers(
 
 /**
  * Reads Death Link answers from its toggle, fragment toggle and damage percentage.
- *
- * @param options - Resolved option values.
- * @param defaults - Default answers, which keep the damage slider's last position.
- * @returns Death Link answers that compile back to the same three options.
- * @remarks 100% damage is the builder's Die effect and 0% means no damage. With Die,
- * fragments cannot apply, so the compiler always writes them off.
+ * 100% damage is the builder's Die effect and 0% means no damage. With Die, fragments
+ * cannot apply, so the compiler always writes them off.
  */
 export function readDeathLinkAnswers(
   options: CompiledOptions,
@@ -547,11 +497,6 @@ export function readDeathLinkAnswers(
 
 /**
  * Reads Challenges answers, turning the opt-in switch on when any challenge is set.
- *
- * @param options - Resolved option values.
- * @param defaults - Default answers, kept while every challenge is at its default.
- * @param catalog - Generated catalog supplying each challenge's default.
- * @returns Challenge answers that compile back to the same options.
  */
 export function readChallengeAnswers(
   options: CompiledOptions,
@@ -597,9 +542,6 @@ export function readChallengeAnswers(
 
 /**
  * Reads Progression answers.
- *
- * @param options - Resolved option values.
- * @returns Progression balancing and accessibility answers.
  */
 export function readProgressionAnswers(
   options: CompiledOptions,
@@ -616,12 +558,6 @@ export function readProgressionAnswers(
 
 /**
  * Reads a hint or placement list, keeping the group and item names the builder knows.
- *
- * @param value - The resolved option value.
- * @param label - The question's name, for warnings.
- * @param catalog - Generated item catalog.
- * @param warn - Receives a warning for names that are neither an item nor a group.
- * @returns Canonical names in the order written.
  */
 function readItemNameList(
   value: unknown,
@@ -658,11 +594,6 @@ function readItemNameList(
 
 /**
  * Reads the starting inventory, keeping the stacks the builder can show.
- *
- * @param value - The resolved `start_inventory` mapping of item names to counts.
- * @param catalog - Generated item catalog.
- * @param warn - Receives a warning for items the builder can't show.
- * @returns One stack per item.
  */
 function readStartingInventory(
   value: unknown,
@@ -705,11 +636,6 @@ function readStartingInventory(
 
 /**
  * Reads Items & Hints answers.
- *
- * @param options - Resolved option values.
- * @param catalog - Generated item catalog.
- * @param warn - Receives warnings for names the builder can't keep.
- * @returns Starting items, starting hints, and placement lists.
  */
 export function readItemAnswers(
   options: CompiledOptions,

@@ -1,5 +1,5 @@
 /**
- * @file Translates Items & Hints answers into Archipelago's common item options.
+ * @file Compiles the Items & Hints step into Archipelago's common item options.
  *
  * Starting items become the `start_inventory` counter, with stacks of the same item
  * added together. Hint and placement lists pass through as item group and item names.
@@ -19,20 +19,11 @@ import {
 import type { CharacterAnswers, ItemAnswers } from "../WizardAnswers";
 import { ITEM_OPTION_KEYS } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
+import { requireCatalogOptions } from "./catalogChecks";
 
 /** The most copies of one item the builder lets a player start with. */
 export const STARTING_ITEM_MAX_COUNT = 99;
 
-/**
- * Builds the starting inventory counter.
- *
- * @param answers - Starting item stacks.
- * @param characters - Characters whose items the roster can start with.
- * @param catalog - Generated item catalog.
- * @returns Counts keyed by full item name.
- * @throws When a stack names a character outside the roster, an item that character
- * can't start with, or a count out of range.
- */
 function compileStartingInventory(
   answers: ItemAnswers,
   characters: readonly string[],
@@ -69,14 +60,6 @@ function compileStartingInventory(
   return inventory;
 }
 
-/**
- * Checks that every entry of a hint or placement list is a group or item name.
- *
- * @param entries - Names from the answers.
- * @param label - The question's name, for the error message.
- * @param catalog - Generated item catalog.
- * @throws When an entry names no item group and no item.
- */
 function checkItemNames(
   entries: readonly string[],
   label: string,
@@ -94,27 +77,13 @@ function checkItemNames(
   }
 }
 
-/**
- * Applies the Items & Hints step to compiled options.
- *
- * @param target - Fresh complete option object assembled by the root compiler.
- * @param answers - Starting items, starting hints, and placement lists.
- * @param characterAnswers - Character Setup answers, which decide whose items exist.
- * @param catalog - Generated schema used to detect missing owned options.
- * @returns Nothing; replaces only options declared in `ITEM_OPTION_KEYS`.
- * @throws When the catalog lacks an owned option or the answers can't generate.
- */
 export function applyItemOptions(
   target: CompiledOptions,
   answers: ItemAnswers,
   characterAnswers: CharacterAnswers,
   catalog: OptionCatalog,
 ): void {
-  for (const optionKey of Object.values(ITEM_OPTION_KEYS)) {
-    if (!catalog.options[optionKey]) {
-      throw new Error(`Generated option catalog is missing '${optionKey}'.`);
-    }
-  }
+  requireCatalogOptions(catalog, Object.values(ITEM_OPTION_KEYS));
 
   const characters = getItemCharacters(characterAnswers, catalog);
 
