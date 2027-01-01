@@ -460,16 +460,27 @@ class SpireHasGold(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
         gold: int
         char: str
 
+        def __post_init__(self) -> None:
+            super().__post_init__()
+            # Fill evaluates this rule often, so the item names are built once here.
+            object.__setattr__(self, "item_amounts",
+                               tuple((f"{self.char} {item}", amount) for item, amount in GOLD_ITEMS))
+
         def gold_entries(self, state: CollectionState) -> List[LedgerEntry]:
+            """Gold from each kind of gold item, labelled for Universal Tracker's explanation."""
             entries = []
-            for item, amount in GOLD_ITEMS:
-                received = state.count(f"{self.char} {item}", self.player)
+            for (item, amount), (name, _) in zip(GOLD_ITEMS, self.item_amounts):
+                received = state.count(name, self.player)
                 entries.append(LedgerEntry(f"{item} ({received} received)", received * amount))
             return entries
 
         @override
         def _evaluate(self, state: CollectionState) -> bool:
-            return sum(entry.amount for entry in self.gold_entries(state)) >= self.gold
+            held = state.prog_items[self.player]
+            gold = 0
+            for name, amount in self.item_amounts:
+                gold += held[name] * amount
+            return gold >= self.gold
 
         @override
         def explain_json(self, state: CollectionState | None = None) -> List[JSONMessagePart]:
