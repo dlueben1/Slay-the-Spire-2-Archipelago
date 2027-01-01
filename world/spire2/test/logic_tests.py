@@ -178,9 +178,9 @@ class LogicTests(unittest.TestCase):
         self.assertFalse(failures, "\n".join(failures[:10]))
 
     def test_remembered_power_checks_match_the_full_tally(self):
-        # Generation checks power through relics_needed, remembered by the counts in counted_items;
-        # Universal Tracker explains it through tally. Changing one item at a time catches an item
-        # that tally reads but counted_items leaves out: the rule would answer from the old count.
+        # Power checks save their results by the items in counted_items. If an item is missing from
+        # that list, changing it gives an outdated result. So change one item at a time and compare
+        # the rule's answer with a fresh tally.
         most = {"Card Reward": 25, "Relic": 13, "Elite Gold": 9}
         rng = random.Random(2026)
         mismatches = []

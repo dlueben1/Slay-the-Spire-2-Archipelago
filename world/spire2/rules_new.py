@@ -192,8 +192,9 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
                 (shuffled, tuple(sum(values[len(values) - shuffled + restored:]) for restored in range(shuffled + 1)))
                 for (_, values), shuffled in zip(SHOP_SLOT_VALUES, self.shuffled_shop_slots))
             items = PowerItems.of(self.char)
-            # Every item tally reads except relics, leaving out those these options make irrelevant.
-            # relics_needed is remembered by these counts, so an item tally reads must be listed here.
+            # The items that affect this check, apart from relics. _evaluate saves its results by how
+            # many of each the player has. If you make tally count a new item, add it here too, or
+            # _evaluate will reuse a result that ignores it.
             counted_items = [items.card_reward, items.rare_card_reward, items.ancient,
                              *(item for item, _ in self.sight_bonuses)]
             if any(self.starter_card_power):
@@ -239,7 +240,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
                   relic_cap: int | None | EllipsisType = ...,
                   relics: int | None = None) -> tuple[float, float, float]:
             """Card strength, power and requirement, counting at most relic_cap relics: by default
-            the most this run can claim here. Given relics, it counts as if the run held that many. With a ledger, also records each contribution under its
+            the most this run can claim here. Pass relics to use that number instead of how many the
+            player has. With a ledger, also records each contribution under its
             explanation label. Labels are built only then, and logic and Universal Tracker's
             explanation share this one calculation, so they cannot drift apart."""
             if relic_cap is ...:
@@ -392,8 +394,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
             return sum(self.ledger(state).shop.values())
 
         def relics_needed(self, state: CollectionState) -> float:
-            """The fewest claimable relics that meet this check with the run's other items: infinite
-            when its card strength falls short."""
+            """How many relics the player needs to pass this check, given their other items.
+            Returns infinity if their cards are too weak, because relics can't make up for that."""
             cards, power, required = self.tally(state, relic_cap=None, relics=0)
             if cards < self.minimum_cards:
                 return math.inf
@@ -402,7 +404,7 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
                 _, power, required = self.tally(state, relic_cap=None, relics=relics)
                 return power >= required
 
-            # Settle the estimate with tally itself, so float rounding cannot make the two disagree.
+            # Estimate the number, then use tally to correct it in case of rounding errors.
             needed = max(0, math.ceil((required - power) / RELIC_POWER))
             while needed > 0 and enough(needed - 1):
                 needed -= 1
@@ -412,9 +414,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
 
         @override
         def _evaluate(self, state: CollectionState) -> bool:
-            # The same answer as tally, faster. Generation mostly checks item counts this rule has
-            # already seen, and power only grows with claimable relics, so the relics needed are
-            # worked out once for each set of other counts.
+            # Running tally every time is slow, and generation keeps asking about the same items.
+            # So work out how many relics are needed once, save it, and compare against that.
             held = state.prog_items[self.player]
             counts = tuple(map(held.get, self.counted_items))
             needed = self.relics_needed_by_counts.get(counts)
@@ -514,7 +515,7 @@ class SpireHasGold(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
 
         def __post_init__(self) -> None:
             super().__post_init__()
-            # Fill evaluates this rule often, so the item names are built once here.
+            # Build the item names once, because generation checks this rule many times.
             object.__setattr__(self, "item_amounts",
                                tuple((f"{self.char} {item}", amount) for item, amount in GOLD_ITEMS))
 
