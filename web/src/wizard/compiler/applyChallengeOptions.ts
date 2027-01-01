@@ -1,12 +1,11 @@
 /**
- * @file Translates Challenges answers into generated difficulty options.
+ * @file Compiles the Challenges step: difficulty options that make runs harder without
+ * changing logic. These are the Run Modifiers, per-act enemy scaling, the Sight item
+ * counts and Sight Bonuses of the hidden-information challenges, Dread mode, and Strict
+ * Card Rewards.
  *
- * Every option this compiler owns makes runs harder without changing logic. It writes
- * the Run Modifier set, the per-act enemy scaling percentage, the Sight item counts of the
- * two hidden-information challenges, and Strict Card Rewards. Generic catalog validation still runs afterwards.
- *
- * Challenges are opt-in: while the player's switch is off, the generated defaults
- * written by the root compiler stay in place, even if challenges were ticked earlier.
+ * Challenges are opt-in. While the switch is off, the catalog defaults written by the root
+ * compiler stay in place, even if challenges were ticked earlier, so the answers survive.
  */
 
 import type { OptionCatalog } from "../../generated/optionCatalog";
@@ -16,31 +15,15 @@ import { getSightBonusNames, SIGHT_COPY_COUNTS, SIGHTS } from "../Sight";
 import type { ChallengeAnswers } from "../WizardAnswers";
 import { CHALLENGE_OPTION_KEYS } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
-import { requireAcceptedNames } from "./requireAcceptedNames";
+import { requireAcceptedNames, requireCatalogOptions } from "./catalogChecks";
 
-/**
- * Applies player-facing Challenges answers to a compiler-owned option object.
- *
- * @param target - Fresh complete option object assembled by the root compiler.
- * @param answers - Selected Run Modifiers, enemy scaling, and challenge toggles.
- * @param catalog - Generated schema used to detect missing options and modifier names.
- * @returns Nothing; replaces only options declared in `CHALLENGE_OPTION_KEYS`.
- * @throws When a regenerated catalog no longer contains an owned option or accepts a
- * selected Run Modifier.
- */
 export function applyChallengeOptions(
   target: CompiledOptions,
   answers: ChallengeAnswers,
   catalog: OptionCatalog,
 ): void {
-  // Detect schema drift before writing any part of this section.
-  for (const optionKey of Object.values(CHALLENGE_OPTION_KEYS)) {
-    if (!catalog.options[optionKey]) {
-      throw new Error(`Generated option catalog is missing '${optionKey}'.`);
-    }
-  }
+  requireCatalogOptions(catalog, Object.values(CHALLENGE_OPTION_KEYS));
 
-  // Keep the root compiler's defaults; ticked challenges stay in the answers only.
   if (!answers.enabled) {
     return;
   }

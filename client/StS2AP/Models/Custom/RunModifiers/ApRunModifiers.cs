@@ -8,25 +8,90 @@ namespace StS2AP.Models;
 
 /// <summary>
 /// Turns the slot's Run Modifiers and Boons options into run modifiers on each new AP run. Boons
-/// with uses to track are relics instead, so the relic bar shows their counter and used-up state.
+/// with uses to track are relics instead, so the relic bar shows their counter and used-up state,
+/// and so are the Run Modifiers that the draft shop also sells as debuffs.
 /// </summary>
 public static class ApRunModifiers
 {
-    // Keys are the APWorld's RunModifiers option names.
-    private static readonly IReadOnlyDictionary<string, Func<ModifierModel>> CanonicalByOptionName =
-        new Dictionary<string, Func<ModifierModel>>(StringComparer.Ordinal)
-        {
-            ["RisingStrength"] = ModelDb.Modifier<ApRisingStrength>,
-            ["EscalatingBuffs"] = ModelDb.Modifier<ApEscalatingBuffs>,
-            ["ShrinkingRests"] = ModelDb.Modifier<ApShrinkingRests>,
-            ["MountingCurses"] = ModelDb.Modifier<ApMountingCurses>,
-            ["MountingBanes"] = ModelDb.Modifier<ApMountingBanes>,
-            ["CursedRun"] = ModelDb.Modifier<ApCursedRun>,
-            ["ExtraAscendersBane"] = ModelDb.Modifier<ApExtraAscendersBane>,
-            ["SlowStart"] = ModelDb.Modifier<ApSlowStart>,
-            ["FrailStart"] = ModelDb.Modifier<ApFrailStart>,
-            ["DangerousUnknowns"] = ModelDb.Modifier<ApDangerousUnknowns>,
-        };
+    /// <summary>
+    /// One Run Modifier: a run modifier, or one of the draft shop's debuff relics. A relic acts on
+    /// its owner only, so every player gets one.
+    /// </summary>
+    /// <param name="OptionName">The name in the APWorld's RunModifiers option and in slot data.</param>
+    public sealed record RunModifierEntry(
+        string OptionName,
+        string Title,
+        string Description,
+        Func<ModifierModel>? Modifier = null,
+        Func<RelicModel>? Relic = null);
+
+    // Ordered by Combat, Deck, and Resources/map to match the YAML builder table.
+    public static readonly IReadOnlyList<RunModifierEntry> All =
+    [
+        new("RisingStrength", "Rising Strength",
+            "Elites and bosses start each combat with 1 Strength in Act 2 and 2 in Act 3.",
+            Modifier: ModelDb.Modifier<ApRisingStrength>),
+        new("EscalatingBuffs", "Escalating Buffs",
+            "Enemies start combat with one random buff in Act 2 and two different ones in Act 3.",
+            Modifier: ModelDb.Modifier<ApEscalatingBuffs>),
+        new("SlowStart", "Slow Start",
+            "Draw 1 fewer card on the first turn of each combat.",
+            Modifier: ModelDb.Modifier<ApSlowStart>),
+        new("LitteredDeck", "Littered Deck",
+            "Start each combat with 1 Dazed in your discard pile, 2 in Act 2 and 3 in Act 3.",
+            Relic: ModelDb.Relic<ApDraftLitteredDeck>),
+        new("MessyShuffle", "Messy Shuffle",
+            "Shuffling your draw pile adds 1 Dazed to it, 2 in Act 3.",
+            Relic: ModelDb.Relic<ApDraftMessyShuffle>),
+        new("OffBalance", "Off Balance",
+            "Start each combat with 1 Weak and 1 Frail, 2 of each in Act 3.",
+            Relic: ModelDb.Relic<ApDraftOffBalance>),
+        new("Hunger", "Hunger",
+            "The first card you play each combat is Exhausted, and the first 2 in Act 3. Powers do not count.",
+            Relic: ModelDb.Relic<ApDraftHunger>),
+        new("Grip", "Grip",
+            "Lose 1 Energy for every 6 cards you play in a turn; every 5 in Act 2, every 4 in Act 3.",
+            Relic: ModelDb.Relic<ApDraftGrip>),
+        new("Overexertion", "Overexertion",
+            "Lose 1 HP for each card you play in a turn after the 6th.",
+            Relic: ModelDb.Relic<ApDraftOverexertion>),
+        new("Rattled", "Rattled",
+            "The first time an attack costs you HP each combat, you cannot draw extra cards on your next turn.",
+            Relic: ModelDb.Relic<ApDraftRattled>),
+        new("FullPrice", "Full Price",
+            "Cards from your deck cost at least 1 Energy. X-cost cards are unaffected.",
+            Relic: ModelDb.Relic<ApDraftFullPrice>),
+        new("DelayedGratification", "Delayed Gratification",
+            "Extra cards you draw and Energy you gain during your turn arrive on your next turn instead.",
+            Relic: ModelDb.Relic<ApDraftDelayedGratification>),
+        new("MountingCurses", "Mounting Curses",
+            "Gain a random curse at the start of Act 2 and of Act 3.",
+            Modifier: ModelDb.Modifier<ApMountingCurses>),
+        new("MountingBanes", "Mounting Banes",
+            "Gain an Ascender's Bane at the start of Act 2 and of Act 3.",
+            Modifier: ModelDb.Modifier<ApMountingBanes>),
+        new("CursedRun", "Cursed Run",
+            "Gain a random curse at the start of every act, including Act 1. Stacks with Mounting Curses.",
+            Modifier: ModelDb.Modifier<ApCursedRun>),
+        new("ExtraAscendersBane", "Extra Ascender's Bane",
+            "Start each run with an extra Ascender's Bane. Stacks with Mounting Banes.",
+            Modifier: ModelDb.Modifier<ApExtraAscendersBane>),
+        new("SlimPickings", "Slim Pickings",
+            "Card rewards show 1 fewer card.",
+            Relic: ModelDb.Relic<ApDraftSlimPickings>),
+        new("ShrinkingRests", "Shrinking Rests",
+            "Resting heals 25% of max HP in Act 2 and 20% in Act 3, instead of 30%.",
+            Modifier: ModelDb.Modifier<ApShrinkingRests>),
+        new("FrailStart", "Frail Start",
+            "Start each run with 10% less max HP.",
+            Modifier: ModelDb.Modifier<ApFrailStart>),
+        new("DangerousUnknowns", "Dangerous Unknowns",
+            "? rooms lean towards fights and elites, more so each time one is not a fight. Resets each act.",
+            Modifier: ModelDb.Modifier<ApDangerousUnknowns>),
+    ];
+
+    private static readonly IReadOnlyDictionary<string, RunModifierEntry> RunModifiersByOptionName =
+        All.ToDictionary(entry => entry.OptionName, StringComparer.Ordinal);
 
     /// <summary>
     /// A Boon is a run modifier, or a relic given to each player when it has uses to track.
@@ -45,6 +110,7 @@ public static class ApRunModifiers
             ["Gilded"] = new(Modifier: ModelDb.Modifier<ApGilded>),
             ["SpringCleaning"] = new(Modifier: ModelDb.Modifier<ApSpringCleaning>, SingleplayerOnly: true),
             ["LoyalCustomer"] = new(Modifier: ModelDb.Modifier<ApLoyalCustomer>),
+            ["RecklessSmithing"] = new(Relic: ModelDb.Relic<ApRecklessSmithing>, SingleplayerOnly: true),
             ["CampfireBrewing"] = new(Modifier: ModelDb.Modifier<ApCampfireBrewing>, SingleplayerOnly: true),
             ["EndlessUpgrades"] = new(Modifier: ModelDb.Modifier<ApEndlessUpgrades>),
             ["Wayfinder"] = new(Relic: ModelDb.Relic<ApWayfinder>, SingleplayerOnly: true),
@@ -93,10 +159,12 @@ public static class ApRunModifiers
         var added = new List<ModifierModel>();
         foreach (string optionName in settings.RunModifiers)
         {
-            if (CanonicalByOptionName.TryGetValue(optionName, out Func<ModifierModel>? canonical))
-                added.Add(canonical().ToMutable());
-            else
+            if (!RunModifiersByOptionName.TryGetValue(optionName, out RunModifierEntry? entry))
                 LogUtility.Warn($"Ignoring unknown run modifier '{optionName}' from slot data.");
+            else if (entry.Relic != null)
+                GiveToEveryPlayer(runState, entry.Relic);
+            else
+                added.Add(entry.Modifier!().ToMutable());
         }
         foreach (string boonName in settings.Boons)
         {
@@ -137,7 +205,7 @@ public static class ApRunModifiers
     }
 
     /// <summary>
-    /// Adds a boon relic after each player's starting relics. The players exist with their
+    /// Adds a boon or debuff relic after each player's starting relics. The players exist with their
     /// starting relics at this point, before the run begins, so direct insertion is enough: there
     /// is no relic bar to update yet and no pickup to record in the run history.
     /// </summary>
@@ -151,7 +219,7 @@ public static class ApRunModifiers
             RelicModel mutable = relic.ToMutable();
             mutable.FloorAddedToDeck = 1;
             player.AddRelicInternal(mutable, silent: true);
-            LogUtility.Info($"Added boon relic {relic.Id.Entry}");
+            LogUtility.Info($"Added relic {relic.Id.Entry}");
         }
     }
 }

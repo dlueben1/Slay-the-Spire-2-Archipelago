@@ -37,6 +37,7 @@ namespace StS2AP
                 );
                 ArchipelagoReward.Initialize();
                 ApRunData.Initialize();
+                DraftShop.Initialize();
             }
             ModSettingsRegistration.Register();
 

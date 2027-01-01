@@ -120,14 +120,8 @@ namespace StS2AP.Utils
         /// </summary>
         public static int CountWaitingReceiptsForNaturalReward(Player player)
         {
-            var progress = ArchipelagoClient.Progress;
-            return GetRelicReceipts(player)
-                .Skip(GetAvailableAnytimeForRun())
-                .Count(receipt =>
-                    !progress.Items.IsUsed(receipt.Index)
-                    && !progress.RelicChoiceAssignments.ContainsKey(receipt.Index)
-                    && !RelicReceiptMultiplayer.IsReserved(player, receipt.Index)
-                );
+            return UnpairedGatedReceipts(player)
+                .Count(receipt => !RelicReceiptMultiplayer.IsReserved(player, receipt.Index));
         }
 
         /// <summary>
@@ -173,17 +167,18 @@ namespace StS2AP.Utils
                 return false;
             }
 
+            bool usesLocalProgress = localOwner || !MultiplayerSupport.IsRealMultiplayerRun;
             int? receiptIndex = frozenReceiptIndex ?? FindWaitingReceiptIndexForNaturalReward(player);
             if (!receiptIndex.HasValue)
                 return false;
 
-            bool used = localOwner || !MultiplayerSupport.IsRealMultiplayerRun
+            bool used = usesLocalProgress
                 ? ArchipelagoClient.Progress.Items.IsUsed(receiptIndex.Value)
                 : replicated!.UsedItems.Contains(receiptIndex.Value);
             if (used)
                 return frozenReceiptIndex.HasValue;
 
-            int bankedRewards = localOwner || !MultiplayerSupport.IsRealMultiplayerRun
+            int bankedRewards = usesLocalProgress
                 ? ArchipelagoClient.Progress.BankedRelicRewards
                 : replicated!.BankedRelicRewards;
 
@@ -196,7 +191,7 @@ namespace StS2AP.Utils
                 return false;
             }
 
-            if (localOwner || !MultiplayerSupport.IsRealMultiplayerRun)
+            if (usesLocalProgress)
             {
                 ArchipelagoClient.Progress.Items.MarkUsed(receiptIndex.Value);
                 ArchipelagoClient.Progress.BankedRelicRewards--;
@@ -244,7 +239,7 @@ namespace StS2AP.Utils
         /// <summary>
         /// Pairs older earned banks with waiting gated receipts for display in the AP reward menu.
         /// The assignment is persisted before the bank is spent, so reopening or loading cannot
-        /// reroll the offered relic. The value remains a list to support multiple choices later.
+        /// reroll the offered relic.
         /// </summary>
         public static void ReconcileBankedRewards(Player player, IReadOnlySet<int>? approvedMenu = null)
         {
@@ -257,10 +252,8 @@ namespace StS2AP.Utils
             while (progress.BankedRelicRewards > 0)
             {
                 var receipt = MultiplayerSupport.IsRealMultiplayerRun
-                    ? GetRelicReceipts(player).Skip(GetAvailableAnytimeForRun()).FirstOrDefault(r =>
-                        !progress.Items.IsUsed(r.Index)
-                        && !progress.RelicChoiceAssignments.ContainsKey(r.Index)
-                        && approvedMenu!.Contains(r.Index)
+                    ? UnpairedGatedReceipts(player).FirstOrDefault(r =>
+                        approvedMenu!.Contains(r.Index)
                         && RelicReceiptMultiplayer.CanUseMenu(player, r.Index))
                     : FindWaitingReceiptForNaturalReward(player);
                 if (receipt == null)
@@ -315,20 +308,28 @@ namespace StS2AP.Utils
                     && (!RelicReceiptMultiplayer.IsReserved(player, receipt.Index)
                         || RelicReceiptMultiplayer.CanUseMenu(player, receipt.Index));
 
-            return IsAnytimeReceipt(receipt, player)
-                || progress.RelicChoiceAssignments.ContainsKey(receipt.Index);
+            bool anytime = GetRelicReceipts(player)
+                .Take(GetAvailableAnytimeForRun())
+                .Any(candidate => candidate.Index == receipt.Index);
+            return anytime || progress.RelicChoiceAssignments.ContainsKey(receipt.Index);
         }
 
-        private static IndexedItemInfo? FindWaitingReceiptForNaturalReward(Player player)
+        private static IndexedItemInfo? FindWaitingReceiptForNaturalReward(Player player) =>
+            UnpairedGatedReceipts(player)
+                .FirstOrDefault(receipt => !RelicReceiptMultiplayer.IsReserved(player, receipt.Index));
+
+        /// <summary>
+        /// Receipts past the anytime allowance that are neither used nor paired with a natural
+        /// reward. A multiplayer chest may still have reserved one.
+        /// </summary>
+        private static IEnumerable<IndexedItemInfo> UnpairedGatedReceipts(Player player)
         {
             var progress = ArchipelagoClient.Progress;
             return GetRelicReceipts(player)
                 .Skip(GetAvailableAnytimeForRun())
-                .FirstOrDefault(receipt =>
+                .Where(receipt =>
                     !progress.Items.IsUsed(receipt.Index)
-                    && !progress.RelicChoiceAssignments.ContainsKey(receipt.Index)
-                    && !RelicReceiptMultiplayer.IsReserved(player, receipt.Index)
-                );
+                    && !progress.RelicChoiceAssignments.ContainsKey(receipt.Index));
         }
 
         public static int? FindWaitingReceiptIndexForNaturalReward(Player player)
@@ -364,11 +365,9 @@ namespace StS2AP.Utils
             var receipts = GetRelicReceipts(player).ToList();
             var available = receipts.Take(GetAvailableAnytimeForRun())
                 .Concat(receipts.Where(r => progress.RelicChoiceAssignments.ContainsKey(r.Index)));
-            var waiting = receipts.Skip(GetAvailableAnytimeForRun()).Where(r =>
-                !progress.Items.IsUsed(r.Index)
-                && !progress.RelicChoiceAssignments.ContainsKey(r.Index)
-                && (!RelicReceiptMultiplayer.IsReserved(player, r.Index)
-                    || RelicReceiptMultiplayer.CanUseMenu(player, r.Index)))
+            var waiting = UnpairedGatedReceipts(player)
+                .Where(r => !RelicReceiptMultiplayer.IsReserved(player, r.Index)
+                    || RelicReceiptMultiplayer.CanUseMenu(player, r.Index))
                 .Take(progress.BankedRelicRewards);
             return available.Concat(waiting).Where(r => !progress.Items.IsUsed(r.Index))
                 .Select(r => r.Index).Distinct().ToList();
@@ -426,13 +425,6 @@ namespace StS2AP.Utils
         private static int NewlyEarnedChestRewards(int rewardNumber, int chestsAlreadyCounted) =>
             Math.Max(0, Math.Min(rewardNumber, ArchipelagoProgress._maxChestRelicRewards)
                 - Math.Min(chestsAlreadyCounted, ArchipelagoProgress._maxChestRelicRewards));
-
-        private static bool IsAnytimeReceipt(IndexedItemInfo receipt, Player player)
-        {
-            return GetRelicReceipts(player)
-                .Take(GetAvailableAnytimeForRun())
-                .Any(candidate => candidate.Index == receipt.Index);
-        }
 
         private sealed record RelicReceiptCache(
             ApReceivedItemLedger Ledger,

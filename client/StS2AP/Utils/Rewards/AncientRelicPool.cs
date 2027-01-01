@@ -220,15 +220,16 @@ namespace StS2AP.Utils
             if (reservedRelicIds != null)
                 ownedOrReservedRelicIds.UnionWith(reservedRelicIds);
 
+            bool CanFillChoices(AncientEventModel ancient) => CollectCandidateRelics(
+                player,
+                new[] { ancient },
+                ownedOrReservedRelicIds,
+                logFailures: false,
+                settings: settings
+            ).Count >= ChoiceCount;
+
             var rolledAncient = TryGetRolledAncient(player, ancientActIndex);
-            if (rolledAncient != null &&
-                CollectCandidateRelics(
-                    player,
-                    new[] { rolledAncient },
-                    ownedOrReservedRelicIds,
-                    logFailures: false,
-                    settings: settings
-                ).Count >= ChoiceCount)
+            if (rolledAncient != null && CanFillChoices(rolledAncient))
             {
                 LogUtility.Info($"Using rolled Act {ancientActIndex + 1} Ancient '{rolledAncient.Id}' for '{choiceKey}'");
                 return rolledAncient;
@@ -244,13 +245,7 @@ namespace StS2AP.Utils
 
             var runSeed = ResolveRunSeed(player);
             var fallback = GetFallbackAncients(player, ancientActIndex)
-                .Where(ancient => CollectCandidateRelics(
-                    player,
-                    new[] { ancient },
-                    ownedOrReservedRelicIds,
-                    logFailures: false,
-                    settings: settings
-                ).Count >= ChoiceCount)
+                .Where(CanFillChoices)
                 .OrderBy(ancient => StableChoiceKey(
                     runSeed,
                     characterOffset,

@@ -8,6 +8,7 @@ import {
   resolveQuestionHelp,
 } from "../../../wizard/WizardStep";
 import ModifierTable from "../bespoke/ModifierTable.vue";
+import FillerBudgetNote from "../core/FillerBudgetNote.vue";
 import WizardControl from "../core/WizardControl.vue";
 import WizardQuestion from "../core/WizardQuestion.vue";
 import { useWizardAnswers } from "../core/wizardAnswersContext";
@@ -79,6 +80,7 @@ function setSelected(selected: string[]): void {
         :model-value="modelValue"
         @update:model-value="forwardUpdate"
       />
+      <FillerBudgetNote v-if="question.id === 'draft-tokens'" class="mt-4" />
     </WizardQuestion>
   </div>
 </template>

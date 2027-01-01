@@ -1,5 +1,5 @@
 /**
- * @file Translates Death Link answers into generated multiplayer death options.
+ * @file Compiles the Death Link step into generated multiplayer death options.
  *
  * Death Link itself controls whether deaths are shared. The wizard presents received
  * fragments, percentage damage, and immediate death as separate concepts even though
@@ -12,29 +12,16 @@ import type { OptionCatalog } from "../../generated/optionCatalog";
 import type { DeathLinkAnswers } from "../WizardAnswers";
 import { DEATH_LINK_OPTION_KEYS } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
+import { requireCatalogOptions } from "./catalogChecks";
 
-/**
- * Applies player-facing Death Link answers to generated options.
- *
- * @param target - Fresh complete option object assembled by the root compiler.
- * @param answers - Player-facing Death Link toggle, fragment, and damage choices.
- * @param catalog - Generated schema used to detect missing owned options.
- * @returns Nothing; replaces only options declared in `DEATH_LINK_OPTION_KEYS`.
- * @throws When a regenerated catalog no longer contains an owned option.
- */
 export function applyDeathLinkOptions(
   target: CompiledOptions,
   answers: DeathLinkAnswers,
   catalog: OptionCatalog,
 ): void {
-  // Detect schema drift before writing any part of this section.
-  for (const optionKey of Object.values(DEATH_LINK_OPTION_KEYS)) {
-    if (!catalog.options[optionKey]) {
-      throw new Error(`Generated option catalog is missing '${optionKey}'.`);
-    }
-  }
+  requireCatalogOptions(catalog, Object.values(DEATH_LINK_OPTION_KEYS));
 
-  // Validate the semantic slider only while its nonlethal damage mode is active.
+  // Validate the damage slider only while its nonlethal damage mode is active.
   if (
     answers.receiveDamage &&
     !answers.beKilled &&
@@ -61,7 +48,7 @@ export function applyDeathLinkOptions(
       ? answers.damagePercent
       : 0;
 
-  // Store all preferences even while Death Link is disabled for lossless toggling.
+  // Store all preferences even while Death Link is disabled, so toggling it is lossless.
   target[DEATH_LINK_OPTION_KEYS.enabled] = answers.enabled;
   target[DEATH_LINK_OPTION_KEYS.enableFragments] =
     answers.receiveFragment && !answers.beKilled;

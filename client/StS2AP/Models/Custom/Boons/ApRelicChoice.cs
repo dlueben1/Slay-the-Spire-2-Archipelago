@@ -1,4 +1,4 @@
-using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Entities.Players;
 
 namespace StS2AP.Models;
 
@@ -13,7 +13,8 @@ public sealed class ApRelicChoice : ApRunModifier
 {
     protected override string IconModifierEntry => "vintage";
 
-    /// <summary>Whether this run has the boon.</summary>
-    public static bool AppliesTo(IRunState? runState) =>
-        runState?.Modifiers.Any(modifier => modifier is ApRelicChoice) ?? false;
+    /// <summary>Whether this player has the boon, from the Boons option or bought in the draft shop.</summary>
+    public static bool AppliesTo(Player player) =>
+        player.RunState.Modifiers.Any(modifier => modifier is ApRelicChoice)
+        || player.GetRelic<ApDraftRelicChoice>() != null;
 }

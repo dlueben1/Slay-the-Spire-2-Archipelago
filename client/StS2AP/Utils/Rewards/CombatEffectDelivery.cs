@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Rooms;
@@ -27,13 +28,13 @@ namespace StS2AP.Utils;
 internal sealed class CombatEffectDelivery
 {
     private readonly bool _trap;
-    private readonly RitsuLibManagedNetActionDescriptor<CombatEffectActionMessage> ActionDescriptor;
+    private readonly RitsuLibManagedNetActionDescriptor<CombatEffectActionMessage> _actionDescriptor;
 
     public CombatEffectDelivery(bool trap)
     {
         _trap = trap;
         _queue = new CombatEffectReceiptQueue(traps: trap);
-        ActionDescriptor = ApManagedActions.Json(
+        _actionDescriptor = ApManagedActions.Json(
             trap ? "universal_combat_trap" : "universal_combat_buff",
             ExecuteAction,
             GameActionType.CombatPlayPhaseOnly,
@@ -70,7 +71,7 @@ internal sealed class CombatEffectDelivery
     {
         if (_initialized)
             return;
-        RitsuLibManagedNetActions.Register(ActionDescriptor);
+        RitsuLibManagedNetActions.Register(_actionDescriptor);
         _initialized = true;
     }
 
@@ -84,18 +85,11 @@ internal sealed class CombatEffectDelivery
         if (!ArchipelagoClient.IsConnected || ArchipelagoClient.Session is not { } session)
             return;
         _storageReady = false;
-        await LoadFromStorageInternalAsync(session, _queue, StorageKey);
-    }
-
-    private async Task LoadFromStorageInternalAsync(
-        Archipelago.MultiClient.Net.ArchipelagoSession session,
-        CombatEffectReceiptQueue queue,
-        string storageKey)
-    {
+        var queue = _queue;
         try
         {
-            session.DataStorage[Scope.Slot, storageKey].Initialize(-1);
-            int stored = await session.DataStorage[Scope.Slot, storageKey].GetAsync<int>();
+            session.DataStorage[Scope.Slot, StorageKey].Initialize(-1);
+            int stored = await session.DataStorage[Scope.Slot, StorageKey].GetAsync<int>();
             if (stored < -1)
                 throw new InvalidDataException($"Invalid consumed combat effect index {stored}.");
 
@@ -158,7 +152,7 @@ internal sealed class CombatEffectDelivery
         try
         {
             // Never hold up the native turn while waiting for an AP network read.
-            if (!_storageReady || !ReferenceEquals(queue, _queue))
+            if (!_storageReady)
                 return;
 
             if (player.RunState is not RunState run || GetEffectKey(player) is not { } combat)
@@ -166,15 +160,12 @@ internal sealed class CombatEffectDelivery
             var owner = ApRunData.GetSingleplayerBuffState(run, player.NetId);
             if (ConsumedIndex(owner) > queue.LastConsumedIndex)
                 ConsumeLocal(ConsumedIndex(owner));
-            if (!queue.TryPeek(out var entry)
-                || MultiplayerSupport.IsMultiplayerScope
-                || !ReferenceEquals(player, GameUtility.CurrentPlayer)
-                || !await ApplyQueuedEffect(entry.EffectType, entry.ItemIndex, combat, player, run,
-                    owner, new BlockingPlayerChoiceContext()))
-            {
+            if (!queue.TryPeek(out var entry) || !ReferenceEquals(player, GameUtility.CurrentPlayer))
                 return;
-            }
-            if (!ReferenceEquals(queue, _queue))
+
+            bool applied = await ApplyQueuedEffect(entry.EffectType, entry.ItemIndex, combat, player, run,
+                owner, new BlockingPlayerChoiceContext());
+            if (!applied || !ReferenceEquals(queue, _queue))
                 return;
             if (!entry.NotificationShown)
                 ShowReceived(entry.ItemIndex);
@@ -250,7 +241,7 @@ internal sealed class CombatEffectDelivery
             try
             {
                 if (RitsuLibManagedNetActions.Request(
-                        RunManager.Instance, ActionDescriptor, message, player.NetId))
+                        RunManager.Instance, _actionDescriptor, message, player.NetId))
                 {
                     _lastRequestError = null;
                     return;
@@ -271,7 +262,6 @@ internal sealed class CombatEffectDelivery
         MultiplayerSupport.IsLocalOwnApSlot
         && ApRunData.TryMatchReturning(
             owner, ApParticipationKind.OwnApSlot, MultiplayerSupport.PreparedSlotIdentity, out _, out _);
-
 
     /// <summary>
     /// Runs on every peer against the native action's receiving player. Every replica records
@@ -378,12 +368,15 @@ internal sealed class CombatEffectDelivery
         if (_trap)
             return await TrapEffects.Apply(effectType, player, context);
 
+        Task ApplyToSelf<T>(int amount) where T : PowerModel =>
+            PowerCmd.Apply<T>(context, player.Creature, amount, player.Creature, null);
+
         if (effectType == APItem.AdditionalCardReward)
         {
             if (player.RunState.CurrentRoom is not CombatRoom room)
                 return false;
             // The Hunt power is only an indicator; its card stores the reward on the room.
-            await PowerCmd.Apply<TheHuntPower>(context, player.Creature, 1, player.Creature, null);
+            await ApplyToSelf<TheHuntPower>(1);
             room.AddExtraReward(player,
                 new CardReward(CardCreationOptions.ForRoom(player, room.RoomType), 3, player));
             return true;
@@ -391,21 +384,21 @@ internal sealed class CombatEffectDelivery
 
         Task effect = effectType switch
         {
-            APItem.FreeAttack => PowerCmd.Apply<FreeAttackPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.FreePower => PowerCmd.Apply<FreePowerPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.FreeSkill => PowerCmd.Apply<FreeSkillPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.Artifact => PowerCmd.Apply<ArtifactPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.Dexterity => PowerCmd.Apply<DexterityPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.Strength => PowerCmd.Apply<StrengthPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.Plating => PowerCmd.Apply<PlatingPower>(context, player.Creature, 4, player.Creature, null),
-            APItem.Thorns => PowerCmd.Apply<ThornsPower>(context, player.Creature, 3, player.Creature, null),
-            APItem.Vigor => PowerCmd.Apply<VigorPower>(context, player.Creature, 8, player.Creature, null),
-            APItem.Buffer => PowerCmd.Apply<BufferPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.Friendship => PowerCmd.Apply<FriendshipPower>(context, player.Creature, 1, player.Creature, null),
+            APItem.FreeAttack => ApplyToSelf<FreeAttackPower>(1),
+            APItem.FreePower => ApplyToSelf<FreePowerPower>(1),
+            APItem.FreeSkill => ApplyToSelf<FreeSkillPower>(1),
+            APItem.Artifact => ApplyToSelf<ArtifactPower>(1),
+            APItem.Dexterity => ApplyToSelf<DexterityPower>(1),
+            APItem.Strength => ApplyToSelf<StrengthPower>(1),
+            APItem.Plating => ApplyToSelf<PlatingPower>(4),
+            APItem.Thorns => ApplyToSelf<ThornsPower>(3),
+            APItem.Vigor => ApplyToSelf<VigorPower>(8),
+            APItem.Buffer => ApplyToSelf<BufferPower>(1),
+            APItem.Friendship => ApplyToSelf<FriendshipPower>(1),
             // These effects remain available in singleplayer. Multiplayer exclusions live in
             // ItemTable's gold fallback list; removing an entry enables its effect for trials.
-            APItem.PostCombatCardUpgrade => PowerCmd.Apply<ImprovementPower>(context, player.Creature, 1, player.Creature, null),
-            APItem.PostCombatCardRemoval => PowerCmd.Apply<ForbiddenGrimoirePower>(context, player.Creature, 1, player.Creature, null),
+            APItem.PostCombatCardUpgrade => ApplyToSelf<ImprovementPower>(1),
+            APItem.PostCombatCardRemoval => ApplyToSelf<ForbiddenGrimoirePower>(1),
             _ => throw new ArgumentOutOfRangeException(nameof(effectType)),
         };
         await effect;

@@ -173,6 +173,9 @@ class SlayTheSpire2World(World):
             self.options.hidden_map.value = 0
             self.options.hidden_cards.value = 0
             self.options.hidden_relics.value = 0
+            # Draft tokens as well; the shop still has the ones runs earn.
+            self.options.draft_tokens.value = 0
+            self.options.temporary_draft_tokens.value = 0
         names = {config.official_name for config in self.characters}
         if len(names) != len(self.characters):
             raise OptionError(f"Found duplicate characters: {[c.official_name for c in self.characters]}")
@@ -680,11 +683,14 @@ class SlayTheSpire2World(World):
         # Challenge items take filler slots the same way Bonus Items do.
         for sight_item, _, hidden_option in SIGHTS:
             bonus_item_names += [sight_item] * getattr(self.options, hidden_option).value
+        if self.options.draft_shop.value:
+            bonus_item_names += ["Draft Token"] * self.options.draft_tokens.value
+            bonus_item_names += ["Temporary Draft Token"] * self.options.temporary_draft_tokens.value
 
         available_filler_slots = sum(count for _, count in filler_counts)
         if len(bonus_item_names) > available_filler_slots:
             raise OptionError(
-                f"Configured {len(bonus_item_names)} Bonus Items and challenge items, but only "
+                f"Configured {len(bonus_item_names)} Bonus Items, challenge items and draft tokens, but only "
                 f"{available_filler_slots} filler slots are available."
             )
 
@@ -815,6 +821,7 @@ class SlayTheSpire2World(World):
             "relic_rewards_available_anytime",
             "remove_op_relics",
             "events_in_any_act",
+            "draft_shop",
             "release_on_victory",
             "shop_sanity",
             "potion_sanity",
@@ -930,6 +937,10 @@ class SlayTheSpire2World(World):
         self.options.ancient_relic_location.value = slot_data['ancient_relic_location']
         self.options.ancient_relic_pool.value = slot_data['ancient_relic_pool']
         self.options.relic_rewards_available_anytime.value = slot_data['relic_rewards_available_anytime']
+        self.options.draft_shop.value = slot_data.get('draft_shop', 0)
+        # Tokens take filler slots too, and logic ignores them.
+        self.options.draft_tokens.value = 0
+        self.options.temporary_draft_tokens.value = 0
         self.options.release_on_victory.value = slot_data['release_on_victory']
         self.options.campfire_sanity.value = slot_data['campfire_sanity']
         self.options.progressive_starter_card.value = slot_data['progressive_starter_card']

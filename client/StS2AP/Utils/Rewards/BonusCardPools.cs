@@ -70,10 +70,17 @@ internal sealed record BonusCardPool(
     }
 
     /// <summary>The entry in its canonical spelling and order, for the reward's description.</summary>
-    public string Label => IsRandom
-        ? Upgraded ? "Upgraded Random" : "Random"
-        : string.Join(' ', new[] { Upgraded ? "Upgraded" : null, Source, Rarity?.ToString(), Type?.ToString() }
-            .Where(word => word != null)) is { Length: > 0 } label ? label : "Your Cards";
+    public string Label
+    {
+        get
+        {
+            if (IsRandom)
+                return Upgraded ? "Upgraded Random" : "Random";
+            string?[] words = [Upgraded ? "Upgraded" : null, Source, Rarity?.ToString(), Type?.ToString()];
+            string label = string.Join(' ', words.Where(word => word != null));
+            return label.Length > 0 ? label : "Your Cards";
+        }
+    }
 
     public bool IsCharacterSource => Source is null or Other || Characters.Contains(Source);
 
@@ -155,8 +162,11 @@ internal static class BonusCardPools
             BonusEnchantmentCatalog.Normalize(candidate.Id.Entry) == wanted
             || BonusEnchantmentCatalog.Normalize(candidate.GetType().Name) == wanted);
         if (card == null || card is MadScience)
+        {
             LogUtility.Error($"Bonus cards value '{name}' is not a card that can be given");
-        return card is MadScience ? null : card;
+            return null;
+        }
+        return card;
     }
 
     private static bool IsAvailable(BonusCardPool pool) =>

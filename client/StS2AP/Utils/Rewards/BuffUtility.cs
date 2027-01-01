@@ -21,7 +21,7 @@ public static class BuffUtility
         _initialized = true;
     }
 
-    public static async Task ProcessQueuedBuffsAsync(Player player)
+    public static async Task ProcessQueuedEffectsAsync(Player player)
     {
         // A received Artifact buff can protect against the independently queued trap.
         await Buffs.ProcessQueuedAsync(player);
@@ -36,7 +36,7 @@ public static class BuffUtility
     public static void EnqueueBuff(APItem item, int index) => Buffs.Enqueue(item, index);
     public static void EnqueueTrap(APItem item, int index) => Traps.Enqueue(item, index);
 
-    internal static void ProcessMultiplayerBuffs()
+    internal static void ProcessMultiplayerEffects()
     {
         Buffs.ProcessMultiplayer();
         Traps.ProcessMultiplayer();

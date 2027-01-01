@@ -15,14 +15,14 @@ namespace StS2AP.Models
 
         #endregion
 
+        private const string IconResource =
+            "res://.godot/imported/APIcon.png-b030ed7a050dcd9ae78eaea3be50ed9f.ctex";
+
         public override RelicRarity Rarity => RelicRarity.Shop;
-        public override string PackedIconPath
-            => "res://.godot/imported/APIcon.png-b030ed7a050dcd9ae78eaea3be50ed9f.ctex";
+        public override string PackedIconPath => IconResource;
         // goober godot requires explicit texture definitions for different UI states
-        protected override string BigIconPath
-            => "res://.godot/imported/APIcon.png-b030ed7a050dcd9ae78eaea3be50ed9f.ctex";
-        protected override string PackedIconOutlinePath
-            => "res://.godot/imported/APIcon.png-b030ed7a050dcd9ae78eaea3be50ed9f.ctex";
+        protected override string BigIconPath => IconResource;
+        protected override string PackedIconOutlinePath => IconResource;
 
         protected override IEnumerable<IHoverTip> ExtraHoverTips
         {

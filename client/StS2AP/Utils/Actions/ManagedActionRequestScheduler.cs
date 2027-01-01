@@ -10,8 +10,8 @@ public static class ManagedActionRequestScheduler
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
     private static readonly Dictionary<Guid, PendingRequest> Pending = new();
 
+    // Non-null exactly while ProcessPending is subscribed to the scene tree's ProcessFrame.
     private static SceneTree? _sceneTree;
-    private static bool _processFrameHooked;
 
     private sealed record PendingRequest(
         Guid ActionId,
@@ -68,14 +68,13 @@ public static class ManagedActionRequestScheduler
 
     private static bool TryHookProcessFrame()
     {
-        if (_processFrameHooked)
+        if (_sceneTree != null)
             return true;
         if (Engine.GetMainLoop() is not SceneTree sceneTree)
             return false;
 
+        sceneTree.ProcessFrame += ProcessPending;
         _sceneTree = sceneTree;
-        _sceneTree.ProcessFrame += ProcessPending;
-        _processFrameHooked = true;
         return true;
     }
 
@@ -140,9 +139,9 @@ public static class ManagedActionRequestScheduler
 
     private static void UnhookProcessFrame()
     {
-        if (_processFrameHooked && _sceneTree != null)
-            _sceneTree.ProcessFrame -= ProcessPending;
+        if (_sceneTree == null)
+            return;
+        _sceneTree.ProcessFrame -= ProcessPending;
         _sceneTree = null;
-        _processFrameHooked = false;
     }
 }

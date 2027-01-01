@@ -33,7 +33,7 @@ internal static class RelicRewardChoices
         int count = 1;
         if (RelicSight.HasChoiceBonus)
             count++;
-        if (!MultiplayerSupport.IsMultiplayerScope && ApRelicChoice.AppliesTo(player.RunState))
+        if (!MultiplayerSupport.IsMultiplayerScope && ApRelicChoice.AppliesTo(player))
             count++;
         return count;
     }

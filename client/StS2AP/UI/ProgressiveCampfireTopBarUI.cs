@@ -30,7 +30,10 @@ public abstract class ProgressiveCampfireTopBarHandler(bool smith) : IModTopBarB
 
         // Rest/Smith access treats any Act after Act 3 as Act 3, matching the rest-site patch.
         int act = Math.Min(ctx.Player.RunState.CurrentActIndex + 1, 3);
-        bool enabled = !settings.CampfireSanity ||
+        // The draft shop can lend one Progressive Smith, which is enough by itself in Act 1.
+        if (smith && ctx.Player.GetRelic<ApDraftBorrowedAnvil>() != null)
+            act--;
+        bool enabled = !settings.CampfireSanity || act == 0 ||
             ArchipelagoClient.HasProgressiveCampfireAccess(character.CharOffset, act, smith);
 
         ProgressiveCampfireTopBarUI.UpdateBadge(ctx.Button, enabled);

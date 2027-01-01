@@ -121,6 +121,14 @@ export const BOONS: readonly Boon[] = [
     group: "campfires",
   },
   {
+    optionName: "RecklessSmithing",
+    name: "Reckless Smithing",
+    effect:
+      "Campfires let you upgrade 2 random cards instead of 1 of your choice. This needs the same Progressive Smith as upgrading.",
+    worksInMultiplayer: false,
+    group: "campfires",
+  },
+  {
     optionName: "CampfireBrewing",
     name: "Campfire Brewing",
     effect:

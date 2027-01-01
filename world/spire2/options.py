@@ -187,6 +187,31 @@ class EventsInAnyAct(Toggle):
     display_name = "Events in Any Act"
     default = 0
 
+class DraftShop(Toggle):
+    """A merchant opens after Neow at the start of each run and sells small boons for draft tokens. The further
+    your last run got, the more tokens you have; Draft Token items give more. The best boons cost a curse or
+    a debuff that lasts all run. Singleplayer only."""
+    display_name = "Draft Shop"
+
+
+class DraftTokens(Range):
+    """How many Draft Tokens are in the item pool, replacing filler. Each gives 1 more token in every run's
+    Draft Shop. Ignored while Draft Shop or Include Floor Checks is off."""
+    display_name = "Draft Tokens"
+    range_start = 0
+    range_end = 10
+    default = 3
+
+
+class TemporaryDraftTokens(Range):
+    """How many Temporary Draft Tokens are in the item pool, replacing filler. Each gives 1 token to spend once in
+    the Draft Shop, kept until you do. Ignored while Draft Shop or Include Floor Checks is off."""
+    display_name = "Temporary Draft Tokens"
+    range_start = 0
+    range_end = 20
+    default = 3
+
+
 class RemoveOPRelics(OptionSet):
     """Removes relics that are much stronger in Archipelago than in a normal run.
     Each category removes only the relics that the Archipelago mod lists for it, so the exact
@@ -737,6 +762,19 @@ class RunModifiers(OptionSet):
       time a ? room is not a fight; elites start at 0% and rise 4%; chests start and rise at 1%.
       Shops are unchanged. The chances reset each act, with no cap. Juzu Bracelet never appears.
       The extra fights and elites reach combat and relic checks sooner than logic expects.
+    - 'LitteredDeck': Start each combat with 1 Dazed in your discard pile, 2 in Act 2 and 3 in Act 3.
+    - 'Hunger': The first card you play each combat is Exhausted, and the first 2 in Act 3. Powers
+      do not count.
+    - 'Grip': Lose 1 energy for every 6 cards you play in a turn; every 5 in Act 2, every 4 in Act 3.
+    - 'Overexertion': Lose 1 HP for each card you play in a turn after the 6th.
+    - 'Rattled': The first time an attack costs you HP each combat, you can't draw extra cards on
+      your next turn.
+    - 'SlimPickings': Card rewards show 1 fewer card.
+    - 'MessyShuffle': Shuffling your draw pile adds 1 Dazed to it, 2 in Act 3.
+    - 'OffBalance': Start each combat with 1 Weak and 1 Frail, 2 of each in Act 3.
+    - 'FullPrice': Cards from your deck cost at least 1 energy. X-cost cards are unaffected.
+    - 'DelayedGratification': Extra cards you draw and energy you gain during your turn arrive on
+      your next turn instead.
 
     Easiest to set up in the YAML Builder: https://sts2ap.terairk.dev/#/builder"""
     display_name = "Run Modifiers"
@@ -752,19 +790,31 @@ class RunModifiers(OptionSet):
         "SlowStart",
         "FrailStart",
         "DangerousUnknowns",
+        "LitteredDeck",
+        "Hunger",
+        "Grip",
+        "Overexertion",
+        "Rattled",
+        "SlimPickings",
+        "MessyShuffle",
+        "OffBalance",
+        "FullPrice",
+        "DelayedGratification",
     }
     default = frozenset()
 
 
 class Boons(OptionSet):
     """Helpful modifiers for every run. Logic does not account for them. Names are case-sensitive.
-    Wayfinder, SecondWind, EmberEnchanting, SpringCleaning, CampfireBrewing and RelicChoice are
-    singleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.
+    Wayfinder, SecondWind, EmberEnchanting, RecklessSmithing, SpringCleaning, CampfireBrewing and RelicChoice
+    are singleplayer only and multiplayer runs leave them out; for the rest, the host's choice applies to the whole run.
 
     - 'Wayfinder': Three times per run, travel to any room in the next row, ignoring the paths.
     - 'SecondWind': Once per run, survive a killing blow and heal 35% of your max HP.
     - 'EmberEnchanting': Campfires let you enchant a card with a random enchantment. This uses up
       the campfire and needs the same Progressive Smith as upgrading.
+    - 'RecklessSmithing': Campfires let you upgrade 2 random cards instead of 1 of your choice. This
+      needs the same Progressive Smith as upgrading.
     - 'CompoundInterest': At the start of Act 2 and of Act 3, gain 20% of the gold you hold, up to
       100.
     - 'Gilded': Gain 30% more gold, including gold from Archipelago items.
@@ -794,6 +844,7 @@ class Boons(OptionSet):
         "Wayfinder",
         "SecondWind",
         "EmberEnchanting",
+        "RecklessSmithing",
         "CompoundInterest",
         "Gilded",
         "SpringCleaning",
@@ -1131,6 +1182,9 @@ class Spire2Options(PerGameCommonOptions):
     relic_rewards_available_anytime: RelicRewardsAvailableAnytime
     remove_op_relics: RemoveOPRelics
     events_in_any_act: EventsInAnyAct
+    draft_shop: DraftShop
+    draft_tokens: DraftTokens
+    temporary_draft_tokens: TemporaryDraftTokens
     progressive_starter_card: ProgressiveStarterCard
     progressive_starter_relic: ProgressiveStarterRelic
     shuffle_all_cards: CardReward

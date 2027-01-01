@@ -929,6 +929,12 @@ public static class ApRunData
                 ? shared.HostSettings
                 : null;
         }
+        else if (modifierSettings != null && ArchipelagoClient.LocalSettings.Value is { OverrideRunModifiers: true } local)
+        {
+            // A multiplayer host's override is already in the settings it shares.
+            modifierSettings = modifierSettings.Clone();
+            modifierSettings.RunModifiers = local.RunModifiers.ToList();
+        }
         // The lobby is a standard one, so the host's Dread Mode is applied here, the first point
         // where guests know the host's settings.
         if (evt.IsMultiplayer)

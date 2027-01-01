@@ -1,21 +1,17 @@
-/** Translates Progression answers into common Archipelago options. */
+/** @file Compiles the Progression step into Archipelago's common options. */
 
 import type { OptionCatalog } from "../../generated/optionCatalog";
 import type { ProgressionAnswers } from "../WizardAnswers";
 import { PROGRESSION_OPTION_KEYS } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
+import { requireCatalogOptions } from "./catalogChecks";
 
-/** Applies the Progression step to compiled options. */
 export function applyProgressionOptions(
   target: CompiledOptions,
   answers: ProgressionAnswers,
   catalog: OptionCatalog,
 ): void {
-  for (const optionKey of Object.values(PROGRESSION_OPTION_KEYS)) {
-    if (!catalog.options[optionKey]) {
-      throw new Error(`Generated option catalog is missing '${optionKey}'.`);
-    }
-  }
+  requireCatalogOptions(catalog, Object.values(PROGRESSION_OPTION_KEYS));
 
   target[PROGRESSION_OPTION_KEYS.progressionBalancing] =
     answers.progressionBalancing;

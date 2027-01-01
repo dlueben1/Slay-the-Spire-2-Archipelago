@@ -8,7 +8,6 @@ using Archipelago.MultiClient.Net.Models;
 using Archipelago.MultiClient.Net.Packets;
 using Godot;
 using MegaCrit.Sts2.Core.Models;
-using Newtonsoft.Json.Linq;
 using System.Text.Json;
 using StS2AP.Data;
 using StS2AP.Patches;
@@ -201,9 +200,10 @@ namespace StS2AP
         public static ArchipelagoProgress Progress { get; set; } = new();
 
         /// <summary>
-        /// Represents how caught up we are with Archipelago's sent items
+        /// Index of the last received item handed to the item processor. The SDK replays the
+        /// whole history on every login, so anything at or below this is skipped.
         /// </summary>
-        private static int Index;
+        private static int _lastQueuedItemIndex;
 
         public static Dictionary<string, object> SlotData { get; set; } = new();
 
@@ -224,7 +224,8 @@ namespace StS2AP
         #endregion
 
         /// <summary>
-        /// Spinlock for processing incoming items to ensure that we don't have multiple threads trying to process items at the same time
+        /// Guards the item index and the progress that received items update, which arrive off
+        /// Godot's main thread.
         /// </summary>
         private static readonly object _itemLock = new();
 
@@ -465,7 +466,7 @@ namespace StS2AP
             lock (_itemLock)
             {
                 Patches_ItemProcessor.ClearQueue();
-                Index = 0;
+                _lastQueuedItemIndex = 0;
                 Progress = new ArchipelagoProgress();
             }
             Settings = null;
@@ -481,6 +482,7 @@ namespace StS2AP
             LastDeathLinkReceivedAt = null;
             _rewardCountProgress = null;
             BuffUtility.ResetSlotState();
+            DraftTokens.ResetSlotState();
             NotificationUtility.ClearQueue();
             GameUtility.ResetSlotState();
             MultiplayerSupport.ForgetApSession();
@@ -507,7 +509,6 @@ namespace StS2AP
         {
             lock (_connectionStateLock)
             {
-                // Ignore if we're already connected or connecting
                 if (State != ConnectionState.Disconnected)
                     return;
                 State = isAutomaticReconnect
@@ -520,7 +521,6 @@ namespace StS2AP
             // Retain its location cache until login validates the replacement session.
             // Intentional slot departure already clears these caches in ResetSlotState.
 
-            // Attempt to create the AP Session
             ArchipelagoSession connectionSession;
             try
             {
@@ -555,79 +555,74 @@ namespace StS2AP
             string password = ServerPassword;
 
             // Login is blocking in the SDK. Keep it off Godot's thread so the home-screen
-            // Cancel action remains usable, but hold incoming receipts until preparation
-            // has completed on the main thread (the same ordering as the original login).
+            // Cancel action remains usable.
+            _ = Task.Run(() => LogInAndPrepare(connectionSession, playerName, password, loginCancellation.Token));
+        }
+
+        /// <summary>
+        /// Logs in on a background thread, then prepares the slot on Godot's thread. Holds the
+        /// writer side of ConnectionLock until preparation ends, so incoming receipts wait.
+        /// </summary>
+        private static void LogInAndPrepare(
+            ArchipelagoSession connectionSession,
+            string playerName,
+            string password,
+            CancellationToken cancellation
+        )
+        {
+            if (!ReferenceEquals(Session, connectionSession))
+                return;
             try
             {
-                _ = Task.Run(() =>
+                ConnectionLock.AcquireWriterLock(30000);
+                try
+                {
+                    if (!ReferenceEquals(Session, connectionSession))
+                        return;
+                    LoginResult loginResult;
+                    try
                     {
-                        if (!ReferenceEquals(Session, connectionSession))
-                            return;
+                        loginResult = ConnectAndLoginAfterDownload(
+                            connectionSession, playerName, password, cancellation);
+                    }
+                    catch (Exception ex)
+                    {
+                        loginResult = new LoginFailure(ex.ToString());
+                    }
+
+                    var prepared = new TaskCompletionSource(
+                        TaskCreationOptions.RunContinuationsAsynchronously);
+                    Callable.From((Action)(async () =>
+                    {
                         try
                         {
-                            ConnectionLock.AcquireWriterLock(30000);
-                            try
-                            {
-                                if (!ReferenceEquals(Session, connectionSession))
-                                    return;
-                                LoginResult loginResult;
-                                try
-                                {
-                                    loginResult = ConnectAndLoginAfterDownload(
-                                        connectionSession,
-                                        playerName,
-                                        password,
-                                        loginCancellation.Token
-                                    );
-                                }
-                                catch (Exception ex)
-                                {
-                                    loginResult = new LoginFailure(ex.ToString());
-                                }
-
-                                var prepared = new TaskCompletionSource(
-                                    TaskCreationOptions.RunContinuationsAsynchronously);
-                                Callable.From((Action)(async () =>
-                                {
-                                    try
-                                    {
-                                        await HandleConnectResult(connectionSession, loginResult);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        LogUtility.Error($"Failed to prepare Archipelago connection: {ex}");
-                                        if (ReferenceEquals(Session, connectionSession))
-                                        {
-                                            ApReconnectController.Stop();
-                                            Disconnect();
-                                        }
-                                    }
-                                    finally
-                                    {
-                                        prepared.TrySetResult();
-                                    }
-                                })).CallDeferred();
-                                prepared.Task.GetAwaiter().GetResult();
-                            }
-                            finally
-                            {
-                                ConnectionLock.ReleaseWriterLock();
-                            }
+                            await HandleConnectResult(connectionSession, loginResult);
                         }
                         catch (Exception ex)
                         {
-                            RunForSession(connectionSession, () => _ = HandleConnectResult(
-                                connectionSession, new LoginFailure(ex.ToString())));
+                            LogUtility.Error($"Failed to prepare Archipelago connection: {ex}");
+                            if (ReferenceEquals(Session, connectionSession))
+                            {
+                                ApReconnectController.Stop();
+                                Disconnect();
+                            }
                         }
-                    });
+                        finally
+                        {
+                            prepared.TrySetResult();
+                        }
+                    })).CallDeferred();
+                    prepared.Task.GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    ConnectionLock.ReleaseWriterLock();
+                }
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                Callable
-                    .From(() =>
-                        _ = HandleConnectResult(connectionSession, new LoginFailure(e.ToString()))
-                    )
-                    .CallDeferred();
+                RunForSession(connectionSession, () => _ = HandleConnectResult(
+                    connectionSession, new LoginFailure(ex.ToString())));
             }
         }
 
@@ -672,8 +667,6 @@ namespace StS2AP
                 downloadEnded.TrySetResult(failure);
                 loginAnswered.TrySetResult(failure);
             }
-            void ShowProgress(string status) =>
-                RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress(status));
             // Every game the SDK asked for has arrived, so the download is over even if the
             // marker's reply never comes. Called from both the receive and the send thread, as
             // the marker's send can be reported after the last reply has arrived. Call it with
@@ -718,7 +711,8 @@ namespace StS2AP
                         }
                         if (downloadEnded.Task.IsCompleted)
                             break;
-                        ShowProgress($"Downloading game data ({received} of {requested})...");
+                        RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress(
+                            $"Downloading game data ({received} of {requested})..."));
                         break;
                     case ConnectedPacket or ConnectionRefusedPacket:
                         loginAnswered.TrySetResult(LoginResult.FromPacket(packet));
@@ -777,7 +771,7 @@ namespace StS2AP
                 else if (downloadEnded.Task.Result is { } problem)
                     return problem;
 
-                ShowProgress("Logging in...");
+                RunForSession(session, () => ArchipelagoConnectionUI.ShowConnectProgress("Logging in..."));
                 // LoginAsync's own result gives up after 4 seconds, so send the login with it but
                 // wait for OnPacket instead. If the socket has just closed, the SDK's send never
                 // completes and the call blocks forever. That only holds this pool thread, not
@@ -865,161 +859,8 @@ namespace StS2AP
                 }
             }
 
-            if (result.Successful)
+            if (result is not LoginSuccessful success)
             {
-                var success = (LoginSuccessful)result;
-
-                int apTeamId = connectionSession.ConnectionInfo.Team;
-                int apSlotId = connectionSession.ConnectionInfo.Slot;
-                if (!MultiplayerSupport.ValidateApSessionIdentity(
-                        connectionSession.RoomState.Seed,
-                        apTeamId,
-                        apSlotId,
-                        out string identityError))
-                {
-                    LogUtility.Error($"Refusing Archipelago reconnect: {identityError}");
-                    ApReconnectController.Stop(identityError);
-                    Disconnect();
-                    NotificationUtility.ShowRawText(
-                        "Archipelago connected to a different room or slot. Leave the current slot before switching worlds."
-                    );
-                    return;
-                }
-
-                // Validate ownership before replacing the active run's authenticated identity.
-                SlotData = success.SlotData;
-                Seed = connectionSession.RoomState.Seed;
-
-                // Log all slot data
-                LogUtility.Info("Dumping Slot Data:");
-                foreach (var kvp in SlotData)
-                    LogUtility.Info($"SLOT {kvp.Key}: {kvp.Value ?? "<null>"}");
-
-                if (!TryReadApWorldCompatibility(
-                        out System.Version apWorldVersion,
-                        out int? apWorldCompatFlag,
-                        out string compatibilityError
-                    ))
-                {
-                    RejectIncompatibleConnection(compatibilityError, wasAutomaticReconnect);
-                    return;
-                }
-
-                System.Version bundledApWorldVersion = BundledApWorldManifestVersion.Value;
-                LogUtility.Info($"APWorld Version: v{apWorldVersion}");
-                LogUtility.Info($"Bundled APWorld Version: v{bundledApWorldVersion}");
-                LogUtility.Info($"Client Version: {Version}");
-                LogUtility.Info(
-                    $"APWorld CompatFlag: {apWorldCompatFlag?.ToString() ?? "unavailable"}; "
-                        + $"client CompatFlag: {SupportedCompatFlag}"
-                );
-
-                ArchipelagoSettings preparedSettings;
-                try
-                {
-                    preparedSettings = GetPlayerSettings(apWorldVersion);
-                    preparedSettings.CompatFlag = apWorldCompatFlag ?? 0;
-                }
-                catch (Exception ex)
-                {
-                    RejectIncompatibleConnection($"Invalid AP player settings: {ex.Message}", wasAutomaticReconnect);
-                    return;
-                }
-
-                // A setting that needs a game feature this build lacks is left off. Such settings
-                // change no checks, so the slot still plays; say so once, so the easier run is
-                // not a surprise.
-                IReadOnlyList<string> missingGameFeatures = GameFeatures.FindMissing(
-                    ApSlotData.ReadRequiredGameFeatures(ApSlotData.Normalize(SlotData)),
-                    GameFeatures.Supported
-                );
-                if (missingGameFeatures.Count > 0)
-                {
-                    string missingFeaturesNote = GameFeatures.DescribeMissing(missingGameFeatures);
-                    LogUtility.Warn(missingFeaturesNote);
-                    if (!wasAutomaticReconnect)
-                        NotificationUtility.ShowRawText(missingFeaturesNote);
-                }
-
-                // These metadata fields cannot predict whether this client understands every
-                // enabled item and location. Treat discrepancies as visible diagnostics and let
-                // the concrete runtime behavior decide whether the combination actually works.
-                bool apWorldMajorMinorDiffers =
-                    apWorldVersion.Major != bundledApWorldVersion.Major
-                    || apWorldVersion.Minor != bundledApWorldVersion.Minor;
-                bool compatFlagDiffers = apWorldCompatFlag is not int flag
-                    || flag < OldestSupportedCompatFlag || flag > SupportedCompatFlag;
-                if (apWorldMajorMinorDiffers || compatFlagDiffers)
-                {
-                    LogUtility.Warn(
-                        "Allowing an unverified APWorld/client combination: "
-                            + $"clientVersion={Version}, "
-                            + $"bundledApWorldVersion=v{bundledApWorldVersion}, "
-                            + $"serverApWorldVersion=v{apWorldVersion}, "
-                            + $"clientCompatFlag={SupportedCompatFlag}, "
-                            + $"serverCompatFlag={apWorldCompatFlag?.ToString() ?? "unavailable"}."
-                    );
-
-                    if (!wasAutomaticReconnect)
-                    {
-                        var warningBody = new LocString("main_menu_ui", "APWORLD_MISMATCH.body");
-                        warningBody.Add("server", $"v{apWorldVersion}");
-                        warningBody.Add("bundled", $"v{bundledApWorldVersion}");
-                        warningBody.Add("server_flag", apWorldCompatFlag?.ToString() ?? "unavailable");
-                        warningBody.Add("client_flag", SupportedCompatFlag.ToString());
-                        bool? continueConnecting = await ConfirmConnectionWarningAsync(
-                            connectionSession,
-                            new LocString("main_menu_ui", "APWORLD_MISMATCH.header"),
-                            warningBody
-                        );
-                        if (continueConnecting == null)
-                            return;
-                        if (continueConnecting == false)
-                        {
-                            CancelConnectionAfterWarning(
-                                "APWorld compatibility warning declined",
-                                "Connection cancelled. Update the APWorld or client before trying again."
-                            );
-                            return;
-                        }
-                    }
-                }
-
-                // Missing character mods no longer block the slot: Defect stands in for them.
-                MissingCharacterFallbackPlan fallbackPlan = MissingCharacterFallback.GetPlan(preparedSettings);
-                if (fallbackPlan.IsActive && !wasAutomaticReconnect)
-                {
-                    var warningBody = new LocString(
-                        "main_menu_ui",
-                        fallbackPlan.BorrowedCharacter == null
-                            ? "MISSING_CHARACTERS.body_own"
-                            : "MISSING_CHARACTERS.body_borrowed"
-                    );
-                    warningBody.Add("missing", MissingCharacterFallback.DescribeMissingCharacters(preparedSettings));
-                    warningBody.Add("borrowed", MissingCharacterFallback.DescribeBorrowedCharacter(preparedSettings));
-                    bool? continueConnecting = await ConfirmConnectionWarningAsync(
-                        connectionSession,
-                        new LocString("main_menu_ui", "MISSING_CHARACTERS.header"),
-                        warningBody
-                    );
-                    if (continueConnecting == null)
-                        return;
-                    if (continueConnecting == false)
-                    {
-                        CancelConnectionAfterWarning(
-                            "Missing character mods warning declined",
-                            "Connection cancelled. Enable the missing characters' mods or switch to the game branch that has them, or connect again and play Defect in their place."
-                        );
-                        return;
-                    }
-                }
-
-                Settings = preparedSettings;
-                OnConnected();
-            }
-            else
-            {
-                // Log the error
                 var failure = (LoginFailure)result;
                 string outText = $"Failed to connect to {ServerAddress} as {PlayerName}.";
                 outText = failure.Errors.Aggregate(
@@ -1028,21 +869,188 @@ namespace StS2AP
                 );
                 LogUtility.Error(outText);
 
-                // End the connection
                 Disconnect(showMultiplayerNotice: !wasAutomaticReconnect);
                 if (wasAutomaticReconnect)
                     ApReconnectController.OnAttemptFailed();
+                return;
             }
+
+            int apTeamId = connectionSession.ConnectionInfo.Team;
+            int apSlotId = connectionSession.ConnectionInfo.Slot;
+            if (!MultiplayerSupport.ValidateApSessionIdentity(
+                    connectionSession.RoomState.Seed,
+                    apTeamId,
+                    apSlotId,
+                    out string identityError))
+            {
+                LogUtility.Error($"Refusing Archipelago reconnect: {identityError}");
+                ApReconnectController.Stop(identityError);
+                Disconnect();
+                NotificationUtility.ShowRawText(
+                    "Archipelago connected to a different room or slot. Leave the current slot before switching worlds."
+                );
+                return;
+            }
+
+            // Validate ownership before replacing the active run's authenticated identity.
+            // Slot data comes from the login reply: DataStorage.GetSlotData() makes a synchronous
+            // request that can deadlock while the socket thread is busy with item packets.
+            SlotData = success.SlotData;
+            Seed = connectionSession.RoomState.Seed;
+
+            LogUtility.Info("Dumping Slot Data:");
+            foreach (var kvp in SlotData)
+                LogUtility.Info($"SLOT {kvp.Key}: {kvp.Value ?? "<null>"}");
+
+            if (!ApSlotSettingsReader.TryReadCompatibility(
+                    SlotData,
+                    out System.Version apWorldVersion,
+                    out int? apWorldCompatFlag,
+                    out string compatibilityError
+                ))
+            {
+                RejectIncompatibleConnection(compatibilityError, wasAutomaticReconnect);
+                return;
+            }
+
+            System.Version bundledApWorldVersion = BundledApWorldManifestVersion.Value;
+            LogUtility.Info($"APWorld Version: v{apWorldVersion}");
+            LogUtility.Info($"Bundled APWorld Version: v{bundledApWorldVersion}");
+            LogUtility.Info($"Client Version: {Version}");
+            LogUtility.Info(
+                $"APWorld CompatFlag: {apWorldCompatFlag?.ToString() ?? "unavailable"}; "
+                    + $"client CompatFlag: {SupportedCompatFlag}"
+            );
+
+            ArchipelagoSettings preparedSettings;
+            try
+            {
+                preparedSettings = ApSlotSettingsReader.Read(SlotData, apWorldVersion);
+                preparedSettings.CompatFlag = apWorldCompatFlag ?? 0;
+            }
+            catch (Exception ex)
+            {
+                RejectIncompatibleConnection($"Invalid AP player settings: {ex.Message}", wasAutomaticReconnect);
+                return;
+            }
+            AncientSlotDefaults = new(preparedSettings.AncientRelicLocation, preparedSettings.AncientRelicPool);
+
+            // A setting that needs a game feature this build lacks is left off. Such settings
+            // change no checks, so the slot still plays; say so once, so the easier run is
+            // not a surprise.
+            IReadOnlyList<string> missingGameFeatures = GameFeatures.FindMissing(
+                ApSlotData.ReadRequiredGameFeatures(ApSlotData.Normalize(SlotData)),
+                GameFeatures.Supported
+            );
+            if (missingGameFeatures.Count > 0)
+            {
+                string missingFeaturesNote = GameFeatures.DescribeMissing(missingGameFeatures);
+                LogUtility.Warn(missingFeaturesNote);
+                if (!wasAutomaticReconnect)
+                    NotificationUtility.ShowRawText(missingFeaturesNote);
+            }
+
+            if (!await ConfirmApWorldVersionAsync(
+                    connectionSession,
+                    apWorldVersion,
+                    bundledApWorldVersion,
+                    apWorldCompatFlag,
+                    wasAutomaticReconnect))
+                return;
+
+            if (!await ConfirmMissingCharactersAsync(connectionSession, preparedSettings, wasAutomaticReconnect))
+                return;
+
+            Settings = preparedSettings;
+            OnConnected();
         }
 
         /// <summary>
-        /// Shows a connect-anyway warning while login waits. Returns null when the session ended
-        /// or changed while the popup was open, in which case the caller must stop quietly.
+        /// Warns about an APWorld this client was not built against. Returns false when the
+        /// connection attempt is over.
         /// </summary>
-        private static async Task<bool?> ConfirmConnectionWarningAsync(
+        private static async Task<bool> ConfirmApWorldVersionAsync(
+            ArchipelagoSession connectionSession,
+            System.Version apWorldVersion,
+            System.Version bundledApWorldVersion,
+            int? apWorldCompatFlag,
+            bool wasAutomaticReconnect)
+        {
+            // These metadata fields cannot predict whether this client understands every
+            // enabled item and location. Treat discrepancies as visible diagnostics and let
+            // the concrete runtime behavior decide whether the combination actually works.
+            bool apWorldMajorMinorDiffers =
+                apWorldVersion.Major != bundledApWorldVersion.Major
+                || apWorldVersion.Minor != bundledApWorldVersion.Minor;
+            bool compatFlagDiffers = apWorldCompatFlag is not int flag
+                || flag < OldestSupportedCompatFlag || flag > SupportedCompatFlag;
+            if (!apWorldMajorMinorDiffers && !compatFlagDiffers)
+                return true;
+
+            LogUtility.Warn(
+                "Allowing an unverified APWorld/client combination: "
+                    + $"clientVersion={Version}, "
+                    + $"bundledApWorldVersion=v{bundledApWorldVersion}, "
+                    + $"serverApWorldVersion=v{apWorldVersion}, "
+                    + $"clientCompatFlag={SupportedCompatFlag}, "
+                    + $"serverCompatFlag={apWorldCompatFlag?.ToString() ?? "unavailable"}."
+            );
+            if (wasAutomaticReconnect)
+                return true;
+
+            var warningBody = new LocString("main_menu_ui", "APWORLD_MISMATCH.body");
+            warningBody.Add("server", $"v{apWorldVersion}");
+            warningBody.Add("bundled", $"v{bundledApWorldVersion}");
+            warningBody.Add("server_flag", apWorldCompatFlag?.ToString() ?? "unavailable");
+            warningBody.Add("client_flag", SupportedCompatFlag.ToString());
+            return await ConfirmConnectionWarningAsync(
+                connectionSession,
+                new LocString("main_menu_ui", "APWORLD_MISMATCH.header"),
+                warningBody,
+                declinedStopReason: "APWorld compatibility warning declined",
+                declinedStatus: "Connection cancelled. Update the APWorld or client before trying again.");
+        }
+
+        /// <summary>
+        /// Missing character mods don't block the slot, because Defect stands in for them, but
+        /// the player is asked first. Returns false when the connection attempt is over.
+        /// </summary>
+        private static async Task<bool> ConfirmMissingCharactersAsync(
+            ArchipelagoSession connectionSession,
+            ArchipelagoSettings preparedSettings,
+            bool wasAutomaticReconnect)
+        {
+            MissingCharacterFallbackPlan fallbackPlan = MissingCharacterFallback.GetPlan(preparedSettings);
+            if (!fallbackPlan.IsActive || wasAutomaticReconnect)
+                return true;
+
+            var warningBody = new LocString(
+                "main_menu_ui",
+                fallbackPlan.BorrowedCharacter == null
+                    ? "MISSING_CHARACTERS.body_own"
+                    : "MISSING_CHARACTERS.body_borrowed"
+            );
+            warningBody.Add("missing", MissingCharacterFallback.DescribeMissingCharacters(preparedSettings));
+            warningBody.Add("borrowed", MissingCharacterFallback.DescribeBorrowedCharacter(preparedSettings));
+            return await ConfirmConnectionWarningAsync(
+                connectionSession,
+                new LocString("main_menu_ui", "MISSING_CHARACTERS.header"),
+                warningBody,
+                declinedStopReason: "Missing character mods warning declined",
+                declinedStatus: "Connection cancelled. Enable the missing characters' mods or switch to the game branch that has them, or connect again and play Defect in their place.");
+        }
+
+        /// <summary>
+        /// Shows a connect-anyway warning while login waits. Returns true to continue. A declined
+        /// warning cancels the connection; a session that ended or changed while the popup was
+        /// open is left alone.
+        /// </summary>
+        private static async Task<bool> ConfirmConnectionWarningAsync(
             ArchipelagoSession connectionSession,
             LocString header,
-            LocString body)
+            LocString body,
+            string declinedStopReason,
+            string declinedStatus)
         {
             var confirmation = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously
@@ -1057,71 +1065,35 @@ namespace StS2AP
 
             ArchipelagoConnectionUI.Hide();
             popup.Show();
-            bool continueConnecting = await confirmation.Task;
+            bool accepted = await confirmation.Task;
             if (ReferenceEquals(_pendingConnectionWarning, confirmation))
                 _pendingConnectionWarning = null;
             // A popup can outlive its socket or a deliberate session change.
             if (!ReferenceEquals(Session, connectionSession) || !IsConnected)
-                return null;
-            return continueConnecting;
-        }
+                return false;
+            if (accepted)
+                return true;
 
-        private static void CancelConnectionAfterWarning(string reconnectStopReason, string status)
-        {
-            ApReconnectController.Stop(reconnectStopReason);
+            ApReconnectController.Stop(declinedStopReason);
             Disconnect(showMultiplayerNotice: false);
             ArchipelagoConnectionUI.Show();
+            UnlockConnectionForm(declinedStatus, canClose: CanLeaveSlot);
+            return false;
+        }
+
+        private static void UnlockConnectionForm(string status, bool canClose = true)
+        {
             ArchipelagoConnectionUI.SetConnectButtonEnabled(true);
-            ArchipelagoConnectionUI.SetCloseButtonEnabled(CanLeaveSlot);
+            ArchipelagoConnectionUI.SetCloseButtonEnabled(canClose);
             ArchipelagoConnectionUI.SetStatus(status);
         }
 
-        private static bool TryReadApWorldCompatibility(
-            out System.Version apWorldVersion,
-            out int? compatFlag,
-            out string error
-        )
+        /// <summary>Drops a session that logged in but could not be made ready to play.</summary>
+        private static void AbandonConnection(string stopReason, string status)
         {
-            apWorldVersion = new System.Version(0, 0, 0);
-            compatFlag = null;
-            error = string.Empty;
-
-            if (!SlotData.TryGetValue("mod_compat_version", out object? versionValue)
-                || !System.Version.TryParse(
-                    Convert.ToString(versionValue)?.TrimStart('v', 'V'),
-                    out System.Version? parsedVersion
-                )
-                || parsedVersion == null)
-            {
-                error = "The APWorld did not provide a valid semantic version.";
-                return false;
-            }
-            apWorldVersion = parsedVersion;
-
-            if (!SlotData.TryGetValue("CompatFlag", out object? compatValue))
-            {
-                LogUtility.Warn(
-                    "APWorld omitted CompatFlag; treating the connection as unverified."
-                );
-                return true;
-            }
-
-            try
-            {
-                compatFlag = Convert.ToInt32(compatValue);
-                if (compatFlag < 1)
-                    throw new InvalidDataException("CompatFlag must be a positive integer.");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                LogUtility.Warn(
-                    $"APWorld supplied an invalid CompatFlag ('{Convert.ToString(compatValue)}'): "
-                        + $"{ex.Message} Treating the connection as unverified."
-                );
-                compatFlag = null;
-                return true;
-            }
+            ApReconnectController.Stop(stopReason);
+            Disconnect();
+            UnlockConnectionForm(status);
         }
 
         private static System.Version ReadEmbeddedSemanticVersion(
@@ -1179,9 +1151,7 @@ namespace StS2AP
 
             ArchipelagoConnectionUI.Show();
             Disconnect(showMultiplayerNotice: false);
-            ArchipelagoConnectionUI.SetConnectButtonEnabled(true);
-            ArchipelagoConnectionUI.SetCloseButtonEnabled(true);
-            ArchipelagoConnectionUI.SetStatus(reason);
+            UnlockConnectionForm(reason);
             NotificationUtility.ShowRawText(
                 reason,
                 timeout: 8.0,
@@ -1287,11 +1257,7 @@ namespace StS2AP
                 string reason = "The Archipelago connection completed without a fully initialized "
                     + "session, slot settings, and Death Link service.";
                 LogUtility.Error(reason);
-                ApReconnectController.Stop(reason);
-                Disconnect();
-                ArchipelagoConnectionUI.SetConnectButtonEnabled(true);
-                ArchipelagoConnectionUI.SetCloseButtonEnabled(true);
-                ArchipelagoConnectionUI.SetStatus(reason);
+                AbandonConnection(reason, reason);
                 return;
             }
 
@@ -1305,6 +1271,7 @@ namespace StS2AP
             // team, and slot represented by this session.
             PendingCheckUtility.BindAuthenticatedSession(session, ServerAddress, Seed);
             ApLocalStorage.NoteSlotPlayed(Seed, apTeamId, apSlotId, PlayerName, ServerAddress);
+            DraftTokens.Load(Seed, apTeamId, apSlotId);
 
             // Restore checked locations from server so "Claimed" state survives restarts
             CheckedLocations = session.Locations.AllLocationsChecked.ToHashSet();
@@ -1318,7 +1285,6 @@ namespace StS2AP
 
             try
             {
-                // Enable/Disable the Death Link Service based on user settings
                 LogUtility.Info($"SLOT - Is Death Link Enabled: {settings.IsDeathLinkEnabled}");
                 LogUtility.Info($"SLOT - Death Link Damage Percentage: {settings.DeathLinkDamagePercent}%");
                 LogUtility.Info($"SLOT - Death Link Curse Enabled: {settings.EnableDeathFragments}");
@@ -1338,11 +1304,7 @@ namespace StS2AP
             catch (Exception ex)
             {
                 LogUtility.Error($"Failed to load player settings: {ex.Message}");
-                ApReconnectController.Stop("AP slot settings could not be prepared");
-                Disconnect();
-                ArchipelagoConnectionUI.SetConnectButtonEnabled(true);
-                ArchipelagoConnectionUI.SetCloseButtonEnabled(true);
-                ArchipelagoConnectionUI.SetStatus($"Failed to load settings: {ex.Message}");
+                AbandonConnection("AP slot settings could not be prepared", $"Failed to load settings: {ex.Message}");
                 return;
             }
 
@@ -1351,11 +1313,7 @@ namespace StS2AP
                 if (!TryPrepareCurrentMultiplayerSession(out string preparationError))
                 {
                     LogUtility.Error($"AP multiplayer preparation failed: {preparationError}");
-                    ApReconnectController.Stop(preparationError);
-                    Disconnect();
-                    ArchipelagoConnectionUI.SetConnectButtonEnabled(true);
-                    ArchipelagoConnectionUI.SetCloseButtonEnabled(true);
-                    ArchipelagoConnectionUI.SetStatus(preparationError);
+                    AbandonConnection(preparationError, preparationError);
                     return;
                 }
             }
@@ -1383,7 +1341,6 @@ namespace StS2AP
             // Load the set of already-consumed buff indices from DataStorage before item processing begins.
             _ = BuffUtility.LoadFromStorageAsync();
 
-            // Let the game know that we've connected
             PublishConnectionState();
             if (ApReconnectController.IsActive)
             {
@@ -1428,8 +1385,8 @@ namespace StS2AP
                 }
 
                 Patches_ItemProcessor.ClearQueue();
-                Index = receivedItems.Count;
-                Patches_ItemProcessor.LastIndexHandled = Index;
+                _lastQueuedItemIndex = receivedItems.Count;
+                Patches_ItemProcessor.LastIndexHandled = _lastQueuedItemIndex;
             }
             MultiplayerSupport.RestoreFrozenHostSettingsForActiveRun();
             AscensionMultiplayer.QueueReconnectReconciliation();
@@ -1451,7 +1408,6 @@ namespace StS2AP
                     return;
                 }
 
-                // Get all location IDs for our game
                 var allLocationIds = session.Locations.AllLocations.ToArray();
 
                 if (allLocationIds.Length == 0)
@@ -1462,7 +1418,6 @@ namespace StS2AP
 
                 LogUtility.Info($"Pre-scouting {allLocationIds.Length} locations...");
 
-                // Scout all locations at once (blocking call on this thread)
                 var scoutTask = session.Locations.ScoutLocationsAsync(allLocationIds);
                 scoutTask.Wait(); // Block until complete. Async doesn't play well with Harmony Patches
                 var scoutedLocations = scoutTask.Result;
@@ -1531,7 +1486,6 @@ namespace StS2AP
             NotificationUtility.ClearQueue();
             MultiplayerSupport.OnApDisconnected();
 
-            // Let the game know that we've disconnected
             PublishConnectionState();
 
             // An already-received AP item remains authoritative. The experimental multiplayer
@@ -1566,7 +1520,6 @@ namespace StS2AP
                 LogUtility.Error($"Exception: {e.Message}");
             }
 
-            // Check if this is a connection-terminating error that requires manual cleanup
             if (IsConnectionTerminatingError(e, message))
             {
                 LogUtility.Warn("Connection-terminating error detected. Initiating disconnect...");
@@ -1575,25 +1528,18 @@ namespace StS2AP
         }
 
         /// <summary>
-        /// Determines if an error represents a connection-terminating condition.
-        /// These errors indicate the WebSocket connection is irreversibly broken and requires cleanup.
-        ///
-        /// I wrote this function because apparently, if the AP Server *abruptly* disconnects (e.g. server crash, force quit, network loss),
-        /// only `OnErrorReceived` gets called and not `OnSocketSessionEnd`.
-        /// This check allows us to know if we need to trigger the disconnection workflow or not.
-        ///
-        /// And yeah, there are probably more elegant ways to check this - feel free to refactor in the future :)
+        /// Whether an error means the WebSocket is gone for good. An abrupt server loss (crash,
+        /// force quit, network drop) can raise only ErrorReceived and never SocketClosed, so
+        /// these errors have to start the disconnect themselves.
         /// </summary>
         private static bool IsConnectionTerminatingError(Exception? e, string message)
         {
             if (e == null || string.IsNullOrEmpty(message))
                 return false;
 
-            // Only disconnect if we're actually connected
             if (State != ConnectionState.Connected)
                 return false;
 
-            // Check for WebSocket protocol errors that indicate connection loss
             string errorLower = message.ToLower();
 
             return errorLower.Contains("closed the websocket connection")
@@ -1602,15 +1548,6 @@ namespace StS2AP
                 || e.GetType().Name == "WebSocketException"
                 || e.GetType().Name == "OperationCanceledException"
                     && message.Contains("WebSocket");
-        }
-
-        /// <summary>
-        /// When we end our Session, disconnect from the Archipelago server
-        /// </summary>
-        private static void OnSocketSessionEnd(string reason)
-        {
-            LogUtility.Warn($"Socket session ended: {reason}");
-            HandleUnexpectedDisconnect();
         }
 
         private static void HandleUnexpectedDisconnect()
@@ -1673,21 +1610,19 @@ namespace StS2AP
 
             try
             {
-                // Deal with this Item
                 lock (_itemLock)
                 {
                     if (!ReferenceEquals(Session, session))
                         return;
                     var receipt = new IndexedItemInfo(helper.DequeueItem(), helper.Index);
 
-                    // Ignore if this item is an old message
-                    if (receipt.Index <= Index)
+                    if (receipt.Index <= _lastQueuedItemIndex)
                         return;
 
                     // Process on Godot main thread
                     Patches_ItemProcessor.AddToQueue(receipt);
 
-                    Index = receipt.Index;
+                    _lastQueuedItemIndex = receipt.Index;
                 }
             }
             finally
@@ -1747,7 +1682,10 @@ namespace StS2AP
                     // Login owns failure/retry scheduling until preparation finishes.
                     // Racing its result here would discard OnAttemptFailed and stall retries.
                     if (State == ConnectionState.Connected)
-                        OnSocketSessionEnd(reason);
+                    {
+                        LogUtility.Warn($"Socket session ended: {reason}");
+                        HandleUnexpectedDisconnect();
+                    }
                 });
             private void MessageReceived(LogMessage message) =>
                 RunForSession(_session, () => OnMessageReceived(message));
@@ -1798,203 +1736,6 @@ namespace StS2AP
                 _session.Locations.CheckedLocationsUpdated -= LocationsUpdated;
                 _deathLink.OnDeathLinkReceived -= DeathLinkReceived;
             }
-        }
-
-        #endregion
-
-        #region Slot Information
-
-        /// <summary>
-        /// Get all of the Player's Settings for their Archipelago Slot
-        /// </summary>
-        private static ArchipelagoSettings GetPlayerSettings(System.Version apWorldVersion)
-        {
-            // Use the SlotData that was already retrieved during login
-            // instead of calling Session.DataStorage.GetSlotData() which performs
-            // a synchronous network call that can deadlock/timeout when the websocket
-            // thread is busy processing incoming item packets (e.g. on reconnect).
-            var slotData = SlotData;
-            if (slotData == null || slotData.Count == 0)
-            {
-                LogUtility.Error("No slot data found for this player!");
-                throw new InvalidDataException("No slot data found for this player!");
-            }
-            slotData = ApSlotData.Normalize(slotData);
-            JArray playerCharacters = ApSlotData.ReadCharacters(slotData);
-            ArchipelagoSettings settings = new()
-            {
-                APWorldVersion = apWorldVersion,
-            };
-
-            // Apply all found settings. A key the slot leaves out keeps the setting's default.
-            void ReadBool(string key, Action<bool> apply)
-            {
-                if (slotData.TryGetValue(key, out object? value))
-                    apply(Convert.ToBoolean(value));
-            }
-            void ReadInt(string key, Action<int> apply)
-            {
-                if (slotData.TryGetValue(key, out object? value))
-                    apply(Convert.ToInt32(value));
-            }
-
-            ReadBool("seeded", value => settings.IsSeeded = value);
-            ReadBool("death_link", value => settings.IsDeathLinkEnabled = value);
-            ReadBool("shuffle_all_cards", value => settings.ShouldShuffleAllCards = value);
-            // Older APWorlds omit this key; their slots keep free card reward browsing.
-            ReadBool("strict_card_rewards", value => settings.StrictCardRewards = value);
-            // Older APWorlds omit these keys, so nothing is hidden on their slots. The values are
-            // Sight copies in the pool, and 0 turns the challenge off.
-            ReadInt("hidden_intents", value => settings.HiddenIntents = value > 0);
-            ReadInt("hidden_health", value => settings.HiddenHealth = value > 0);
-            ReadInt("hidden_piles", value => settings.HiddenPiles = value > 0);
-            ReadInt("hidden_map", value => settings.HiddenMap = value > 0);
-            ReadInt("hidden_cards", value => settings.HiddenCards = value > 0);
-            ReadInt("hidden_relics", value => settings.HiddenRelics = value > 0);
-            if (slotData.TryGetValue("sight_bonuses", out object? sightBonusesValue)
-                && sightBonusesValue is Newtonsoft.Json.Linq.JArray sightBonuses)
-            {
-                settings.SightBonuses = sightBonuses.Select(token => token.ToString()).ToHashSet();
-                LogUtility.Info($"SLOT - Sight Bonuses: [{string.Join(",", settings.SightBonuses)}]");
-            }
-            else
-            {
-                // APWorlds from before Sight Bonuses omit the key (newer ones always send it, empty
-                // when every bonus is turned off). Their slots get every bonus, so a second copy
-                // already in their pool is no longer a dead item.
-                settings.SightBonuses = ChallengeSightItems.AllBonusNames.ToHashSet();
-            }
-            ReadInt("lock_characters", value => settings.NoCharactersLocked = value == 0);
-            ReadInt("enable_death_fragments", value => settings.EnableDeathFragments = value == 1);
-            ReadInt("death_link_damage_percent", value => settings.DeathLinkDamagePercent = value);
-            ReadInt("num_chars_goal", value => settings.NumCharsGoal = value);
-            if (playerCharacters is System.Collections.IList charsList)
-            {
-                // Grab the total number of characters
-                settings.TotalCharacters = charsList.Count;
-
-                // Go through each character and add it to the list of Characters in our settings.
-                // Slot data from Archipelago.MultiClient.Net is deserialized via Newtonsoft.Json,
-                // so each entry arrives as a JObject, NOT a Dictionary<string, object>.
-                foreach (var charData in charsList)
-                {
-                    if (charData is JObject characterData)
-                    {
-                        var config = CharacterConfig.fromJObject(
-                            characterData,
-                            settings.APWorldVersion
-                        );
-                        if (config != null)
-                        {
-                            settings.Characters.Add(config.OfficialName, config);
-                        }
-                    }
-                }
-
-            }
-
-            ReadInt("neow_sanity", value => settings.NeowSanity = value != 0);
-
-            ReadInt("ancient_relic_location", value => settings.AncientRelicLocation = (AncientRelicLocation)value);
-            ReadInt("ancient_relic_pool", value => settings.AncientRelicPool = (AncientRelicPoolMode)value);
-            AncientSlotDefaults = new(settings.AncientRelicLocation, settings.AncientRelicPool);
-            // These keys are one APWorld/client contract. Missing values should reject the slot
-            // instead of silently changing the run's reward rules.
-            ReadInt("relic_rewards_available_anytime", value => settings.RelicRewardsAvailableAnytime = value);
-            ReadBool("release_on_victory", value => settings.ReleaseOnVictory = value);
-            // Older APWorlds omit this key; their slots keep every relic.
-            if (slotData.GetValueOrDefault("remove_op_relics") is JArray categoryNames)
-            {
-                settings.RemovedOpRelics = OpRelicCategoryNames.Parse(
-                    categoryNames.Select(name => name.Type == JTokenType.String ? (string?)name : name.ToString()),
-                    unknown => LogUtility.Warn($"SLOT - Ignoring unknown remove_op_relics category '{unknown}'")
-                );
-                LogUtility.Info($"SLOT - Removed overpowered relic categories: {settings.RemovedOpRelics}");
-            }
-
-            // Older APWorlds omit this key; their slots keep events in their usual acts.
-            ReadBool("events_in_any_act", value => settings.EventsInAnyAct = value);
-
-            if (slotData.TryGetValue("bonus_items", out object? bonusItemsValue))
-            {
-                settings.BonusItems = BonusItemDefinition.ParseAll(bonusItemsValue);
-                LogUtility.Info($"SLOT - Bonus Items configured: {settings.BonusItems.Count}");
-            }
-
-            if (slotData.TryGetValue("run_modifiers", out object? runModifiersValue)
-                && runModifiersValue is Newtonsoft.Json.Linq.JArray runModifiers)
-            {
-                settings.RunModifiers = runModifiers.Select(token => token.ToString()).ToList();
-                LogUtility.Info($"SLOT - Run Modifiers: [{string.Join(",", settings.RunModifiers)}]");
-            }
-            if (slotData.TryGetValue("boons", out object? boonsValue)
-                && boonsValue is Newtonsoft.Json.Linq.JArray boons)
-            {
-                settings.Boons = boons.Select(token => token.ToString()).ToList();
-                LogUtility.Info($"SLOT - Boons: [{string.Join(",", settings.Boons)}]");
-            }
-            ReadInt("enemy_hp_scaling", value => settings.EnemyHpScaling = value);
-            ReadInt("enemy_damage_scaling", value => settings.EnemyDamageScaling = value);
-            // Older APWorlds omit this key; their slots play standard runs.
-            ReadInt("dread_mode", value => settings.DreadMode = value != 0);
-            ReadInt("blitz_merchant_chance", value => settings.BlitzMerchantChance = value);
-
-            ReadInt("campfire_sanity", value => settings.CampfireSanity = value != 0);
-
-            ReadInt("gold_sanity", value => settings.GoldSanity = value != 0);
-
-            ReadInt("potion_sanity", value => settings.PotionSanity = value != 0);
-
-            ReadInt("include_floor_checks", value => settings.Floorsanity = value != 0);
-
-            ReadInt("progressive_starter_card", value => settings.ProgressiveStarterCard = value != 0);
-            ReadInt("progressive_starter_relic", value => settings.ProgressiveStarterRelic = value != 0);
-
-            ReadInt("shop_sanity", value => settings.ShopSanity = value != 0);
-                
-            if (slotData.ContainsKey("shop_sanity_options") && slotData["shop_sanity_options"] is Newtonsoft.Json.Linq.JObject shopOptions)
-            {
-                if (shopOptions.TryGetValue("card_slots", out var cardSlotsToken))
-                    settings.ShopCardSlots = Convert.ToInt32(cardSlotsToken);
-
-                if (shopOptions.TryGetValue("neutral_slots", out var neutralSlotsToken))
-                    settings.ShopNeutralSlots = Convert.ToInt32(neutralSlotsToken);
-
-                if (shopOptions.TryGetValue("relic_slots", out var relicSlotsToken))
-                    settings.ShopRelicSlots = Convert.ToInt32(relicSlotsToken);
-
-                if (shopOptions.TryGetValue("potion_slots", out var potionSlotsToken))
-                    settings.ShopPotionSlots = Convert.ToInt32(potionSlotsToken);
-
-                if (shopOptions.TryGetValue("card_remove", out var cardRemoveToken))
-                    settings.ShopRemoveSlots = Convert.ToBoolean(cardRemoveToken);
-
-                if (shopOptions.TryGetValue("costs", out var costsToken))
-                    settings.ShopSanityCosts = Convert.ToInt32(costsToken);
-            }
-            else if (settings.ShopSanity)
-            {
-                LogUtility.Warn("ShopSanity is enabled but 'shop_sanity_options' was missing or not the expected object shape — all shop slots will read as unlocked.");
-            }
-            settings.ShopCardWeights = ReadShopWeights("shop_card_weights", "Random Shop Cards");
-            settings.ShopRelicWeights = ReadShopWeights("shop_relic_weights", "Random Shop Relics");
-            settings.ShopPotionWeights = ReadShopWeights("shop_potion_weights", "Random Shop Potions");
-
-            // Older APWorlds omit these keys, and an empty object means the vanilla layout.
-            Dictionary<string, int> ReadShopWeights(string key, string optionName)
-            {
-                if (slotData.GetValueOrDefault(key) is not JObject weightsToken)
-                    return new Dictionary<string, int>();
-
-                var weights = weightsToken.Properties()
-                    .ToDictionary(property => property.Name, property => Convert.ToInt32(property.Value));
-                if (weights.Count > 0)
-                    LogUtility.Info($"SLOT - {optionName}: {string.Join(", ", weights.Select(pair => $"{pair.Key}={pair.Value}"))}");
-                return weights;
-            }
-
-            // And return it
-            return settings;
         }
 
         #endregion

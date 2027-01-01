@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -40,6 +41,8 @@ public static partial class ApMirroredRewardDispatcher
     private const string SidecarMessageKey = "received_reward_menu";
     private const string ReplicatedCardStrategyId = "ap_rng_replicated_card_v1";
     private const string OwnerFinalApRngStrategyId = "ap_rng_owner_final_v1";
+    private const int UnavailableMenuOrder = 99;
+    private const int RewardOriginFontSize = 16;
 
     private static readonly RitsuLibSidecarJsonSerializer<ApRewardMenuSpec> MenuSerializer = new();
     private static readonly RitsuLibSidecarSyncMessageDescriptor<ApRewardMenuSpec> MenuDescriptor =
@@ -61,7 +64,6 @@ public static partial class ApMirroredRewardDispatcher
     private static readonly HashSet<(ulong OwnerNetId, Guid MenuId)> ActiveRemoteMenus = new();
     private static readonly Dictionary<(ulong OwnerNetId, int ItemIndex), ApNativeCardReward>
         ReplicaCardAssignments = new();
-    private static string? _activeRunIdentity;
 
     public static void Initialize()
     {
@@ -81,7 +83,6 @@ public static partial class ApMirroredRewardDispatcher
             return false;
         }
 
-        _activeRunIdentity = shared.RunId.ToString("N");
         try
         {
             RestoreReplicaAssignments(runState);
@@ -92,7 +93,7 @@ public static partial class ApMirroredRewardDispatcher
             EndRun();
             return false;
         }
-        LogUtility.Info($"Bound native AP reward menus to run {_activeRunIdentity}");
+        LogUtility.Info($"Bound native AP reward menus to run {shared.RunId:N}");
         return true;
     }
 
@@ -120,20 +121,14 @@ public static partial class ApMirroredRewardDispatcher
             foreach ((int itemIndex, ApCardAssignmentState assignment) in
                      state.Progress.CardAssignments.OrderBy(entry => entry.Key))
             {
-                List<CardModel> cards = assignment.SerializedCards
-                    .Select(serialized => runState.LoadCard(
-                        Deserialize<SerializableCard>(serialized),
-                        player
-                    ))
-                    .ToList();
-                RestorePersistedCardAssignment(itemIndex, assignment, player, cards);
+                RestorePersistedCardAssignment(
+                    itemIndex, assignment, player, LoadCards(assignment.SerializedCards, player));
             }
         }
     }
 
     public static void EndRun()
     {
-        _activeRunIdentity = null;
         Patches_APRewardSelectionOrder.Reset();
         ActiveRemoteMenus.Clear();
         ReplicaCardAssignments.Clear();
@@ -374,18 +369,13 @@ public static partial class ApMirroredRewardDispatcher
                 bool rare = receipt.Item.GetCharacterItemType() == ItemTable.APItem.RareCardReward;
                 spec.IsRareCardReward = rare;
                 spec.CardRewardActIndex = rare ? null : GameUtility.GetCardRewardActIndex(itemIndex, player);
-                bool isNew = !ArchipelagoClient.Progress.CardAssignments.TryGetValue(
-                    itemIndex,
-                    out CardReward? existing
-                );
-
                 spec.MaterializationStrategyId = ReplicatedCardStrategyId;
                 // The menu publishes only a recipe for a new card receipt. No cards or relic
                 // effects exist until the owning player opens this particular picker.
-                if (isNew)
+                if (!ArchipelagoClient.Progress.CardAssignments.TryGetValue(itemIndex, out CardReward? existing))
                     break;
 
-                spec.CardCanReroll = existing!.CanReroll;
+                spec.CardCanReroll = existing.CanReroll;
                 ApNativeCardReward reward = existing as ApNativeCardReward
                     ?? RestoreCardReward(RewardOrigin.From(spec),
                         CardRewardConfiguration.Decode(spec), player, existing.Cards);
@@ -419,12 +409,8 @@ public static partial class ApMirroredRewardDispatcher
             }
             case ApMirroredRewardKind.Potion:
             {
-                bool isNew = !ArchipelagoClient.Progress.PotionAssignments.TryGetValue(
-                    itemIndex,
-                    out PotionModel? potion
-                );
                 spec.MaterializationStrategyId = OwnerFinalApRngStrategyId;
-                if (isNew)
+                if (!ArchipelagoClient.Progress.PotionAssignments.TryGetValue(itemIndex, out PotionModel? potion))
                 {
                     potion = PotionFactory.CreateRandomPotionOutOfCombat(
                         player, CreateApRewardRng(spec, player, "potion")).ToMutable();
@@ -435,7 +421,7 @@ public static partial class ApMirroredRewardDispatcher
                     );
                 }
 
-                spec.SerializedModels.Add(SerializePotion(potion!));
+                spec.SerializedModels.Add(SerializePotion(potion));
                 break;
             }
             case ApMirroredRewardKind.Ancient:
@@ -451,9 +437,8 @@ public static partial class ApMirroredRewardDispatcher
                     );
                 if (choices.Count != AncientRelicPool.ChoiceCount)
                 {
-                    // The old AP menu represented a surplus Progressive Ancient, or a choice
-                    // whose pool could not be built, as an empty disabled chest. Preserve that
-                    // fail-closed row without preventing every other native reward from opening.
+                    // A surplus Progressive Ancient, or a choice whose pool could not be built,
+                    // gets a disabled row so that the other rewards can still open.
                     spec.Kind = ApMirroredRewardKind.Unavailable;
                     spec.ItemName = "Ancient Relic Choice Unavailable";
                     spec.UnavailableReason =
@@ -489,9 +474,9 @@ public static partial class ApMirroredRewardDispatcher
         if (menu.Gold != null)
             rewards.Add(new ApNativeGoldReward(menu.Gold.ToClaim(), owner));
 
-        foreach (MirroredReward spec in assignments)
+        foreach (MirroredReward assignment in assignments)
         {
-            Reward reward = BuildNativeReward(spec, owner);
+            Reward reward = BuildNativeReward(assignment, owner);
             if (reward is ApNativeCardReward card)
                 card.RequiresCommitment = menu.StrictCardRewards;
             rewards.Add(reward);
@@ -500,16 +485,16 @@ public static partial class ApMirroredRewardDispatcher
         return new RewardsSet(owner).WithCustomRewards(rewards);
     }
 
-    private static Reward BuildNativeReward(MirroredReward spec, Player owner) => spec.Shape switch
+    private static Reward BuildNativeReward(MirroredReward assignment, Player owner) => assignment.Shape switch
     {
-        CardRewardData card => BuildCardReward(spec.Origin, card, owner),
+        CardRewardData card => BuildCardReward(assignment.Origin, card, owner),
         PotionRewardData potion =>
-            new ApNativePotionReward(LoadPotionAssignment(spec.Origin, potion), owner, spec.Origin),
-        MirroredRewardShape.Relic relic => BuildStandardRelicReward(spec.Origin, relic.Model, owner),
-        MirroredRewardShape.AncientChoice ancient => BuildAncientReward(spec.Origin, ancient.Models, owner),
+            new ApNativePotionReward(LoadPotionAssignment(assignment.Origin, potion), owner, assignment.Origin),
+        MirroredRewardShape.Relic relic => BuildStandardRelicReward(assignment.Origin, relic.Model, owner),
+        MirroredRewardShape.AncientChoice ancient => BuildAncientReward(assignment.Origin, ancient.Models, owner),
         MirroredRewardShape.Unavailable unavailable =>
-            new ApUnavailableReward(spec.Origin.ItemName, unavailable.Reason, owner, spec.Origin),
-        MirroredRewardShape.Bonus bonus => BuildBonusReward(spec.Origin, bonus.Model, owner),
+            new ApUnavailableReward(unavailable.Reason, owner, assignment.Origin),
+        MirroredRewardShape.Bonus bonus => BuildBonusReward(assignment.Origin, bonus.Model, owner),
     };
 
     private static Reward BuildCardReward(RewardOrigin origin, CardRewardData card, Player player)
@@ -518,12 +503,7 @@ public static partial class ApMirroredRewardDispatcher
                 (player.NetId, origin.ReceivedItemIndex),
                 out ApNativeCardReward? reward))
         {
-            reward = RestoreCardReward(
-                origin,
-                card.Configuration,
-                player,
-                DeserializeCards(card, player)
-            );
+            reward = RestoreCardReward(origin, card.Configuration, player, LoadCards(card.Models, player));
             ReplicaCardAssignments[(player.NetId, origin.ReceivedItemIndex)] = reward;
         }
 
@@ -727,14 +707,6 @@ public static partial class ApMirroredRewardDispatcher
         return reward;
     }
 
-    private static List<CardModel> DeserializeCards(CardRewardData card, Player player) =>
-        card.Models
-            .Select(serialized => player.RunState.LoadCard(
-                Deserialize<SerializableCard>(serialized),
-                player
-            ))
-            .ToList();
-
     private static void ValidateSerializedModels(
         RewardOrigin origin,
         IReadOnlyList<string> expectedModels,
@@ -752,9 +724,7 @@ public static partial class ApMirroredRewardDispatcher
     }
 
     private static string StableHash(string value) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(value)
-        ))[..16];
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
 
     private static Task HandleMenuSpec(
         RitsuLibSidecarSyncMessageContext<ApRewardMenuSpec> context)
@@ -817,7 +787,6 @@ public static partial class ApMirroredRewardDispatcher
         return true;
     }
 
-    // changed to async Task as async void has lots of issues
     private static async Task CompleteRemoteMenuAsync(
         ApRewardMenuSpec menu,
         TaskCompletionSource sidecarCompletion)
@@ -898,8 +867,6 @@ public static partial class ApMirroredRewardDispatcher
         return false;
     }
 
-    private const int UnavailableMenuOrder = 99;
-
     /// <summary>
     /// Where a reward sits in the AP menu, most wanted first. Gold always heads the screen (see
     /// BuildRewardsSet); then Ancient relics, relics, the other bonus items (relics, cards,
@@ -961,6 +928,11 @@ public static partial class ApMirroredRewardDispatcher
     private static string SerializePotion(PotionModel potion) =>
         Serialize((potion.IsMutable ? potion : potion.ToMutable()).ToSerializable(-1));
 
+    private static List<CardModel> LoadCards(IEnumerable<string> serializedCards, Player owner) =>
+        serializedCards
+            .Select(json => owner.RunState.LoadCard(Deserialize<SerializableCard>(json), owner))
+            .ToList();
+
     private static RelicModel DeserializeRelic(string json) =>
         RelicModel.FromSerializable(Deserialize<SerializableRelic>(json));
 
@@ -972,22 +944,21 @@ public static partial class ApMirroredRewardDispatcher
         ?? throw new InvalidOperationException($"Could not deserialize AP model {typeof(T).Name}.");
 
     private static int _descriptionSequence;
-    private const int RewardOriginFontSize = 16;
 
-    private static LocString CreateApDescription(LocString primary, RewardOrigin spec) =>
-        CreateApDescription(primary.GetFormattedText(), spec);
+    private static LocString CreateApDescription(LocString primary, RewardOrigin origin) =>
+        CreateApDescription(primary.GetFormattedText(), origin);
 
-    private static LocString CreateApDescription(string primary, RewardOrigin spec)
+    private static LocString CreateApDescription(string primary, RewardOrigin origin)
     {
-        string location = string.IsNullOrWhiteSpace(spec.FoundLocation)
+        string location = string.IsNullOrWhiteSpace(origin.FoundLocation)
             ? string.Empty
-            : $" ({spec.FoundLocation})";
-        string origin = string.IsNullOrWhiteSpace(spec.SenderName)
+            : $" ({origin.FoundLocation})";
+        string sender = string.IsNullOrWhiteSpace(origin.SenderName)
             ? string.Empty
             : $"\n[font_size={RewardOriginFontSize}]"
-                + $"[blue]from {spec.SenderName}{location}[/blue][/font_size]";
+                + $"[blue]from {origin.SenderName}{location}[/blue][/font_size]";
         string key = $"AP_NATIVE_REWARD_{System.Threading.Interlocked.Increment(ref _descriptionSequence)}";
-        TextUtility.RegisterLocString(key, primary + origin, "ap");
+        TextUtility.RegisterLocString(key, primary + sender, "ap");
         return new LocString("ap", key);
     }
 
@@ -996,6 +967,30 @@ public static partial class ApMirroredRewardDispatcher
         bool CanClaim(out string reason);
         bool HasOriginText => true;
         bool UseAncientStyle => false;
+    }
+
+    /// <summary>A menu row that is not one of the game's reward types.</summary>
+    private abstract class ApCustomRow : Reward, IApNativeReward
+    {
+        private readonly LocString _description;
+
+        protected ApCustomRow(Player player, string title, RewardOrigin origin) : base(player)
+        {
+            ItemIndex = origin.ReceivedItemIndex;
+            _description = CreateApDescription(title, origin);
+        }
+
+        protected int ItemIndex { get; }
+
+        protected override RewardType RewardType => RewardType.None;
+        public override LocString Description => _description;
+        public override bool IsPopulated => true;
+
+        public abstract bool CanClaim(out string reason);
+
+        public override void Populate() { }
+        public override void OnSkipped() { }
+        public override void MarkContentAsSeen() { }
     }
 
     private sealed class ApNativeGoldReward(ApGoldClaim claim, Player player)
@@ -1036,13 +1031,13 @@ public static partial class ApMirroredRewardDispatcher
         public ApNativeRelicReward(
             RelicModel relic,
             Player player,
-            RewardOrigin spec,
+            RewardOrigin origin,
             ApMirroredRewardKind kind)
             : base(relic, player)
         {
-            _itemIndex = spec.ReceivedItemIndex;
+            _itemIndex = origin.ReceivedItemIndex;
             _kind = kind;
-            _description = CreateApDescription(relic.Title, spec);
+            _description = CreateApDescription(relic.Title, origin);
         }
 
         public bool CanClaim(out string reason) =>
@@ -1079,11 +1074,11 @@ public static partial class ApMirroredRewardDispatcher
         public ApNativePotionReward(
             PotionModel potion,
             Player player,
-            RewardOrigin spec)
+            RewardOrigin origin)
             : base(potion, player)
         {
-            _itemIndex = spec.ReceivedItemIndex;
-            _description = CreateApDescription(potion.Title, spec);
+            _itemIndex = origin.ReceivedItemIndex;
+            _description = CreateApDescription(potion.Title, origin);
         }
 
         public bool CanClaim(out string reason) =>
@@ -1149,12 +1144,10 @@ public static partial class ApMirroredRewardDispatcher
         {
             _cards.AddRange(cards);
             _itemIndex = origin.ReceivedItemIndex;
-            _configuration = configuration;
-            _origin = origin;
-            _description = new LocString("gameplay_ui", "COMBAT_REWARD_ADD_CARD");
             Configure(origin, configuration);
         }
 
+        [MemberNotNull(nameof(_configuration), nameof(_origin), nameof(_description))]
         internal void Configure(RewardOrigin origin, CardRewardConfiguration configuration)
         {
             _configuration = configuration;
@@ -1188,7 +1181,6 @@ public static partial class ApMirroredRewardDispatcher
                     && entry.Value is ApNativeCardReward { HasBeenRevealed: true } other
                     && other.CanOfferDiscard);
 
-
         protected override async Task PrepareCards()
         {
             bool hasAssignment = _cards.Count > 0;
@@ -1207,7 +1199,6 @@ public static partial class ApMirroredRewardDispatcher
                 CardHasBeenRevealed = HasBeenRevealed,
                 CardCanReroll = CanReroll,
                 MaterializationStrategyId = MaterializationStrategyId,
-                SerializedModels = Cards.Select(SerializeCard).ToList(),
             };
             try
             {
@@ -1325,38 +1316,18 @@ public static partial class ApMirroredRewardDispatcher
         public override void OnSkipped() { }
     }
 
-    private sealed class ApUnavailableReward : Reward, IApNativeReward
+    private sealed class ApUnavailableReward(string reason, Player player, RewardOrigin origin)
+        : ApCustomRow(player, origin.ItemName, origin)
     {
-        private readonly LocString _description;
-        private readonly string _reason;
-
-        protected override RewardType RewardType => RewardType.None;
         public override int RewardsSetIndex => 99;
-        public override LocString Description => _description;
-        public override bool IsPopulated => true;
 
-        public ApUnavailableReward(
-            string itemName,
-            string reason,
-            Player player,
-            RewardOrigin spec)
-            : base(player)
+        public override bool CanClaim(out string unavailableReason)
         {
-            _description = CreateApDescription(itemName, spec);
-            _reason = reason;
-        }
-
-        public bool CanClaim(out string reason)
-        {
-            reason = _reason;
+            unavailableReason = reason;
             return false;
         }
 
-
-        public override void Populate() { }
-        protected override Task<bool> OnSelect() => Task.FromResult(false);
         public override Control CreateIcon() => new();
-        public override void OnSkipped() { }
-        public override void MarkContentAsSeen() { }
+        protected override Task<bool> OnSelect() => Task.FromResult(false);
     }
 }

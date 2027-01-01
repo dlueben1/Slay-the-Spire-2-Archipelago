@@ -1,12 +1,11 @@
 /**
- * @file Translates Bonus Item answers into the generated `bonus_items` option.
+ * @file Compiles Bonus Item rows into the generated `bonus_items` option.
  *
- * Each configured row becomes one ordered entry keyed by its bonus item type, with
- * exactly one selector: a specific `Value` (relic ID, enchantment name or Max HP amount)
- * or a non-empty `Pools` list (relic pools or enchantment tiers).
- * The Python `BonusItems` schema accepts that shape verbatim, so this compiler only
- * needs to validate semantic answers against the relic source data and preserve the
- * player's row order. Capacity against filler slots is deliberately not checked;
+ * Each row becomes one ordered entry keyed by its bonus item type, with exactly one
+ * selector: a specific `Value` (relic ID, enchantment name, card or Max HP amount) or a
+ * non-empty `Pools` list. The Python `BonusItems` schema accepts that shape verbatim, so
+ * this compiler validates answers against the relic, enchantment and card source data and
+ * keeps the player's row order. Capacity against filler slots is deliberately not checked;
  * generation-time enforcement lives in the Python world.
  */
 
@@ -20,28 +19,17 @@ import { isBonusRelicPool, isEligibleSpecificRelicId } from "../BonusRelicData";
 import { isEnchantmentBonusItem, type BonusItemAnswer } from "../WizardAnswers";
 import { BONUS_ITEM_OPTION_KEY } from "../WizardOptionKey";
 import type { CompiledOptions } from "./applyCharacterOptions";
+import { requireCatalogOptions } from "./catalogChecks";
 
-/** The generated `bonus_items` value: one single-key mapping per configured row. */
 type CompiledBonusItem = Record<
   string,
   Record<string, string | number | string[]>
 >;
-type CompiledBonusItems = CompiledBonusItem[];
 
-/** Max HP a new Max HP row starts with. */
 export const BONUS_MAX_HP_DEFAULT = 6;
-/** The largest Max HP bonus the APWorld accepts (`BONUS_MAX_HP_LIMIT` in items.py). */
+/** Largest Max HP bonus accepted by the APWorld (`BONUS_MAX_HP_LIMIT` in items.py). */
 export const BONUS_MAX_HP_LIMIT = 50;
 
-/**
- * Checks the Pools of a random relic or enchantment row.
- *
- * @param pools - Pools the row draws from.
- * @param isKnown - Whether the row type accepts a pool.
- * @param poolName - What a pool is called, such as "relic pool".
- * @param shortName - The shorter name used for a repeat, such as "pool".
- * @throws When the row has no pools, an unknown pool or one pool twice.
- */
 function requireKnownPools(
   pools: readonly string[],
   isKnown: (pool: string) => boolean,
@@ -66,11 +54,6 @@ function requireKnownPools(
   }
 }
 
-/**
- * Validates and converts an enchantment row.
- *
- * @throws When the row names an unknown enchantment or tier.
- */
 function compileEnchantmentItem(
   item: Extract<BonusItemAnswer, { kind: "ENCHANTMENT" | "ENCHANTED_CARDS" }>,
   context: string,
@@ -95,11 +78,6 @@ function compileEnchantmentItem(
   return { [item.kind]: { Pools: [...item.tiers] } };
 }
 
-/**
- * Validates and converts a Bonus Cards row.
- *
- * @throws When the row names no card or has an invalid or repeated pool.
- */
 function compileCardsItem(
   item: Extract<BonusItemAnswer, { kind: "CARDS" }>,
   context: string,
@@ -134,14 +112,6 @@ function compileCardsItem(
   return { CARDS: { Pools: pools } };
 }
 
-/**
- * Validates and converts one semantic Bonus Item answer.
- *
- * @param item - Player-facing Bonus Item answer to compile.
- * @param index - Zero-based row position used in error messages.
- * @returns The ordered single-key mapping matching the Python option schema.
- * @throws When the row is malformed, ineligible, or references unknown source data.
- */
 function compileBonusItem(
   item: BonusItemAnswer,
   index: number,
@@ -203,33 +173,18 @@ function compileBonusItem(
   );
 }
 
-/**
- * Applies player-facing Bonus Item answers to the generated `bonus_items` option.
- *
- * @param target - Fresh complete option object assembled by the root compiler.
- * @param answers - Ordered Bonus Item answers from the Item Pool table.
- * @param catalog - Generated schema used to detect missing or drifted options.
- * @returns Nothing; replaces the `bonus_items` entry in the supplied snapshot.
- * @throws When the generated option is missing, has the wrong kind, or any row is invalid.
- */
 export function applyBonusItemOptions(
   target: CompiledOptions,
   answers: BonusItemAnswer[],
   catalog: OptionCatalog,
 ): void {
-  // Detect schema drift before writing anything for this section.
-  const option = catalog.options[BONUS_ITEM_OPTION_KEY];
-  if (!option) {
+  requireCatalogOptions(catalog, [BONUS_ITEM_OPTION_KEY]);
+  const { kind } = catalog.options[BONUS_ITEM_OPTION_KEY]!;
+  if (kind !== "list") {
     throw new Error(
-      `Generated option catalog is missing '${BONUS_ITEM_OPTION_KEY}'.`,
-    );
-  }
-  if (option.kind !== "list") {
-    throw new Error(
-      `Generated option '${BONUS_ITEM_OPTION_KEY}' must be a list, got '${option.kind}'.`,
+      `Generated option '${BONUS_ITEM_OPTION_KEY}' must be a list, got '${kind}'.`,
     );
   }
 
-  const compiled: CompiledBonusItems = answers.map(compileBonusItem);
-  target[BONUS_ITEM_OPTION_KEY] = compiled;
+  target[BONUS_ITEM_OPTION_KEY] = answers.map(compileBonusItem);
 }

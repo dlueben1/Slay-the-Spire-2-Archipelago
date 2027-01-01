@@ -57,6 +57,75 @@ export const RUN_MODIFIERS: readonly RunModifier[] = [
     group: "combat",
   },
   {
+    optionName: "LitteredDeck",
+    name: "Littered Deck",
+    effect:
+      "Start each combat with 1 Dazed in your discard pile, 2 in Act 2 and 3 in Act 3.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "MessyShuffle",
+    name: "Messy Shuffle",
+    effect: "Shuffling your draw pile adds 1 Dazed to it, 2 in Act 3.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "OffBalance",
+    name: "Off Balance",
+    effect: "Start each combat with 1 Weak and 1 Frail, 2 of each in Act 3.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "Hunger",
+    name: "Hunger",
+    effect:
+      "The first card you play each combat is Exhausted, and the first 2 in Act 3. Powers do not count.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "Grip",
+    name: "Grip",
+    effect:
+      "Lose 1 energy for every 6 cards you play in a turn; every 5 in Act 2, every 4 in Act 3.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "Overexertion",
+    name: "Overexertion",
+    effect: "Lose 1 HP for each card you play in a turn after the 6th.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "Rattled",
+    name: "Rattled",
+    effect:
+      "The first time an attack costs you HP each combat, you can't draw extra cards on your next turn.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "FullPrice",
+    name: "Full Price",
+    effect:
+      "Cards from your deck cost at least 1 energy. X-cost cards are unaffected.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
+    optionName: "DelayedGratification",
+    name: "Delayed Gratification",
+    effect:
+      "Extra cards you draw and energy you gain during your turn arrive on your next turn instead.",
+    startsInAct: 1,
+    group: "combat",
+  },
+  {
     optionName: "MountingCurses",
     name: "Mounting Curses",
     effect: "Gain a random curse at the start of Act 2 and of Act 3.",
@@ -84,6 +153,13 @@ export const RUN_MODIFIERS: readonly RunModifier[] = [
     name: "Extra Ascender's Bane",
     effect:
       "Start each run with an extra Ascender's Bane. Stacks with Mounting Banes.",
+    startsInAct: 1,
+    group: "deck",
+  },
+  {
+    optionName: "SlimPickings",
+    name: "Slim Pickings",
+    effect: "Card rewards show 1 fewer card.",
     startsInAct: 1,
     group: "deck",
   },

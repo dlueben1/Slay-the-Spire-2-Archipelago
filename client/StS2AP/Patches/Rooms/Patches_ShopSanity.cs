@@ -52,6 +52,7 @@ namespace StS2AP.Patches
             AccessTools.Method(typeof(object), "MemberwiseClone");
 
         private static readonly ConditionalWeakTable<MerchantInventory, MerchantInventory> ApInventories = new();
+        private static readonly ConditionalWeakTable<MerchantEntry, ShopCheckTarget> ApCheckTargets = new();
 
         /// <summary>
         /// Creates free server hints for the AP checks that are actually stocked on this visit's
@@ -85,63 +86,38 @@ namespace StS2AP.Patches
                 LogUtility.Error($"ShopSanity: failed to automatically hint stocked shop checks; continuing without hints. {ex}");
             }
         }
-        private static readonly ConditionalWeakTable<MerchantEntry, ShopCheckTarget> ApCheckTargets = new();
 
-        #region Unclaimed-Location Queue
-        /// <summary>
-        /// Per-visit queue of not-yet-checked "Shop Slot N" location IDs for one
-        /// player/act, shared across all four merchant categories as they populate.
-        /// </summary>
-        private sealed class ShopVisitContext
+        /// <summary>The "Shop Slot N" checks this player can still buy in this act, in order.</summary>
+        private static Queue<ShopCheckTarget> GetOpenShopChecks(Player player, ArchipelagoSettings settings, int act)
         {
-            private readonly Queue<ShopCheckTarget> _missing = new();
-            public ShopVisitContext(Player player, ArchipelagoSettings settings, int act)
+            var open = new Queue<ShopCheckTarget>();
+            int ceiling = Math.Min(SlotCeilingForAct(act), settings.TotalShopLocations);
+            for (int slot = 1; slot <= ceiling; slot++)
             {
-                int ceiling = Math.Min(
-                    SlotCeilingForAct(act),
-                    settings.TotalShopLocations);
-                for (int slot = 1; slot <= ceiling; slot++)
+                string checkName = $"{player.APName()} Shop Slot {slot}";
+
+                // ShopSlotsChecked records a purchase at once, which CheckedLocations may not yet.
+                bool boughtThisSession = ArchipelagoClient.Progress.ShopSlotsChecked.GetValueOrDefault(checkName);
+
+                try
                 {
-                    string checkName = $"{player.APName()} Shop Slot {slot}";
-
-                    // ShopSlotsChecked covers checks made this session (written
-                    // immediately on purchase) ArchipelagoClient.CheckedLocations is a
-                    // snapshot taken at connect time (Session.Locations.AllLocationsChecked)
-                    bool isChecked = false;
-                    ArchipelagoClient.Progress.ShopSlotsChecked?.TryGetValue(checkName, out isChecked);
-
-                    try
+                    long locationId = LocationData.GetShopLocation(player, slot);
+                    if (!boughtThisSession
+                        && ArchipelagoClient.SlotLocationIds.Contains(locationId)
+                        && !ArchipelagoClient.CheckedLocations.Contains(locationId))
                     {
-                        long locationId = LocationData.GetShopLocation(player, slot);
-                        if (!ArchipelagoClient.SlotLocationIds.Contains(locationId))
-                            continue;
-                        if (isChecked || ArchipelagoClient.CheckedLocations.Contains(locationId))
-                        {
-                            continue;
-                        }
-                        _missing.Enqueue(new ShopCheckTarget(locationId, checkName));
-                    }
-                    catch
-                    {
-                        LogUtility.Error($"ShopSanity: failed to resolve location id for {checkName}, skipped.");
+                        open.Enqueue(new ShopCheckTarget(locationId, checkName));
                     }
                 }
+                catch
+                {
+                    LogUtility.Error($"ShopSanity: failed to resolve location id for {checkName}, skipped.");
+                }
             }
-
-            /// <summary>True while there are still unclaimed "Shop Slot N" locations left in this queue</summary>
-            public bool HasMore => _missing.Count > 0;
-
-            /// <summary>Pops the next unclaimed location ID off the queue</summary>
-            public ShopCheckTarget GetNext() => _missing.Dequeue();
-
+            return open;
         }
 
-        #endregion
-
-        /// <summary>
-        /// Looks up the item name, sending player, and classification for an
-        /// archipelago location
-        /// </summary>
+        /// <summary>The scouted item at a check: its name, recipient and classification.</summary>
         private static (string itemName, string playerName, ApItemClassification classification) ResolveApItem(
             ShopCheckTarget target)
         {
@@ -165,78 +141,17 @@ namespace StS2AP.Patches
             return (target.LocationName, "???", ApItemClassification.Filler);
         }
 
-        /// <summary>Records a shop slot's location as checked this session</summary>
-        private static void MarkShopSlotChecked(ShopCheckTarget target)
-        {
-            ArchipelagoClient.Progress.ShopSlotsChecked[target.LocationName] = true;
-        }
-
-        /// <summary>How many of a category's slots are currently unlocked for real shop population</summary>
-        private static int AvailableSlots(int categoryMax, int shuffledCount, int received)
-            => Math.Min(categoryMax - Math.Min(shuffledCount, categoryMax) + received, categoryMax);
-
-        /// <summary>Looks up a per-character received count, defaulting to 0 when the character has no entry yet</summary>
-        private static int GetReceived(Dictionary<long, int> source, long id)
-            => source.TryGetValue(id, out int v) ? v : 0;
-
         /// <summary>
-        /// Resolves the local shop owner's slot settings. Multiplayer uses the settings frozen
-        /// in that player's run contribution, including when several players share an AP slot.
-        /// </summary>
-        private static bool TryGetLocalShopSettings(
-            Player player,
-            out ArchipelagoSettings settings)
-        {
-            settings = null!;
-            if (!MultiplayerSupport.ShouldApplyLocalShopUnlocks(player))
-                return false;
-
-            if (!MultiplayerSupport.IsRealMultiplayerRun)
-            {
-                ArchipelagoSettings? currentSettings = ArchipelagoClient.Settings;
-                if (currentSettings == null)
-                    return false;
-
-                settings = currentSettings;
-                return true;
-            }
-
-            if (!ApRunData.TryGetPlayerState(player, out ApPlayerRunState playerState))
-            {
-                LogUtility.Error(
-                    $"ShopSanity: no frozen AP player state for local player {player.NetId}; "
-                        + "leaving this shop visit untouched."
-                );
-                return false;
-            }
-
-            if (playerState.Participation == ApParticipationKind.OwnApSlot
-                && playerState.SlotSettings != null)
-            {
-                settings = playerState.SlotSettings;
-                return true;
-            }
-
-            LogUtility.Error(
-                $"ShopSanity: no usable AP shop settings for local player {player.NetId}; "
-                    + "leaving this shop visit untouched."
-            );
-            return false;
-        }
-
-        /// <summary>
-        /// Prices an AP check by the classification of the item it holds, the same in every
-        /// slot: the game's price for a rare, uncommon or common card (150, 75, 50; traps as
-        /// common), varied by 5% either way as cards are, then reduced per the ShopSanityCosts
-        /// option. Values match options.py: 0=Fixed(15g), 1=Super_Discount_Tiered(20%),
-        /// 2=Discount_Tiered(50%), 3=Tiered(full price). A card slot the shop put on sale does
-        /// not discount its check.
+        /// Prices an AP check by its item's classification, the same in every slot: the game's
+        /// price for a rare, uncommon or common card (traps count as common), varied by 5% as
+        /// cards are, then reduced per the ShopSanityCosts option (options.py: 0 = fixed 15g,
+        /// 1 = 20%, 2 = 50%, 3 = full price). A card slot the shop put on sale does not discount
+        /// its check.
         ///
-        /// The variation comes from a throwaway RNG seeded with the location, not the player's
-        /// shop RNG. AP pages are built only on their own player's machine, so a draw from the
-        /// shop RNG there would leave the other players' copies of it behind and their later
-        /// rolls for this player different: shop stock, and the offers of a Blitz merchant.
-        /// Seeding with the location also keeps each check's price the same every visit.
+        /// The variation comes from a throwaway RNG seeded with the location, so a check costs
+        /// the same every visit. It must not use the player's shop RNG: AP pages are built only
+        /// on their owner's machine, so a draw there would leave the other peers' copies of it
+        /// behind and change that player's later shop stock and Blitz merchant offers.
         /// </summary>
         private static void PriceCheck(
             MerchantEntry entry,
@@ -263,38 +178,46 @@ namespace StS2AP.Patches
 
         #region Slot Population
 
-        private readonly record struct ApSlotCounts(int Cards, int Neutral, int Relics, int Potions);
+        private readonly record struct ShopSlotCounts(int Cards, int Neutral, int Relics, int Potions);
 
         private sealed record ShopCheckTarget(long LocationId, string LocationName);
 
-        /// <summary>
-        /// The configured category counts reserve AP-page positions. Card-removal sanity adds
-        /// three generic checks, so let those borrow otherwise-unused positions in display order.
-        /// </summary>
-        private static ApSlotCounts GetApSlotCounts(ArchipelagoSettings settings)
+        /// <summary>Vanilla slots on sale: those the options didn't shuffle, plus those received.</summary>
+        private static ShopSlotCounts GetUnlockedSlots(ArchipelagoSettings settings, long characterId)
         {
-            int cards = Math.Clamp(settings.ShopCardSlots, 0, CardSlotMax);
-            int neutral = Math.Clamp(settings.ShopNeutralSlots, 0, NeutralSlotMax);
-            int relics = Math.Clamp(settings.ShopRelicSlots, 0, RelicSlotMax);
-            int potions = Math.Clamp(settings.ShopPotionSlots, 0, PotionSlotMax);
-            int overflow = settings.ShopRemoveSlots ? ArchipelagoProgress._maxShopRemoves : 0;
-            
-            // ShopRemoveSlots don't have a dedicated page on the AP page so it 'overflows'
-            // in the priority of cards, colourless cards, relics, then potions.
-            // which is where you then claim it and send the check
-            AddOverflow(ref cards, CardSlotMax, ref overflow);
-            AddOverflow(ref neutral, NeutralSlotMax, ref overflow);
-            AddOverflow(ref relics, RelicSlotMax, ref overflow);
-            AddOverflow(ref potions, PotionSlotMax, ref overflow);
+            var progress = ArchipelagoClient.Progress;
+            int Unlocked(int maximum, int shuffled, Dictionary<long, int> received) => Math.Min(
+                maximum - Math.Min(shuffled, maximum) + received.GetValueOrDefault(characterId),
+                maximum);
 
-            return new ApSlotCounts(cards, neutral, relics, potions);
+            return new ShopSlotCounts(
+                Unlocked(CardSlotMax, settings.ShopCardSlots, progress.ShopCardSlotsReceived),
+                Unlocked(NeutralSlotMax, settings.ShopNeutralSlots, progress.ShopNeutralSlotsReceived),
+                Unlocked(RelicSlotMax, settings.ShopRelicSlots, progress.ShopRelicSlotsReceived),
+                Unlocked(PotionSlotMax, settings.ShopPotionSlots, progress.ShopPotionSlotsReceived));
         }
 
-        private static void AddOverflow(ref int count, int maximum, ref int overflow)
+        /// <summary>
+        /// The configured category counts reserve AP-page positions. Card-removal sanity's checks
+        /// have no position of their own, so they borrow unused ones: cards first, then
+        /// colorless, relics and potions.
+        /// </summary>
+        private static ShopSlotCounts GetApSlotCounts(ArchipelagoSettings settings)
         {
-            int added = Math.Min(maximum - count, overflow);
-            count += added;
-            overflow -= added;
+            int overflow = settings.ShopRemoveSlots ? ArchipelagoProgress._maxShopRemoves : 0;
+            int Reserve(int configured, int maximum)
+            {
+                int count = Math.Clamp(configured, 0, maximum);
+                int borrowed = Math.Min(maximum - count, overflow);
+                overflow -= borrowed;
+                return count + borrowed;
+            }
+
+            int cards = Reserve(settings.ShopCardSlots, CardSlotMax);
+            int neutral = Reserve(settings.ShopNeutralSlots, NeutralSlotMax);
+            int relics = Reserve(settings.ShopRelicSlots, RelicSlotMax);
+            int potions = Reserve(settings.ShopPotionSlots, PotionSlotMax);
+            return new ShopSlotCounts(cards, neutral, relics, potions);
         }
 
         internal static bool TryGetApInventory(MerchantInventory vanillaInventory, out MerchantInventory apInventory)
@@ -324,28 +247,31 @@ namespace StS2AP.Patches
         private static MerchantInventory CreateApInventory(
             Player player,
             MerchantInventory vanillaInventory,
-            ShopVisitContext ctx,
-            ApSlotCounts counts,
-            ArchipelagoSettings settings)
+            ArchipelagoSettings settings,
+            int act,
+            ShopSlotCounts slots)
         {
             var apInventory = new MerchantInventory(player);
-            void StockCard(MerchantCardEntry entry, string itemName, string playerName,
-                ApItemClassification classification, long locationId) =>
-                entry.CreationResult = new CardCreationResult(
-                    ApItemCardModelBase.CreateForSlot(itemName, playerName, classification, locationId));
+            Queue<ShopCheckTarget> checks = GetOpenShopChecks(player, settings, act);
 
-            PopulateCategory(vanillaInventory.CharacterCardEntries, apInventory._characterCardEntries,
-                counts.Cards, ctx, settings, vanillaInventory, StockCard);
-            PopulateCategory(vanillaInventory.ColorlessCardEntries, apInventory._colorlessCardEntries,
-                counts.Neutral, ctx, settings, vanillaInventory, StockCard);
-            PopulateCategory(vanillaInventory.RelicEntries, apInventory._relicEntries,
-                counts.Relics, ctx, settings, vanillaInventory,
-                (entry, itemName, playerName, classification, locationId) =>
-                    entry.Model = ApItemRelicModel.CreateForSlot(itemName, playerName, classification, locationId));
-            PopulateCategory(vanillaInventory.PotionEntries, apInventory._potionEntries,
-                counts.Potions, ctx, settings, vanillaInventory,
-                (entry, itemName, playerName, classification, locationId) =>
-                    entry.Model = ApItemPotionModel.CreateForSlot(itemName, playerName, classification, locationId));
+            // Mirrors each vanilla entry. The first `count` hold a check while any remain.
+            void Fill<T>(IReadOnlyList<T> vanillaEntries, List<T> apEntries, int count) where T : MerchantEntry
+            {
+                for (int i = 0; i < vanillaEntries.Count; i++)
+                {
+                    T entry = CloneEntry(vanillaEntries[i], vanillaInventory);
+                    if (i < count && checks.TryDequeue(out ShopCheckTarget? target))
+                        StockCheck(entry, target, settings);
+                    else
+                        ClearEntry(entry);
+                    apEntries.Add(entry);
+                }
+            }
+
+            Fill(vanillaInventory.CharacterCardEntries, apInventory._characterCardEntries, slots.Cards);
+            Fill(vanillaInventory.ColorlessCardEntries, apInventory._colorlessCardEntries, slots.Neutral);
+            Fill(vanillaInventory.RelicEntries, apInventory._relicEntries, slots.Relics);
+            Fill(vanillaInventory.PotionEntries, apInventory._potionEntries, slots.Potions);
 
             // Initialize the cloned scene's removal node, then keep it permanently empty/hidden.
             MerchantCardRemovalEntry sourceRemovalEntry = vanillaInventory.CardRemovalEntry
@@ -355,6 +281,29 @@ namespace StS2AP.Patches
             apInventory.CardRemovalEntry = removalEntry;
 
             return apInventory;
+        }
+
+        /// <summary>Puts the AP stand-in for a check's item into the entry, and prices it.</summary>
+        private static void StockCheck(MerchantEntry entry, ShopCheckTarget target, ArchipelagoSettings settings)
+        {
+            var (itemName, playerName, classification) = ResolveApItem(target);
+            switch (entry)
+            {
+                case MerchantCardEntry card:
+                    card.CreationResult = new CardCreationResult(ApItemCardModelBase.CreateForSlot(
+                        itemName, playerName, classification, target.LocationId));
+                    break;
+                case MerchantRelicEntry relic:
+                    relic.Model = ApItemRelicModel.CreateForSlot(
+                        itemName, playerName, classification, target.LocationId);
+                    break;
+                case MerchantPotionEntry potion:
+                    potion.Model = ApItemPotionModel.CreateForSlot(
+                        itemName, playerName, classification, target.LocationId);
+                    break;
+            }
+            ApCheckTargets.Add(entry, target);
+            PriceCheck(entry, classification, target.LocationId, settings);
         }
 
         /// <summary>
@@ -368,47 +317,13 @@ namespace StS2AP.Patches
             return clone;
         }
 
-        /// <summary>
-        /// Clones each vanilla entry for the AP page. The first <paramref name="candidateCount"/>
-        /// clones, while checks remain, are stocked with the next check; the rest stay empty.
-        /// </summary>
-        private static void PopulateCategory<T>(
-            IReadOnlyList<T> vanillaEntries,
-            List<T> apEntries,
-            int candidateCount,
-            ShopVisitContext ctx,
-            ArchipelagoSettings settings,
-            MerchantInventory vanillaInventory,
-            Action<T, string, string, ApItemClassification, long> stock)
+        /// <summary>Empties the leading slots, leaving <paramref name="unlocked"/> stocked.</summary>
+        private static void GateVanillaCategory<T>(IReadOnlyList<T> entries, int unlocked)
             where T : MerchantEntry
         {
-            for (int i = 0; i < vanillaEntries.Count; i++)
-            {
-                T entry = CloneEntry(vanillaEntries[i], vanillaInventory);
-                if (i < candidateCount && ctx.HasMore)
-                {
-                    ShopCheckTarget target = ctx.GetNext();
-                    var (itemName, playerName, classification) = ResolveApItem(target);
-                    stock(entry, itemName, playerName, classification, target.LocationId);
-                    ApCheckTargets.Add(entry, target);
-                    PriceCheck(entry, classification, target.LocationId, settings);
-                }
-                else
-                {
-                    ClearApEntry(entry);
-                }
-                apEntries.Add(entry);
-            }
-        }
-
-        private static void GateVanillaCategory<T>(
-            IReadOnlyList<T> entries,
-            int availableSlots)
-            where T : MerchantEntry
-        {
-            int lockedCount = Math.Clamp(entries.Count - availableSlots, 0, entries.Count);
+            int lockedCount = Math.Clamp(entries.Count - unlocked, 0, entries.Count);
             for (int i = 0; i < lockedCount; i++)
-                ClearApEntry(entries[i]);
+                ClearEntry(entries[i]);
         }
 
         #endregion
@@ -423,8 +338,21 @@ namespace StS2AP.Patches
             [HarmonyPostfix]
             public static void Postfix(Player player, MerchantInventory __result)
             {
-                if (!TryGetLocalShopSettings(player, out ArchipelagoSettings settings))
+                if (!MultiplayerSupport.ShouldApplyLocalShopUnlocks(player))
                     return;
+
+                // In multiplayer these are the settings frozen into the run for this player.
+                if (!ApPlayerContextResolver.TryGetRewardSettings(player, out ArchipelagoSettings settings))
+                {
+                    if (MultiplayerSupport.IsRealMultiplayerRun)
+                    {
+                        LogUtility.Error(
+                            $"ShopSanity: no AP shop settings for local player {player.NetId}; "
+                                + "leaving this shop visit untouched."
+                        );
+                    }
+                    return;
+                }
 
                 if (!settings.ShopSanity)
                 {
@@ -442,45 +370,25 @@ namespace StS2AP.Patches
                 }
 
                 int act = Math.Min(player.RunState.CurrentActIndex + 1, 3);
-
-                int cardAvailable = AvailableSlots(CardSlotMax, settings.ShopCardSlots,
-                    GetReceived(ArchipelagoClient.Progress.ShopCardSlotsReceived, charId.Value));
-                int neutralAvailable = AvailableSlots(NeutralSlotMax, settings.ShopNeutralSlots,
-                    GetReceived(ArchipelagoClient.Progress.ShopNeutralSlotsReceived, charId.Value));
-                int relicAvailable = AvailableSlots(RelicSlotMax, settings.ShopRelicSlots,
-                    GetReceived(ArchipelagoClient.Progress.ShopRelicSlotsReceived, charId.Value));
-                int potionAvailable = AvailableSlots(PotionSlotMax, settings.ShopPotionSlots,
-                    GetReceived(ArchipelagoClient.Progress.ShopPotionSlotsReceived, charId.Value));
-
                 bool showApChecks = MultiplayerSupport.ShouldShowLocalShopChecks(player);
-                ApSlotCounts apSlots = showApChecks
-                    ? GetApSlotCounts(settings)
-                    : new ApSlotCounts(0, 0, 0, 0);
+                ShopSlotCounts vanillaSlots = GetUnlockedSlots(settings, charId.Value);
+                ShopSlotCounts apSlots = showApChecks ? GetApSlotCounts(settings) : default;
 
                 LogUtility.Info(
                     $"ShopSanity: player={player.NetId} act={act} checks={showApChecks} "
-                    + $"vanilla(card={cardAvailable}/{CardSlotMax}, neutral={neutralAvailable}/{NeutralSlotMax}, relic={relicAvailable}/{RelicSlotMax}, potion={potionAvailable}/{PotionSlotMax}) "
+                    + $"vanilla(card={vanillaSlots.Cards}/{CardSlotMax}, neutral={vanillaSlots.Neutral}/{NeutralSlotMax}, relic={vanillaSlots.Relics}/{RelicSlotMax}, potion={vanillaSlots.Potions}/{PotionSlotMax}) "
                     + $"ap(card={apSlots.Cards}, neutral={apSlots.Neutral}, relic={apSlots.Relics}, potion={apSlots.Potions})");
 
                 try
                 {
-                    MerchantInventory? apInventory = null;
-                    if (showApChecks)
-                    {
-                        var ctx = new ShopVisitContext(player, settings, act);
-                        apInventory = CreateApInventory(
-                            player,
-                            __result,
-                            ctx,
-                            apSlots,
-                            settings
-                        );
-                    }
+                    MerchantInventory? apInventory = showApChecks
+                        ? CreateApInventory(player, __result, settings, act, apSlots)
+                        : null;
 
-                    GateVanillaCategory(__result.CharacterCardEntries, cardAvailable);
-                    GateVanillaCategory(__result.ColorlessCardEntries, neutralAvailable);
-                    GateVanillaCategory(__result.RelicEntries, relicAvailable);
-                    GateVanillaCategory(__result.PotionEntries, potionAvailable);
+                    GateVanillaCategory(__result.CharacterCardEntries, vanillaSlots.Cards);
+                    GateVanillaCategory(__result.ColorlessCardEntries, vanillaSlots.Neutral);
+                    GateVanillaCategory(__result.RelicEntries, vanillaSlots.Relics);
+                    GateVanillaCategory(__result.PotionEntries, vanillaSlots.Potions);
 
                     if (apInventory != null)
                     {
@@ -528,7 +436,7 @@ namespace StS2AP.Patches
             return id.HasValue;
         }
 
-        private static void ClearApEntry(MerchantEntry entry)
+        private static void ClearEntry(MerchantEntry entry)
         {
             switch (entry)
             {
@@ -544,7 +452,6 @@ namespace StS2AP.Patches
             }
         }
 
-        /// <summary>Convenience wrapper for the shop pages.</summary>
         internal static bool IsApSlot(MerchantEntry entry) => TryGetApLocationId(entry, out _);
 
         /// <summary>
@@ -606,10 +513,7 @@ namespace StS2AP.Patches
                     return true; // Not an AP slot run vanilla purchase logic untouched.
                 }
 
-                if (!ApCheckTargets.TryGetValue(
-                        __instance,
-                        out ShopCheckTarget? target)
-                    || target == null)
+                if (!ApCheckTargets.TryGetValue(__instance, out ShopCheckTarget? target))
                 {
                     LogUtility.Error(
                         $"ShopSanity: AP entry for location {locationId} has no bound check "
@@ -660,12 +564,12 @@ namespace StS2AP.Patches
 
                 LogUtility.Info($"ShopSanity: sending check for location {target.LocationId}");
                 if (SendShopCheck(player, target))
-                    MarkShopSlotChecked(target);
+                    ArchipelagoClient.Progress.ShopSlotsChecked[target.LocationName] = true;
                 else
                     LogUtility.Error($"ShopSanity: could not record purchased location {target.LocationId}");
 
                 // AP checks are single-use even when The Courier would refill vanilla entries.
-                ClearApEntry(entry);
+                ClearEntry(entry);
 
                 await Hook.AfterItemPurchased(player.RunState, player, entry, goldSpent);
                 entry.InvokePurchaseCompleted(entry);
@@ -795,43 +699,29 @@ namespace StS2AP.Patches
             private static Texture2D? _apLogoTexture;
             private const string ApLogoImportedPath = "res://.godot/imported/APIcon.png-b030ed7a050dcd9ae78eaea3be50ed9f.ctex";
 
-            /// <summary>Lazily loads and caches the AP logo texture reusing Godot's resource cache</summary>
-            private static Texture2D? ApLogoTexture
-            {
-                get
-                {
-                    _apLogoTexture ??= ResourceLoader.Load<Texture2D>(ApLogoImportedPath, null, ResourceLoader.CacheMode.Reuse);
-                    return _apLogoTexture;
-                }
-            }
-
             [HarmonyPostfix]
             public static void Postfix(NPotion __instance)
             {
-                if (!__instance.IsNodeReady())
-                {
-                    return;
-                }
-                if (__instance._model is not ApItemPotionModel)
+                if (!__instance.IsNodeReady() || __instance._model is not ApItemPotionModel)
                 {
                     return;
                 }
 
-                if (ApLogoTexture == null)
+                _apLogoTexture ??= ResourceLoader.Load<Texture2D>(ApLogoImportedPath, null, ResourceLoader.CacheMode.Reuse);
+                if (_apLogoTexture == null)
                 {
                     LogUtility.Error("ShopSanity: AP logo texture failed to load, check the import path.");
                     return;
                 }
 
-                __instance.Image.Texture = ApLogoTexture;
+                __instance.Image.Texture = _apLogoTexture;
                 __instance.Outline.Texture = null;
             }
         }
 
         #region Tooltip Text Fix
-        /// <summary>
-        /// goober stuff to bypass base game limits :p
-        /// </summary>
+        // The game reads relic and potion text from loc tables by model ID, so point it at the
+        // AP entries and fill in this slot's item.
         [HarmonyPatch(typeof(RelicModel), nameof(RelicModel.Description), MethodType.Getter)]
         public static class ApRelicDescriptionFix
         {
@@ -892,6 +782,7 @@ namespace StS2AP.Patches
         }
 
         #endregion
+
+        #endregion
     }
-    #endregion
 }

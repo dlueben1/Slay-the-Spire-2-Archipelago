@@ -13,4 +13,7 @@ public interface IApTintedRelic
 
     /// <summary>The shared tint of Boon relics: a light Archipelago blue.</summary>
     public static readonly Color BoonTint = new(0.55f, 0.85f, 1f);
+
+    /// <summary>The shared tint of the draft shop's debuff relics.</summary>
+    public static readonly Color DebuffTint = new(1f, 0.5f, 0.45f);
 }

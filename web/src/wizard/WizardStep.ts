@@ -987,6 +987,41 @@ export const boonSetupStep: WizardStep = {
         ariaLabel: "Blitz merchant chance percent",
       },
     },
+    {
+      id: "draft-shop",
+      title: "Should runs start with a Draft Shop?",
+      description:
+        "A merchant opens after Neow and sells small boons for draft tokens: gold, potions, cards, relics and lasting effects. The best ones cost a curse or a debuff that lasts all run instead, and taking a harsher debuff pays tokens.",
+      help: "The further your last run got, the more tokens you have: 1 for every 15 floors, 1 for every 2 Elites and 1 for each boss, up to 8. Draft Token items give more. Your first run may have none. Singleplayer only.",
+      control: {
+        kind: "checkbox",
+        field: "draftShop",
+        label: "Draft Shop",
+        description: "Open the Draft Shop at the start of every run.",
+      },
+    },
+    {
+      id: "draft-tokens",
+      title: "How many draft tokens should be in the item pool?",
+      description:
+        "A Draft Token gives 1 more token in every run. A Temporary Draft Token gives 1 token to spend once, kept until you do. Buying everything in the shop takes about 24 tokens.",
+      isVisible: (answers) => answers.boons.draftShop,
+      control: {
+        kind: "number-grid",
+        fields: [
+          {
+            field: "draftTokens",
+            label: "Draft Tokens",
+            range: generatedRange("draftTokens"),
+          },
+          {
+            field: "temporaryDraftTokens",
+            label: "Temporary Draft Tokens",
+            range: generatedRange("temporaryDraftTokens"),
+          },
+        ],
+      },
+    },
   ],
 };
 

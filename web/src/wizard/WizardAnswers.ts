@@ -241,6 +241,12 @@ export interface BoonAnswers {
   selected: string[];
   /** Percent of shops that are Blitz merchants. Only the game's beta branch has them. */
   blitzMerchantChance: number;
+  /** Whether a merchant sells boons for draft tokens at the start of singleplayer runs. */
+  draftShop: boolean;
+  /** Tokens in the item pool that count in every run. Only used while the Draft Shop is on. */
+  draftTokens: number;
+  /** Tokens in the item pool that can be spent once. Only used while the Draft Shop is on. */
+  temporaryDraftTokens: number;
 }
 
 /** Optional difficulty settings that logic does not account for. */
@@ -739,6 +745,12 @@ export function createDefaultWizardAnswers(
       blitzMerchantChance: getNumberDefault(
         catalog,
         BOON_OPTION_KEYS.blitzMerchantChance,
+      ),
+      draftShop: getBooleanDefault(catalog, BOON_OPTION_KEYS.draftShop),
+      draftTokens: getNumberDefault(catalog, BOON_OPTION_KEYS.draftTokens),
+      temporaryDraftTokens: getNumberDefault(
+        catalog,
+        BOON_OPTION_KEYS.temporaryDraftTokens,
       ),
     },
     progression: {

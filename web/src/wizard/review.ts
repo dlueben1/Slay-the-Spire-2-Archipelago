@@ -14,7 +14,6 @@ import type {
   BoonAnswers,
   ChallengeAnswers,
   CharacterAnswers,
-  CharacterStarterOverrides,
   ChecksAnswers,
   CheckTypeAnswers,
   DeathLinkAnswers,
@@ -62,36 +61,21 @@ export interface WizardReviewSection {
   warning?: string;
 }
 
-/**
- * Formats a list of names as natural English with an Oxford comma.
- *
- * @param names - Ordered display names to join.
- * @returns A readable phrase such as `Ironclad, Silent, and Defect`.
- * @remarks The empty fallback is defensive; valid Character Setup answers are non-empty.
- */
+/** Joins names as English prose with an Oxford comma. */
 function joinNames(names: readonly string[]): string {
-  // Zero and one item do not need a conjunction.
+  // Valid rosters are never empty; the fallback is defensive.
   if (names.length < 2) {
     return names[0] ?? "no characters";
   }
 
-  // Two items use a conjunction without a comma.
   if (names.length === 2) {
     return `${names[0]} and ${names[1]}`;
   }
 
-  // Longer lists use comma separators and an Oxford comma before the last item.
   return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
 }
 
-/**
- * Converts a small count into a word for friendly review prose.
- *
- * @param count - Non-negative count to display.
- * @returns An English word for zero through ten, otherwise the numeric string.
- */
 function countWord(count: number): string {
-  // Character ranges currently stop at ten, but retain a safe fallback for later data.
   return (
     [
       "zero",
@@ -109,35 +93,17 @@ function countWord(count: number): string {
   );
 }
 
-/**
- * Formats one shared or per-character Ascension configuration for review copy.
- *
- * @param configuration - Enabled Ascensions and shuffled Ascension Down levels.
- * @returns A compact human-readable phrase using stable A1 through A10 labels.
- */
 function summarizeAscensionConfiguration(
   configuration: AscensionConfigurationAnswers,
 ): string {
-  // Describe an intentionally empty configuration explicitly.
   if (!configuration.enabled.length) {
     return "no active Ascensions";
   }
 
-  // Build display labels without leaking canonical generated option names.
-  const enabledLabels: string[] = [];
-  const downLabels: string[] = [];
-
-  for (const level of configuration.enabled) {
-    enabledLabels.push(`A${level}`);
-  }
-
-  if (configuration.ascensionDownsEnabled) {
-    for (const level of configuration.downs) {
-      downLabels.push(`A${level}`);
-    }
-  }
-
-  // Ascension Downs are a dependent suffix only when at least one is shuffled.
+  const enabledLabels = configuration.enabled.map((level) => `A${level}`);
+  const downLabels = configuration.ascensionDownsEnabled
+    ? configuration.downs.map((level) => `A${level}`)
+    : [];
   const downSummary = downLabels.length
     ? `; Downs for ${joinNames(downLabels)}`
     : "; no Ascension Downs";
@@ -145,19 +111,11 @@ function summarizeAscensionConfiguration(
   return `${joinNames(enabledLabels)}${downSummary}`;
 }
 
-/**
- * Summarizes standard shared Ascensions or the advanced per-character dictionary.
- *
- * @param answers - Valid current Character Setup answers.
- * @returns Review prose describing the active wizard-to-YAML strategy.
- */
 function summarizeCharacterAscensions(answers: CharacterAnswers): string {
-  // Standard mode has one concise configuration shared by the complete roster.
   if (answers.ascensionMode === "shared") {
     return `Every character uses ${summarizeAscensionConfiguration(answers.sharedAscensions)}.`;
   }
 
-  // Advanced mode lists each selected built-in character's independent settings.
   const summaries: string[] = [];
 
   for (const character of answers.selectedCharacters) {
@@ -170,7 +128,6 @@ function summarizeCharacterAscensions(answers: CharacterAnswers): string {
     }
   }
 
-  // Modded rows own independent settings alongside their editable internal IDs.
   for (const moddedCharacter of answers.moddedCharacters) {
     const characterName =
       moddedCharacter.name.trim() || "unnamed modded character";
@@ -182,12 +139,6 @@ function summarizeCharacterAscensions(answers: CharacterAnswers): string {
   return `Ascensions are configured separately — ${summaries.join("; ")}.`;
 }
 
-/**
- * Warns when the roster includes a character only the game's beta branch has.
- *
- * @param answers - Valid current Character Setup answers.
- * @returns The caution to show with the Character Setup summary, if any.
- */
 export function describeBetaOnlyCharacters(
   answers: CharacterAnswers,
 ): string | undefined {
@@ -202,11 +153,46 @@ export function describeBetaOnlyCharacters(
   return `${joinNames(names)} ${verb} only in the game's beta branch, so this YAML needs Slay the Spire II on the beta branch.`;
 }
 
+function summarizeStarterOverrides(
+  answers: CharacterAnswers,
+  includeFloorChecks: boolean,
+): string {
+  const characters = [
+    ...answers.selectedCharacters.map((name) => ({
+      name,
+      overrides: answers.individualStarterOverrides?.[name],
+    })),
+    ...answers.moddedCharacters.map((character) => ({
+      name: character.name.trim(),
+      overrides: character.starterOverrides,
+    })),
+  ];
+  const starters: string[] = [];
+
+  for (const { name, overrides } of characters) {
+    for (const [key, label] of [
+      ["progressiveStarterCard", "starter card"],
+      ["progressiveStarterRelic", "starter relic"],
+    ] as const) {
+      const value = overrides?.[key];
+      if (value === "enabled" || value === "disabled") {
+        starters.push(`${name}: progressive ${label} ${value}`);
+      }
+    }
+  }
+
+  if (!starters.length) {
+    return "";
+  }
+
+  return includeFloorChecks
+    ? ` Per-character overrides: ${starters.join("; ")}. Other starter settings inherit the global defaults.`
+    : " Saved per-character starter overrides are inactive because Floor Checks are off.";
+}
+
 /**
  * Summarizes Character Setup choices in gameplay language.
  *
- * @param answers - Valid current Character Setup answers.
- * @returns A short paragraph covering selection, unlocking, and completion goal.
  * @remarks Compile and validate before displaying this summary so impossible answer
  * combinations cannot be presented as if they were valid.
  */
@@ -214,22 +200,18 @@ export function summarizeCharacterAnswers(
   answers: CharacterAnswers,
   includeFloorChecks = true,
 ): string {
-  // Merge built-in portraits and complete modded IDs for all shared roster behavior.
   const roster = getConfiguredCharacterNames(answers);
 
-  // Resolve how many characters actually enter the generated world.
   const count =
     answers.selectionMode === "random"
       ? answers.randomCharacterCount
       : roster.length;
 
-  // Describe whether the selected pool is used directly or sampled randomly.
   const selection =
     answers.selectionMode === "random"
       ? `${countWord(count)} of ${joinNames(roster)} will be randomly selected.`
       : `You will play ${joinNames(roster)}.`;
 
-  // Describe the player's chosen character-unlock experience.
   const availability =
     answers.availability === "all"
       ? "All generated characters will be available from the start."
@@ -237,103 +219,26 @@ export function summarizeCharacterAnswers(
         ? "You will begin with one random character and unlock the rest through the multiworld."
         : `You will begin with ${answers.startingCharacter ?? "your chosen character"} and unlock the rest through the multiworld.`;
 
-  // Resolve the friendly "all" concept to a count only for sentence construction.
   const goalCount = answers.goal === "all" ? count : answers.goal;
 
-  // Use more natural wording when every generated character must finish.
   const goal =
     goalCount === count
       ? `${count === 1 ? "That character" : "All of them"} must complete a run to reach your goal.`
       : `${countWord(goalCount)} ${goalCount === 1 ? "character" : "characters"} must complete a run to reach your goal.`;
 
-  // Explain the active standard or advanced Ascension strategy after roster behavior.
   const ascensions = summarizeCharacterAscensions(answers);
+  const starters = summarizeStarterOverrides(answers, includeFloorChecks);
 
-  // Join the independently derived clauses into the final review paragraph.
-  const starters: string[] = [];
-  const configurations: Array<[string, CharacterStarterOverrides | undefined]> =
-    [
-      ...answers.selectedCharacters.map(
-        (character) =>
-          [character, answers.individualStarterOverrides?.[character]] as [
-            string,
-            CharacterStarterOverrides | undefined,
-          ],
-      ),
-      ...answers.moddedCharacters.map(
-        (character) =>
-          [character.name.trim(), character.starterOverrides] as [
-            string,
-            CharacterStarterOverrides | undefined,
-          ],
-      ),
-    ];
-  for (const [name, overrides] of configurations) {
-    for (const [key, label] of [
-      ["progressiveStarterCard", "starter card"],
-      ["progressiveStarterRelic", "starter relic"],
-    ] as const) {
-      const value = overrides?.[key];
-      if (value === "enabled" || value === "disabled")
-        starters.push(`${name}: progressive ${label} ${value}`);
-    }
-  }
-  const overrideSummary = starters.length
-    ? includeFloorChecks
-      ? ` Per-character overrides: ${starters.join("; ")}. Other starter settings inherit the global defaults.`
-      : " Saved per-character starter overrides are inactive because Floor Checks are off."
-    : "";
-  return `${selection} ${availability} ${goal} ${ascensions}${overrideSummary}`;
+  return `${selection} ${availability} ${goal} ${ascensions}${starters}`;
 }
 
-/**
- * Summarizes the distribution selected in the Filler Items subsection.
- *
- * @param answers - Valid current filler-weight answers.
- * @returns A short sentence describing enabled items and their relative levels.
- * @remarks The summary intentionally describes relative odds rather than percentages.
- */
+/** Describes relative odds rather than promising exact percentages. */
 export function summarizeFillerAnswers(answers: FillerAnswers): string {
-  // Count each semantic level without depending on generated option names or raw weights.
-  let disabledCount = 0;
-  let lowCount = 0;
-  let mediumCount = 0;
-  let highCount = 0;
+  const levels = Object.values(answers.weights);
+  const countAt = (level: number): number =>
+    levels.filter((chosen) => chosen === level).length;
 
-  for (const level of Object.values(answers.weights)) {
-    if (level === 0) {
-      disabledCount += 1;
-    } else if (level === 1) {
-      lowCount += 1;
-    } else if (level === 2) {
-      mediumCount += 1;
-    } else {
-      highCount += 1;
-    }
-  }
-
-  // Derive the enabled total so the first clause is easy to scan.
-  const totalCount = Object.keys(answers.weights).length;
-  const enabledCount = totalCount - disabledCount;
-
-  // Explain the relative distribution without promising exact random percentages.
-  return `Your filler pool enables ${enabledCount} of ${totalCount} reward types: ${lowCount} at low odds, ${mediumCount} at medium odds, and ${highCount} at high odds.`;
-}
-
-/**
- * Describes the shop's card layout.
- *
- * @param answers - Valid current Random Shop Cards answers.
- * @returns One sentence naming the kinds a random shop card slot can hold.
- */
-export function summarizeShopCardAnswers(answers: ShopCardAnswers): string {
-  const kinds = SHOP_CARD_KIND_LABELS.filter(
-    ([id]) => answers.weights[id] > 0,
-  ).map(([, label]) => label);
-  if (!answers.enabled || kinds.length === 0) {
-    return "Shops sell their usual cards.";
-  }
-  return `Each shop card slot holds a random kind of card: ${kinds.join(", ")}.`;
+  return `Your filler pool enables ${levels.length - countAt(0)} of ${levels.length} reward types: ${countAt(1)} at low odds, ${countAt(2)} at medium odds, and ${countAt(3)} at high odds.`;
 }
 
 /** Plural labels for the review sentence, in option order. */
@@ -347,42 +252,6 @@ const SHOP_CARD_KIND_LABELS: readonly [ShopCardKindId, string][] = [
   ["colorless", "colorless cards"],
   ["event", "Event cards"],
 ];
-
-/**
- * Describes the shop's relic layout.
- *
- * @param answers - Valid current Random Shop Relics answers.
- * @returns One sentence naming the kinds a random shop relic slot can hold.
- */
-export function summarizeShopRelicAnswers(
-  answers: ShopStockAnswers<ShopRelicKindId>,
-): string {
-  const kinds = SHOP_RELIC_KIND_LABELS.filter(
-    ([id]) => answers.weights[id] > 0,
-  ).map(([, label]) => label);
-  if (!answers.enabled || kinds.length === 0) {
-    return "Shops sell their usual relics.";
-  }
-  return `Each shop relic slot holds a random kind of relic: ${kinds.join(", ")}.`;
-}
-
-/**
- * Describes the shop's potion layout.
- *
- * @param answers - Valid current Random Shop Potions answers.
- * @returns One sentence naming the kinds a random shop potion slot can hold.
- */
-export function summarizeShopPotionAnswers(
-  answers: ShopStockAnswers<ShopPotionKindId>,
-): string {
-  const kinds = SHOP_POTION_KIND_LABELS.filter(
-    ([id]) => answers.weights[id] > 0,
-  ).map(([, label]) => label);
-  if (!answers.enabled || kinds.length === 0) {
-    return "Shops sell their usual potions.";
-  }
-  return `Each shop potion slot holds a random kind of potion: ${kinds.join(", ")}.`;
-}
 
 /** Plural labels for the review sentence, in option order. */
 const SHOP_RELIC_KIND_LABELS: readonly [ShopRelicKindId, string][] = [
@@ -403,13 +272,36 @@ const SHOP_POTION_KIND_LABELS: readonly [ShopPotionKindId, string][] = [
   ["event", "Event potions"],
 ];
 
-/**
- * Summarizes the run settings that affect an individual climb.
- *
- * @param answers - Valid current Run Settings answers.
- * @returns A compact paragraph describing Relic availability and removal, victory, seeds,
- * and Ancient rewards.
- */
+function summarizeShopStock<KindId extends string>(
+  answers: ShopStockAnswers<KindId>,
+  labels: readonly [KindId, string][],
+  noun: "card" | "relic" | "potion",
+): string {
+  const kinds = labels
+    .filter(([id]) => answers.weights[id] > 0)
+    .map(([, label]) => label);
+  if (!answers.enabled || kinds.length === 0) {
+    return `Shops sell their usual ${noun}s.`;
+  }
+  return `Each shop ${noun} slot holds a random kind of ${noun}: ${kinds.join(", ")}.`;
+}
+
+export function summarizeShopCardAnswers(answers: ShopCardAnswers): string {
+  return summarizeShopStock(answers, SHOP_CARD_KIND_LABELS, "card");
+}
+
+export function summarizeShopRelicAnswers(
+  answers: ShopStockAnswers<ShopRelicKindId>,
+): string {
+  return summarizeShopStock(answers, SHOP_RELIC_KIND_LABELS, "relic");
+}
+
+export function summarizeShopPotionAnswers(
+  answers: ShopStockAnswers<ShopPotionKindId>,
+): string {
+  return summarizeShopStock(answers, SHOP_POTION_KIND_LABELS, "potion");
+}
+
 export function summarizeRunAnswers(answers: RunAnswers): string {
   const immediateRelics =
     answers.relicRewardsAvailableAnytime === 0
@@ -444,12 +336,6 @@ export function summarizeRunAnswers(answers: RunAnswers): string {
   return `${immediateRelics} ${opRelics} ${victoryRelease} ${eventActs} ${seeded} ${ancients}`;
 }
 
-/**
- * Summarizes the selected Boons and Blitz merchants.
- *
- * @param answers - Current Boons answers.
- * @returns A sentence or two naming what makes runs easier, or that nothing does.
- */
 export function summarizeBoonAnswers(answers: BoonAnswers): string {
   const names = BOONS.filter((boon) =>
     answers.selected.includes(boon.optionName),
@@ -461,15 +347,13 @@ export function summarizeBoonAnswers(answers: BoonAnswers): string {
     ? ` ${answers.blitzMerchantChance}% of shops are Blitz merchants. They are very strong and logic ignores them; they need the game's beta branch.`
     : "";
 
-  return `${boons}${blitzMerchants}`;
+  const draftShop = answers.draftShop
+    ? ` A Draft Shop opens at the start of every singleplayer run, with ${answers.draftTokens} Draft and ${answers.temporaryDraftTokens} Temporary Draft Tokens in the item pool.`
+    : "";
+
+  return `${boons}${blitzMerchants}${draftShop}`;
 }
 
-/**
- * Checks whether any challenge is turned on.
- *
- * @param answers - Current Challenges answers.
- * @returns Whether the player opted in and chose anything that makes runs harder.
- */
 export function hasActiveChallenges(answers: ChallengeAnswers): boolean {
   return (
     answers.enabled &&
@@ -482,12 +366,6 @@ export function hasActiveChallenges(answers: ChallengeAnswers): boolean {
   );
 }
 
-/**
- * Builds the cautions shown with the Challenges summary.
- *
- * @param answers - Current Challenges answers.
- * @returns The warning text, or nothing while no challenge is on.
- */
 export function describeChallengeWarnings(
   answers: ChallengeAnswers,
 ): string | undefined {
@@ -511,13 +389,6 @@ export function describeChallengeWarnings(
   return warnings.join(" ");
 }
 
-/**
- * Names the Sight items a hidden-information challenge waits for.
- *
- * @param copies - Selected Sight item count other than `off`.
- * @param itemName - Display name of the Sight item.
- * @returns A phrase such as "Intent Sight" or "either of two Intent Sights".
- */
 function describeSightItems(
   copies: Exclude<SightCopies, "off">,
   itemName: string,
@@ -530,12 +401,6 @@ function describeSightItems(
     : `any of ${copies} ${itemName}s`;
 }
 
-/**
- * Names the Sights whose second copy adds a bonus.
- *
- * @param answers - Valid current Challenges answers.
- * @returns A sentence, or an empty string when no Sight has a bonus to give.
- */
 function describeSightBonuses(answers: ChallengeAnswers): string {
   const names = SIGHTS.filter(
     (sight) =>
@@ -550,12 +415,6 @@ function describeSightBonuses(answers: ChallengeAnswers): string {
     : `Second copies of ${joinNames(names)} add their Sight Bonuses.`;
 }
 
-/**
- * Summarizes the selected challenges.
- *
- * @param answers - Valid current Challenges answers.
- * @returns A sentence per active challenge, or a note that none are on.
- */
 export function summarizeChallengeAnswers(answers: ChallengeAnswers): string {
   if (!hasActiveChallenges(answers)) {
     return "No challenges are on.";
@@ -609,13 +468,6 @@ export function summarizeChallengeAnswers(answers: ChallengeAnswers): string {
   return sentences.join(" ");
 }
 
-/**
- * Summarizes the progressive choices in the Starting Equipment subsection.
- *
- * @param answers - Progressive starter-card and starter-relic choices.
- * @param includeFloorChecks - Whether the required Floor Check budget is enabled.
- * @returns A sentence describing enabled equipment or its disabled dependency.
- */
 export function summarizeStartingEquipmentAnswers(
   answers: StartingEquipmentAnswers,
   includeFloorChecks: boolean,
@@ -625,7 +477,6 @@ export function summarizeStartingEquipmentAnswers(
     return "Progressive Starting Equipment is disabled because Floor Checks are off.";
   }
 
-  // Collect enabled equipment in the same order as the subsection controls.
   const enabled: string[] = [];
 
   if (answers.progressiveStarterCard) {
@@ -636,24 +487,19 @@ export function summarizeStartingEquipmentAnswers(
     enabled.push("starter relics");
   }
 
-  // Keep the all-disabled state explicit in the final review.
   if (!enabled.length) {
     return "Progressive Starting Equipment is disabled by default.";
   }
 
-  // Describe the selected progressive item families without exposing YAML keys.
   return `Progressive ${joinNames(enabled)} are enabled by default.`;
 }
 
-/** Summarizes the Ancient choices on Run Settings. */
 export function summarizeAncientAnswers(answers: AncientAnswers): string {
-  // Translate Ancient timing into language about how the player claims rewards.
   const timing =
     answers.relicLocation === "anytime"
       ? "Progressive Ancient rewards can be claimed as soon as they arrive."
       : "Progressive Ancient rewards wait for the normal start-of-act encounter.";
 
-  // Explain pool breadth independently from the timing decision.
   const pool = {
     balanced: "Ancient choices use each act's natural pool.",
     chaos: "Ancient choices may come from any appropriate Ancient in that act.",
@@ -664,7 +510,6 @@ export function summarizeAncientAnswers(answers: AncientAnswers): string {
   return `${timing} ${pool}`;
 }
 
-/** Summarizes the common Archipelago settings on the Progression step. */
 export function summarizeProgressionAnswers(
   answers: ProgressionAnswers,
 ): string {
@@ -676,14 +521,7 @@ export function summarizeProgressionAnswers(
   return `${progression} ${accessibility}`;
 }
 
-/**
- * Summarizes enabled check and reward categories.
- *
- * @param answers - Valid current check-type answers.
- * @returns A sentence listing enabled optional location and reward behavior.
- */
 export function summarizeCheckAnswers(answers: CheckTypeAnswers): string {
-  // Collect only enabled categories using concise review labels.
   const enabled: string[] = [];
 
   if (answers.neowSanity) {
@@ -710,34 +548,23 @@ export function summarizeCheckAnswers(answers: CheckTypeAnswers): string {
     enabled.push("every card reward");
   }
 
-  // Give the all-disabled case an explicit result instead of an empty list.
   if (!enabled.length) {
     return "No optional check or reward categories are enabled.";
   }
 
-  // Join enabled labels in natural language for quick review scanning.
   return `The multiworld also shuffles ${joinNames(enabled)}.`;
 }
 
-/**
- * Summarizes Shop Sanity slot counts, removal progression, and pricing.
- *
- * @param answers - Valid current Shop answers.
- * @returns A paragraph describing disabled Shop Sanity or its complete configuration.
- */
 export function summarizeShopAnswers(answers: ShopAnswers): string {
-  // Dependent fields have no gameplay effect while the controlling toggle is disabled.
   if (!answers.enabled) {
     return "Shop Sanity is disabled; shop inventory and card removal remain vanilla.";
   }
 
-  // Describe all four slot counts explicitly because each produces different items.
   const slots = `${answers.cardSlots} colored card, ${answers.neutralCardSlots} neutral card, ${answers.relicSlots} relic, and ${answers.potionSlots} potion slots are shuffled.`;
   const removal = answers.removeSlots
     ? "Card removal is a three-stage progressive unlock."
     : "Card removal remains available normally.";
 
-  // Convert internal cost-choice names into readable review copy.
   const costs = {
     Fixed: "Every AP shop purchase costs 15 gold.",
     Super_Discount_Tiered:
@@ -746,18 +573,10 @@ export function summarizeShopAnswers(answers: ShopAnswers): string {
     Tiered: "AP shop purchases use ordinary tiered prices.",
   }[answers.costs];
 
-  // Join the dependent choices in their UI order.
   return `${slots} ${removal} ${costs}`;
 }
 
-/**
- * Summarizes the configured Bonus Items subsection.
- *
- * @param answers - Ordered Bonus Item answers from the Item Pool table.
- * @returns A sentence covering the empty state or the configured item count.
- */
 export function summarizeBonusItemAnswers(answers: BonusItemAnswer[]): string {
-  // Keep the deliberate empty state explicit in the final review.
   if (!answers.length) {
     return "No Bonus Items are added to the item pool.";
   }
@@ -768,26 +587,6 @@ export function summarizeBonusItemAnswers(answers: BonusItemAnswer[]): string {
   } added to the item pool before any filler.`;
 }
 
-/**
- * Builds structured review rows for every configured Bonus Item.
- *
- * @param answers - Ordered Bonus Item answers from the Item Pool table.
- * @returns Image/name/details rows in the player's configured order.
- * @remarks Delegates all relic resolution to the shared display helper so the
- * review list matches the Item Pool table exactly.
- */
-export function buildBonusItemReviewRows(
-  answers: BonusItemAnswer[],
-): BonusItemDisplayRow[] {
-  return getBonusItemDisplayRows(answers);
-}
-
-/**
- * Summarizes the Checks step.
- *
- * @param answers - Valid Starting Equipment and check-type answers.
- * @returns One paragraph following the step's order.
- */
 export function summarizeChecksAnswers(answers: ChecksAnswers): string {
   const startingEquipment = summarizeStartingEquipmentAnswers(
     answers.startingEquipment,
@@ -797,12 +596,6 @@ export function summarizeChecksAnswers(answers: ChecksAnswers): string {
   return `${checks} ${startingEquipment}`;
 }
 
-/**
- * Summarizes the Shops step.
- *
- * @param answers - Valid Shop Sanity and shop stock answers.
- * @returns One paragraph following the step's order.
- */
 export function summarizeShopsAnswers(answers: ShopsAnswers): string {
   const shop = summarizeShopAnswers(answers.shop);
   const shopCards = summarizeShopCardAnswers(answers.shopCards);
@@ -811,12 +604,6 @@ export function summarizeShopsAnswers(answers: ShopsAnswers): string {
   return `${shop} ${shopCards} ${shopRelics} ${shopPotions}`;
 }
 
-/**
- * Summarizes the Item Pool step.
- *
- * @param answers - Valid Bonus Item, filler and trap answers.
- * @returns One paragraph following the step's order; Bonus Items are listed separately.
- */
 export function summarizeItemPoolAnswers(answers: ItemPoolAnswers): string {
   const bonusItems = summarizeBonusItemAnswers(answers.bonusItems);
   const filler = summarizeFillerAnswers(answers.filler);
@@ -827,14 +614,7 @@ export function summarizeItemPoolAnswers(answers: ItemPoolAnswers): string {
   return `${bonusItems} ${filler} ${traps}`;
 }
 
-/**
- * Summarizes Death Link participation and received-link consequences.
- *
- * @param answers - Valid current Death Link answers.
- * @returns A sentence describing disabled Death Link or its damage and curse behavior.
- */
 export function summarizeDeathLinkAnswers(answers: DeathLinkAnswers): string {
-  // Dependent fields have no gameplay effect while the controlling toggle is disabled.
   if (!answers.enabled) {
     return "Death Link is disabled.";
   }
@@ -844,7 +624,6 @@ export function summarizeDeathLinkAnswers(answers: DeathLinkAnswers): string {
     return "A received Death Link kills you by dealing 100% of your maximum health in damage; nonlethal effects are disabled.";
   }
 
-  // Describe only the received effects explicitly selected by the player.
   const effects: string[] = [];
 
   if (answers.receiveFragment) {
@@ -857,16 +636,13 @@ export function summarizeDeathLinkAnswers(answers: DeathLinkAnswers): string {
     );
   }
 
-  // Death Link can still transmit this player's death without an incoming penalty.
   if (!effects.length) {
     return "Death Link is enabled, but a received death has no additional effect.";
   }
 
-  // Reuse the natural-language list formatter for the one- or two-effect result.
   return `A received Death Link ${joinNames(effects)}.`;
 }
 
-/** Summarizes starting items, starting hints, and where items may be placed. */
 export function summarizeItemAnswers(answers: ItemAnswers): string {
   const sentences: string[] = [];
 
@@ -895,12 +671,7 @@ export function summarizeItemAnswers(answers: ItemAnswers): string {
   return sentences.join(" ");
 }
 
-/**
- * Describes settings kept from an imported YAML that the builder doesn't ask about.
- *
- * @param keptOptions - Kept values keyed by option name.
- * @returns A sentence naming them, or null when there are none.
- */
+/** Returns null when nothing was kept. */
 export function summarizeKeptOptions(
   keptOptions: Readonly<Record<string, unknown>>,
 ): string | null {
@@ -913,16 +684,9 @@ export function summarizeKeptOptions(
   return `Your imported YAML's ${joinNames(names)} ${names.length === 1 ? "is" : "are"} kept as written. The builder doesn't ask about ${names.length === 1 ? "it" : "them"}; edit the downloaded YAML to change ${names.length === 1 ? "it" : "them"}.`;
 }
 
-/**
- * Builds ordered review sections for every implemented wizard step.
- *
- * @param answers - Complete valid player-facing wizard answers.
- * @returns Titled review summaries in navigation order.
- */
 export function buildWizardReviewSections(
   answers: WizardAnswers,
 ): WizardReviewSection[] {
-  // Build each section independently so review layout does not understand answer fields.
   const sections: WizardReviewSection[] = [
     {
       title: "Character Setup",
@@ -938,7 +702,7 @@ export function buildWizardReviewSections(
     {
       title: "Item Pool",
       summary: summarizeItemPoolAnswers(answers.itemPool),
-      items: buildBonusItemReviewRows(answers.itemPool.bonusItems),
+      items: getBonusItemDisplayRows(answers.itemPool.bonusItems),
     },
     { title: "Boons", summary: summarizeBoonAnswers(answers.boons) },
     {
@@ -962,6 +726,5 @@ export function buildWizardReviewSections(
     sections.push({ title: "Kept From Your YAML", summary: kept });
   }
 
-  // Return a fresh presentation model for the review component.
   return sections;
 }

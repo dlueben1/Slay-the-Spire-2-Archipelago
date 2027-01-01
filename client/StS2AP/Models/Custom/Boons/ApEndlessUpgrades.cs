@@ -19,7 +19,11 @@ public sealed class ApEndlessUpgrades : ApRunModifier
 
     protected override string IconModifierEntry => "specialized";
 
-    /// <summary>Whether this card belongs to a run with the boon.</summary>
+    /// <summary>
+    /// Whether this card belongs to a run with the boon, or to a player who bought it in the draft
+    /// shop. Canonical cards have no owner to ask.
+    /// </summary>
     public static bool AppliesTo(CardModel card) =>
-        card.RunState?.Modifiers.Any(modifier => modifier is ApEndlessUpgrades) ?? false;
+        card.RunState?.Modifiers.Any(modifier => modifier is ApEndlessUpgrades) == true
+        || (card.IsMutable && card.Owner?.GetRelic<ApDraftEndlessUpgrades>() != null);
 }

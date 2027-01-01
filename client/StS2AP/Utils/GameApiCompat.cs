@@ -1,9 +1,11 @@
 using Godot;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
@@ -47,6 +49,16 @@ public static class GameApiCompat
         return RelicFactory.PullNextRelicForRewardFromFront(player);
 #else
         return RelicFactory.PullNextRelicFromFront(player);
+#endif
+    }
+
+    /// <summary>Lowers max HP outside combat, for a cause that is not a card.</summary>
+    public static Task LoseMaxHp(Creature creature, decimal amount)
+    {
+#if STS2_AT_LEAST_0_113_0
+        return CreatureCmd.LoseMaxHp(new ThrowingPlayerChoiceContext(), creature, amount, cardSource: null);
+#else
+        return CreatureCmd.LoseMaxHp(new ThrowingPlayerChoiceContext(), creature, amount, isFromCard: false);
 #endif
     }
 

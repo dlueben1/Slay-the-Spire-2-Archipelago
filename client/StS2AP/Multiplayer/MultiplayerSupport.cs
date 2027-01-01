@@ -51,6 +51,7 @@ public static class MultiplayerSupport
         MultiplayerFeature.DeathLink,
         MultiplayerFeature.SaveAndReconnect,
         MultiplayerFeature.ChallengeSight,
+        MultiplayerFeature.DraftTokens,
     };
 
     internal static bool IsSynchronizedCombatActive =>
@@ -169,15 +170,8 @@ public static class MultiplayerSupport
     /// </summary>
     public static void RequestHostLobbyRefresh(StartRunLobby lobby)
     {
-        NCharacterSelectScreen? screen = _observedStartLobbyScreen;
-        if (screen == null
-            || !GodotObject.IsInstanceValid(screen)
-            || !ReferenceEquals(screen.Lobby, lobby))
-        {
-            return;
-        }
-
-        Callable.From(RefreshObservedStartLobby).CallDeferred();
+        if (GetObservedStartLobbyScreen(lobby) != null)
+            Callable.From(RefreshObservedStartLobby).CallDeferred();
     }
 
     public static void ClearPendingPlaySelection()
@@ -238,6 +232,13 @@ public static class MultiplayerSupport
 
         return EnabledExperimentalFeatures.Contains(feature);
     }
+
+    /// <summary>
+    /// Unlike <see cref="IsFeatureEnabled"/>, this is false outside a real multiplayer run, so
+    /// singleplayer never takes an own-slot multiplayer path.
+    /// </summary>
+    public static bool IsLocalOwnApSlotFeatureEnabled(MultiplayerFeature feature) =>
+        IsRealMultiplayerRun && IsLocalOwnApSlot && IsFeatureEnabled(feature);
 
     /// <summary>
     /// Shop inventories are local presentation state. Directly connected AP players apply
@@ -302,6 +303,8 @@ public static class MultiplayerSupport
         if (universalItem is APItem.IntentSight or APItem.HealthSight or APItem.PileSight or APItem.MapSight
             or APItem.CardSight or APItem.RelicSight)
             return MultiplayerFeature.ChallengeSight;
+        if (universalItem is APItem.DraftToken or APItem.TemporaryDraftToken)
+            return MultiplayerFeature.DraftTokens;
 
         // In multiplayer, bonus items arrive as gold unless the experimental Bonus Items
         // feature is enabled (see BonusRewardUtility.ConvertToGold).
@@ -847,18 +850,13 @@ public static class MultiplayerSupport
             receivedItems = session.Items.AllItemsReceived.ToArray();
         }
 
-        if (!PrepareApSession(
+        return PrepareApSession(
             identity.RoomSeed,
             identity.ApTeamId,
             identity.ApSlotId,
             receivedItems,
             out reason
-        ))
-        {
-            return false;
-        }
-
-        return true;
+        );
     }
 
     public static ArchipelagoSettings? CreateEffectiveHostSettingsSnapshot()
@@ -869,13 +867,15 @@ public static class MultiplayerSupport
 
         ClientSettings local = ArchipelagoClient.LocalSettings.Value;
         ArchipelagoSettings snapshot = source.Clone();
-        // The host's own Ancient, relic, card and Death Link choices replace the slot's.
+        // The host's own Ancient, relic, card, Run Modifier and Death Link choices replace the slot's.
         snapshot.AncientRelicLocation = AncientSettingsUtility.ForNewRun.Location;
         snapshot.AncientRelicPool = AncientSettingsUtility.ForNewRun.Pool;
         if (local.OverrideRelicRewardsAvailableAnytime)
             snapshot.RelicRewardsAvailableAnytime = local.RelicRewardsAvailableAnytime;
         if (local.OverrideStrictCardRewards)
             snapshot.StrictCardRewards = local.StrictCardRewards;
+        if (local.OverrideRunModifiers)
+            snapshot.RunModifiers = local.RunModifiers.ToList();
         if (local.OverrideDeathLinkOptions)
         {
             snapshot.IsDeathLinkEnabled = local.EnableDeathLink;

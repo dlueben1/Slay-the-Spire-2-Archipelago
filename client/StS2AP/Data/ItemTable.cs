@@ -57,6 +57,10 @@
             Thorns = 512,
             Artifact = 513,
 
+            // Draft shop tokens. A Draft Token counts in every run; a temporary one until it is spent.
+            DraftToken = 520,
+            TemporaryDraftToken = 521,
+
             /// ── Bonus items (universal / character-agnostic) ───────────────────────────
             /// Unlike the buffs above, these are persistent loot-menu rewards that can be
             /// claimed once per run by any character, on every run. The Nth copy received
