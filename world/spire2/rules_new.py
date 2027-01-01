@@ -1,4 +1,5 @@
 import dataclasses
+import math
 from types import EllipsisType
 from typing import TYPE_CHECKING, List, NamedTuple
 from typing_extensions import override
@@ -190,9 +191,29 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
             missing_shop_slots = tuple(
                 (shuffled, tuple(sum(values[len(values) - shuffled + restored:]) for restored in range(shuffled + 1)))
                 for (_, values), shuffled in zip(SHOP_SLOT_VALUES, self.shuffled_shop_slots))
-            for name, value in (("items", PowerItems.of(self.char)), ("missing_smiths", missing_smiths),
+            items = PowerItems.of(self.char)
+            # Every item tally reads except relics, leaving out those these options make irrelevant.
+            # relics_needed is remembered by these counts, so an item tally reads must be listed here.
+            counted_items = [items.card_reward, items.rare_card_reward, items.ancient,
+                             *(item for item, _ in self.sight_bonuses)]
+            if any(self.starter_card_power):
+                counted_items.append(items.starter_card)
+            if any(self.starter_relic_power):
+                counted_items.append(items.starter_relic)
+            if self.rest_level:
+                counted_items.append(items.rest)
+            if self.rest_level or self.smith_level:
+                counted_items.append(items.smith)
+            if self.remove_level:
+                counted_items.append(items.shop_remove)
+            if self.shop_scale and self.shop_sanity:
+                counted_items += items.shop_slots
+            if self.shop_scale and self.gold_sanity:
+                counted_items += (items.elite_gold, items.chest_gold, items.boss_gold)
+            for name, value in (("items", items), ("missing_smiths", missing_smiths),
                                 ("missing_removals", missing_removals), ("missing_ancients", missing_ancients),
-                                ("missing_shop_slots", missing_shop_slots)):
+                                ("missing_shop_slots", missing_shop_slots), ("counted_items", tuple(counted_items)),
+                                ("relics_needed_by_counts", {})):
                 object.__setattr__(self, name, value)
 
         @override
@@ -215,9 +236,10 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
             return self.relic_cap
 
         def tally(self, state: CollectionState, ledger: PowerLedger | None = None,
-                  relic_cap: int | None | EllipsisType = ...) -> tuple[float, float, float]:
+                  relic_cap: int | None | EllipsisType = ...,
+                  relics: int | None = None) -> tuple[float, float, float]:
             """Card strength, power and requirement, counting at most relic_cap relics: by default
-            the most this run can claim here. With a ledger, also records each contribution under its
+            the most this run can claim here. Given relics, it counts as if the run held that many. With a ledger, also records each contribution under its
             explanation label. Labels are built only then, and logic and Universal Tracker's
             explanation share this one calculation, so they cannot drift apart."""
             if relic_cap is ...:
@@ -246,7 +268,8 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
                     ledger.cards.append(LedgerEntry("Upgraded starter card", self.starter_card_power[1]))
 
             # Power: relics past the anytime claims are claimable only after relic rewards in the run.
-            relics = held[items.relic]
+            if relics is None:
+                relics = held[items.relic]
             claimable_relics = relics if relic_cap is None else min(relics, relic_cap)
             power = cards + RELIC_POWER * claimable_relics
             if ledger is not None:
@@ -368,10 +391,39 @@ class SpireHasPower(Rule['SlayTheSpire2World'], game="Slay the Spire II"):
         def shop_penalty(self, state: CollectionState) -> float:
             return sum(self.ledger(state).shop.values())
 
+        def relics_needed(self, state: CollectionState) -> float:
+            """The fewest claimable relics that meet this check with the run's other items: infinite
+            when its card strength falls short."""
+            cards, power, required = self.tally(state, relic_cap=None, relics=0)
+            if cards < self.minimum_cards:
+                return math.inf
+
+            def enough(relics: int) -> bool:
+                _, power, required = self.tally(state, relic_cap=None, relics=relics)
+                return power >= required
+
+            # Settle the estimate with tally itself, so float rounding cannot make the two disagree.
+            needed = max(0, math.ceil((required - power) / RELIC_POWER))
+            while needed > 0 and enough(needed - 1):
+                needed -= 1
+            while not enough(needed):
+                needed += 1
+            return needed
+
         @override
         def _evaluate(self, state: CollectionState) -> bool:
-            cards, power, required = self.tally(state)
-            return cards >= self.minimum_cards and power >= required
+            # The same answer as tally, faster. Generation mostly checks item counts this rule has
+            # already seen, and power only grows with claimable relics, so the relics needed are
+            # worked out once for each set of other counts.
+            held = state.prog_items[self.player]
+            counts = tuple(map(held.get, self.counted_items))
+            needed = self.relics_needed_by_counts.get(counts)
+            if needed is None:
+                needed = self.relics_needed_by_counts[counts] = self.relics_needed(state)
+            if held[self.items.relic] < needed:
+                return False
+            relic_cap = self.claimable_relic_cap(state)
+            return relic_cap is None or relic_cap >= needed
 
         @override
         def explain_json(self, state: CollectionState | None = None) -> List[JSONMessagePart]:

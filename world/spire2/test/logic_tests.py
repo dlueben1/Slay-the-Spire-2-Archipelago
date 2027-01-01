@@ -6,6 +6,7 @@ from BaseClasses import CollectionState
 from test.general import setup_multiworld
 from worlds.spire2 import SlayTheSpire2World
 from worlds.spire2.characters import character_list
+from worlds.spire2.items import SIGHTS
 from worlds.spire2.logic_table import (BOSS_GOLD, CHEST_GOLD_ITEM, ELITE_GOLD, PATH_RELIC_REWARDS, REGIONS,
                                        SHOP_GOLD_BY_COST_MODE, SHOP_SLOT_VALUES)
 from worlds.spire2.rules import SpireHasPower
@@ -175,6 +176,49 @@ class LogicTests(unittest.TestCase):
                                 f"{cards:g} -> {more_cards:g} and power margin {power - required:g} -> "
                                 f"{more_power - more_required:g}; inventory {inventory}")
         self.assertFalse(failures, "\n".join(failures[:10]))
+
+    def test_remembered_power_checks_match_the_full_tally(self):
+        # Generation checks power through relics_needed, remembered by the counts in counted_items;
+        # Universal Tracker explains it through tally. Changing one item at a time catches an item
+        # that tally reads but counted_items leaves out: the rule would answer from the old count.
+        most = {"Card Reward": 25, "Relic": 13, "Elite Gold": 9}
+        rng = random.Random(2026)
+        mismatches = []
+        for full_shuffle, support, seeded in itertools.product((False, True), repeat=3):
+            world = self.make_world(characters=["Necrobinder"], shuffle_all_cards=full_shuffle, seeded=seeded,
+                                    gold_sanity=support, shop_sanity=support, campfire_sanity=support,
+                                    progressive_starter_card=support, progressive_starter_relic=support,
+                                    **{option: 2 for _, _, option in SIGHTS})
+            name = world.characters[0].name
+            sights = {item for item, _, _ in SIGHTS}
+            items = sorted(item for item in world.item_names if item in sights or item.startswith(f"{name} "))
+            rules = [child for entrance in world.get_entrances()
+                     for child in getattr(entrance.access_rule, "children", (entrance.access_rule,))
+                     if isinstance(child, SpireHasPower.Resolved)]
+            self.assertTrue(rules)
+            elite_regions = [region for region in world.get_regions() if " Elite " in region.name]
+            state = CollectionState(world.multiworld)
+            counts = state.prog_items[world.player]
+
+            def compare(changed: str) -> None:
+                for rule in rules:
+                    cards, power, required = rule.tally(state)
+                    if rule(state) != (cards >= rule.minimum_cards and power >= required):
+                        mismatches.append(f"{rule.region} after changing {changed}: cards {cards:g}, "
+                                          f"power {power:g} of {required:g}, {dict(counts)}")
+
+            for _ in range(25):
+                for item in items:
+                    counts[item] = rng.randint(0, most.get(item.removeprefix(f"{name} "), 3))
+                state.reachable_regions[world.player] = {region for region in elite_regions if rng.random() < 0.5}
+                state.stale[world.player] = False
+                compare("every item")
+                for item in items:
+                    held = counts[item]
+                    counts[item] = 0 if held else 3
+                    compare(item)
+                    counts[item] = held
+        self.assertFalse(mismatches, "\n".join(mismatches[:10]))
 
     def test_smith_and_removal_tiers_only_help_from_their_act(self):
         world = self.make_world()
