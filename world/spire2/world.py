@@ -739,7 +739,11 @@ class SlayTheSpire2World(World):
     def collect(self, state: CollectionState, item: Item) -> bool:
         if self.effective_logic == "old":
             return rules_old.collect(self, state, item)
-        return super().collect(state, item)
+        # World.collect without its helper calls: generation collects items many thousands of times.
+        if item.advancement:
+            state.prog_items[self.player][item.name] += 1
+            return True
+        return False
 
     def remove(self, state: CollectionState, item: Item) -> bool:
         if self.effective_logic == "old":
